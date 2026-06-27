@@ -12,7 +12,7 @@ Courses / mechanisms / CRM / sessions CRUD moved to the Go gateway.
 """
 from fastapi import FastAPI
 
-from .routers import rag, sessions
+from .routers import rag, sessions, whatsapp_ai
 
 app = FastAPI(
     title="YPA Handayani AI Service",
@@ -22,6 +22,7 @@ app = FastAPI(
 
 app.include_router(rag.router)
 app.include_router(sessions.router)
+app.include_router(whatsapp_ai.router)
 
 
 @app.get("/api/health", tags=["health"])
