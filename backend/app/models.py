@@ -35,3 +35,12 @@ class Session(BaseModel):
 
 class AnalyzeRequest(BaseModel):
     rawNotes: str
+
+
+class ChatRequest(BaseModel):
+    message: str
+
+
+class ChatReply(BaseModel):
+    reply: str
+    citations: list[str] = []
