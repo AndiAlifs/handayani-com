@@ -24,7 +24,7 @@ The repo is split into three apps:
 ### Go gateway (`cd core`) — the front door
 - Config: `cp .env.example .env` (DB_*, `JWT_SECRET`, `PORT=8080`, `AI_SERVICE_URL=http://localhost:8081`)
 - Run: `go run .` — **port 8080 is required**, the Angular `environment.ts` points there. Auto-migrates + seeds its own tables (users, attendances, students, ...).
-- Build/vet: `go build ./...` · `go vet ./...`. No test suite.
+- Build/vet/test: `go build ./...` · `go vet ./...` · `go test ./...`. Tests are partial — `handlers/`, `utils/`, `database/`, `models/`, `waha/`, `whatsapp/`. **DB-backed handler tests are impossible for the student/session tables**: `AutoMigrate(&models.Student{})` fails on sqlite because GORM follows the `Instructor User` association and `users.role` is a MySQL enum. Keep decision logic in pure functions (see `handlers/sessionrules.go`) and gate any real-DB test behind an env var. Note `gofmt -l` flags almost every file — the working tree is CRLF via git autocrlf, so it is not a usable signal; rely on build/vet.
 
 ### FastAPI AI service (`cd backend`) — internal, behind the gateway
 - DB setup (content tables, shared DB): `mysql -u root -p < schema.sql && mysql -u root -p < seed.sql` (load before the Go gateway serves traffic)
@@ -43,7 +43,10 @@ The repo is split into three apps:
 - Bootstrapped via `app.config.ts` (no NgModules — standalone components, `provideRouter`, `provideHttpClient`, ngx-translate).
 - Routes (`app.routes.ts`): `/` landing page (eager), everything else lazy-loaded. `/dashboard/*` is guarded by `authGuard` and uses `DashboardLayoutComponent` as a shell with child routes (overview, kursus, instruktur, mekanisme, crm, sesi). Dashboard route paths are in Indonesian.
 - **Auth is real JWT** (`core/services/auth.service.ts` + `core/interceptors/auth.interceptor.ts`): the SPA POSTs to `/api/auth/login`, the Go gateway issues an HS256 token, stored in `localStorage` and attached as `Authorization: Bearer` on every request; a 401 clears it and redirects to `/login`. Roles: `employee` | `manager` | `instructor` (`manager` is the admin-equivalent).
-- i18n via `@ngx-translate` v17. Default language `id` (Indonesian); also `en`. Translation files: `frontend/public/i18n/{id,en}.json`. Much UI text and domain vocabulary is Indonesian.
+- i18n via `@ngx-translate` v17. Default language `id` (Indonesian); also `en`. Translation files: `frontend/public/i18n/{id,en}.json`, keys in `SCREAMING_SNAKE_CASE`. Much UI text and domain vocabulary is Indonesian.
+- `index.html` must keep `<base href="/">`. Angular emits relative asset paths, so without it a hard load of any nested route (`/s/<token>`, `/dashboard/kursus`) resolves them against that path and 404s, and the app never boots.
+- **Public student page** (`/s/:token`, `app/public/student-page/`): unauthenticated, outside `authGuard` and the dashboard shell. Carries the student's QR, remaining quota, next lesson and session history, gated by the last 4 digits of their WhatsApp number, with a `localStorage` cache for offline. Uses `PublicStudentService`, **not `ApiService`** — the mock-data fallback must never show a student fabricated quota numbers. `authInterceptor` skips `/api/public/*` entirely (a staff JWT must not reach it, and its 401 must not redirect a student to the staff login).
+- **Instructor session screen** (`/dashboard/sesi-murid`): scan a student's QR to open a quota session. Distinct from `/dashboard/sesi`, which is the CRM/AI `sessions` screen — two unrelated concepts share the word "session", including in the routes (`/api/sessions` vs `/api/instructor/session/*`).
 
 ### Go gateway structure (`core/`)
 - `main.go` — Gin engine, CORS, route groups. Public auth + `/api/health` + courses/mechanisms **reads** (GET); `AuthMiddleware`-gated attendance, CRM (manager-only), sessions (GET any-auth, writes manager-only), and courses/mechanisms **writes** (manager-only). Reverse-proxies `/api/sessions/{id}/analyze` and `/api/rag/knowledge-sync[.json]` to `AI_SERVICE_URL`, and aliases `/api/auth/*` + `/api/attendance/*` to native `/api/*` via `r.HandleContext`.

@@ -1,7 +1,7 @@
 # Student Session Capture via QR — Design
 
 Date: 2026-09-04
-Status: Approved for planning
+Status: Implemented (bugs 4 and 6 deferred)
 
 ## Problem
 
