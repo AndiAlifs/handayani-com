@@ -8,6 +8,7 @@ import (
 
 	"handayani-core/database"
 	"handayani-core/models"
+	"handayani-core/utils"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -123,9 +124,39 @@ func StartStudentSession(c *gin.Context) {
 		return
 	}
 
+	// Exactly one identifier. The picker path (student_id) is kept so the
+	// scanner is never the only way in — cameras fail.
 	var student models.Student
-	if err := database.DB.Where("id = ? AND instructor_id = ?", input.StudentID, instructorID).First(&student).Error; err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak valid untuk instruktur ini"})
+	switch {
+	case input.QRCode != "" && input.StudentID != 0:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kirim student_id atau qr_code, bukan keduanya"})
+		return
+	case input.QRCode != "":
+		code := utils.NormalizeQRCode(input.QRCode)
+		if err := database.DB.Where("qr_code = ?", code).First(&student).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Kode murid tidak ditemukan"})
+			return
+		}
+	case input.StudentID != 0:
+		if err := database.DB.Where("id = ?", input.StudentID).First(&student).Error; err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak ditemukan"})
+			return
+		}
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "student_id atau qr_code wajib diisi"})
+		return
+	}
+
+	// Cross-instructor starts are allowed — a substitute must be able to teach
+	// — but only with explicit confirmation, so the warning the UI shows cannot
+	// be bypassed. This covers the picker path too: student_id must not become
+	// a way around the confirmation.
+	if student.InstructorID != instructorID && !input.ConfirmSubstitute {
+		c.JSON(http.StatusConflict, gin.H{
+			"error":                  "Murid ini terdaftar pada instruktur lain",
+			"requires_confirmation":  true,
+			"assigned_instructor_id": student.InstructorID,
+		})
 		return
 	}
 
@@ -178,9 +209,11 @@ func StartStudentSession(c *gin.Context) {
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	tomorrow := today.AddDate(0, 0, 1)
+	// Not scoped by instructor_id: a substitute's session must still complete
+	// the plan, which is filed against the assigned instructor.
 	database.DB.Model(&models.LearningPlan{}).
-		Where("instructor_id = ? AND student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
-			instructorID, input.StudentID, today, tomorrow, "planned").
+		Where("student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
+			student.ID, today, tomorrow, "planned").
 		Update("status", "completed")
 
 	database.DB.Preload("Student").First(&session, session.ID)
