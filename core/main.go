@@ -172,6 +172,8 @@ func main() {
 			instructorGroup.GET("/schedule", handlers.GetLearningPlans)
 			instructorGroup.PUT("/schedule/:id", handlers.UpdateLearningPlan)
 
+			instructorGroup.GET("/scan/:code", handlers.ResolveScan)
+
 			instructorGroup.POST("/session/start", handlers.StartStudentSession)
 			instructorGroup.POST("/session/end", handlers.EndStudentSession)
 			instructorGroup.GET("/session/active", handlers.GetActiveStudentSession)
