@@ -84,6 +84,16 @@ func unlockSecret() []byte {
 	return []byte(os.Getenv("JWT_SECRET"))
 }
 
+// cookieSecure reports whether the gate cookie should carry the Secure flag.
+//
+// Derived from PUBLIC_BASE_URL's scheme rather than hardcoded: a Secure cookie
+// is discarded by browsers over plain HTTP (localhost excepted), which would
+// silently make the gate re-prompt on every reload during local or LAN testing.
+// Fails closed — anything that is not explicitly http:// gets Secure.
+func cookieSecure() bool {
+	return !strings.HasPrefix(os.Getenv("PUBLIC_BASE_URL"), "http://")
+}
+
 // unlockSignature binds a cookie to one student token, so an unlocked link can
 // never unlock a different student's page.
 func unlockSignature(token string, exp int64) string {
@@ -249,7 +259,7 @@ func PublicStudentUnlock(c *gin.Context) {
 	// no script needs to read this.
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(unlockCookieName, value, int(unlockTTL.Seconds()),
-		"/api/public/students/"+token, "", true, true)
+		"/api/public/students/"+token, "", cookieSecure(), true)
 
 	c.JSON(http.StatusOK, buildPublicStudentPage(student))
 }

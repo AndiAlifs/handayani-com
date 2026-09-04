@@ -56,6 +56,15 @@ services:
       GIN_MODE: release
       # Where the gateway reverse-proxies the AI endpoints (analyze + rag sync).
       AI_SERVICE_URL: http://ai:8081
+      # Origin the student page link is composed from (/s/<token>). Locally the
+      # SPA is on :4200 and calls the API at :8080 directly, so the split origin
+      # is fine; in production both must sit behind one HTTPS hostname.
+      # An http:// value also tells the gateway to drop the Secure flag on the
+      # gate cookie, which browsers would otherwise discard over plain HTTP.
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:4200}
+      # Proxy CIDRs to trust for client IPs (rate limiting). Empty is correct
+      # here: nothing sits in front of core in this stack.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     ports:
       - "8080:8080"
     depends_on:
