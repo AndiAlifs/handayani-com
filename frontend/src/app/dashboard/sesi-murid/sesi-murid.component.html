@@ -44,7 +44,7 @@
     <h2>{{ s.student.name }}</h2>
     <p>
       {{ 'SESI_MURID.REMAINING' | translate }}:
-      <strong>{{ s.student.remaining_quota_hours }}</strong> {{ 'SESI_MURID.HOURS' | translate }}
+      <strong>{{ hours(s.student.remaining_quota_hours) }}</strong> {{ 'SESI_MURID.HOURS' | translate }}
     </p>
     <p *ngIf="s.today_plan">
       {{ 'SESI_MURID.TODAY_PLAN' | translate }}: {{ s.today_plan.start_time }}–{{ s.today_plan.end_time }}

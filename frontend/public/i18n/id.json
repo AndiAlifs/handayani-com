@@ -28,7 +28,8 @@
     "SCREENSHOT_HINT": "Simpan tangkapan layar QR ini agar tetap bisa dipakai tanpa internet.",
     "STALE_NOTICE": "Data dari kunjungan terakhir Anda — tidak ada koneksi.",
     "TOO_MANY_ATTEMPTS": "Terlalu banyak percobaan. Coba lagi dalam satu jam.",
-    "WRONG_NUMBER": "Nomor tidak cocok. Coba lagi."
+    "WRONG_NUMBER": "Nomor tidak cocok. Coba lagi.",
+    "NOT_FOUND": "Tautan ini sudah tidak berlaku. Silakan hubungi kantor untuk mendapatkan tautan baru."
   },
   "SESI_MURID": {
     "SCAN": "Scan QR Murid",
@@ -47,6 +48,10 @@
     "NO_CAMERA": "Kamera tidak ditemukan. Masukkan kode secara manual.",
     "INSECURE_CONTEXT": "Pemindaian kamera memerlukan koneksi HTTPS. Masukkan kode secara manual.",
     "CAMERA_UNKNOWN": "Kamera tidak dapat digunakan. Masukkan kode secara manual.",
+    "CODE_NOT_FOUND": "Kode murid tidak ditemukan.",
+    "CONNECTION_FAILED": "Tidak dapat menghubungi server. Periksa koneksi Anda, lalu coba lagi.",
+    "START_FAILED": "Gagal memulai sesi.",
+    "END_FAILED": "Gagal menyelesaikan sesi.",
     "BLOCKER": {
       "STUDENT_INACTIVE": "Murid sudah tidak aktif.",
       "QUOTA_EXHAUSTED": "Kuota murid sudah habis.",

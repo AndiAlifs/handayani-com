@@ -2,10 +2,11 @@ import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
   PublicStudentService, StudentPage, StudentPageGated, StudentPageResponse, isGated,
 } from './public-student.service';
+import { formatHours } from '../../core/utils/format-hours';
 
 const CACHE_PREFIX = 'hdy_student_page_';
 
@@ -26,6 +27,7 @@ const CACHE_PREFIX = 'hdy_student_page_';
 export class StudentPageComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private api = inject(PublicStudentService);
+  private translate = inject(TranslateService);
 
   token = '';
   page = signal<StudentPage | null>(null);
@@ -38,6 +40,11 @@ export class StudentPageComponent implements OnInit {
   unlocking = signal(false);
 
   qrUrl = computed(() => this.api.qrUrl(this.token));
+
+  /** Indonesian writes decimals with a comma, so "6.5 jam" read wrong. */
+  hours(value: number | null | undefined): string {
+    return formatHours(value, this.translate.currentLang);
+  }
 
   ngOnInit() {
     this.token = this.route.snapshot.paramMap.get('token') ?? '';
@@ -57,8 +64,18 @@ export class StudentPageComponent implements OnInit {
           this.applyPage(r);
         }
       },
-      error: () => {
+      error: (e) => {
         this.loading.set(false);
+        // A dead or rotated link is not a connectivity problem. Telling a
+        // student to check their connection when their link is simply invalid
+        // sends them to fiddle with wifi instead of asking the office for a
+        // new link. Only fall back to the cache when the server was actually
+        // unreachable — a 404 means this page no longer exists.
+        if (e?.status === 404) {
+          this.page.set(null);
+          this.error.set('not_found');
+          return;
+        }
         const cached = this.readCache();
         if (cached) {
           this.page.set(cached);

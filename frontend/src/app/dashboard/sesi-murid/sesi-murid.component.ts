@@ -1,8 +1,9 @@
 import { Component, OnDestroy, OnInit, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AttendanceService } from '../../core/services/attendance.service';
+import { formatHours } from '../../core/utils/format-hours';
 import { QrScanner, cameraErrorKind, ScannerError } from './qr-scanner';
 
 type View = 'idle' | 'scanning' | 'confirm' | 'active';
@@ -22,6 +23,7 @@ type View = 'idle' | 'scanning' | 'confirm' | 'active';
 })
 export class SesiMuridComponent implements OnInit, OnDestroy {
   private api = inject(AttendanceService);
+  private translate = inject(TranslateService);
   private scanner = new QrScanner();
 
   @ViewChild('video') videoRef?: ElementRef<HTMLVideoElement>;
@@ -108,10 +110,28 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
         this.view.set('confirm');
       },
       error: (e) => {
-        this.error.set(e?.error?.error ?? 'Kode murid tidak ditemukan');
+        this.error.set(this.requestErrorMessage(e, 'SESI_MURID.CODE_NOT_FOUND'));
         this.view.set('idle');
       },
     });
+  }
+
+  /**
+   * Turns a failed request into something true.
+   *
+   * status 0 means the request never reached the gateway. Reporting "code not
+   * found" then sends an instructor hunting for a bad QR when the real problem
+   * is the server being down — so an unreachable gateway gets its own message,
+   * and only a real response falls through to the caller's default.
+   */
+  private requestErrorMessage(e: any, fallbackKey: string): string {
+    if (!e?.status) return this.translate.instant('SESI_MURID.CONNECTION_FAILED');
+    return e?.error?.error ?? this.translate.instant(fallbackKey);
+  }
+
+  /** Indonesian writes decimals with a comma, so "6.5 jam" read wrong. */
+  hours(value: number | null | undefined): string {
+    return formatHours(value, this.translate.currentLang);
   }
 
   /**
@@ -168,7 +188,7 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
         this.view.set('active');
         this.startTimer();
       },
-      error: (e) => this.error.set(e?.error?.error ?? 'Gagal memulai sesi'),
+      error: (e) => this.error.set(this.requestErrorMessage(e, 'SESI_MURID.START_FAILED')),
     });
   }
 
@@ -180,7 +200,7 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
         this.view.set('idle');
         if (this.timer) clearInterval(this.timer);
       },
-      error: (e) => this.error.set(e?.error?.error ?? 'Gagal menyelesaikan sesi'),
+      error: (e) => this.error.set(this.requestErrorMessage(e, 'SESI_MURID.END_FAILED')),
     });
   }
 
