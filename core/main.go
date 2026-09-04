@@ -51,6 +51,10 @@ func main() {
 		&models.NotificationSchedule{},
 	)
 
+	// DDL AutoMigrate cannot express: generated columns, expression-unique
+	// indexes, backfills. Ordered and idempotent.
+	database.RunMigrations()
+
 	// Seed database with initial data
 	seed.RunAll()
 
