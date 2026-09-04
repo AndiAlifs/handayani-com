@@ -26,6 +26,16 @@ type Student struct {
 	Gender              string  `gorm:"type:enum('male','female');default:'male'" json:"gender"`
 	MeetingPoint        string  `json:"meeting_point"`
 	IsActive            bool    `gorm:"default:true" json:"is_active"`
+
+	// PublicToken keys the student's public page URL (/s/<token>). Nullable and
+	// json:"-" on purpose: nullable so AutoMigrate can add a uniqueIndex to a
+	// populated table (MySQL allows many NULLs in a unique index, but not many
+	// empty strings), and hidden from the wire so no list response can leak
+	// every student's page in one request. Rotate this if a link leaks.
+	PublicToken *string `gorm:"type:varchar(32);uniqueIndex" json:"-"`
+	// QRCode is the short, human-typable code carried in the student's QR.
+	// PERMANENT — never regenerate it; screenshots and printouts depend on it.
+	QRCode *string `gorm:"type:varchar(16);uniqueIndex" json:"-"`
 }
 
 // StudentSession tracks learning session time and quota deduction.
@@ -40,6 +50,13 @@ type StudentSession struct {
 	Longitude     float64    `json:"longitude"`
 	Notes         string     `gorm:"type:text" json:"notes"`
 	Student       Student    `gorm:"foreignKey:StudentID" json:"student"`
+
+	// AssignedInstructorID is who the student was assigned to when the session
+	// opened, alongside InstructorID (who actually taught). A substitute
+	// session is exactly AssignedInstructorID != InstructorID — derived, so
+	// there is no boolean to fall out of sync, and it stays correct after the
+	// student is later reassigned.
+	AssignedInstructorID *uint `json:"assigned_instructor_id"`
 }
 
 // LearningPlan is the schedule created by an instructor.

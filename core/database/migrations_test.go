@@ -25,3 +25,25 @@ func TestRunMigrationsSkipsNonMySQL(t *testing.T) {
 	RunMigrations()
 	RunMigrations() // idempotent: a second run is also a no-op
 }
+
+// Every shipped step must be safe to re-run: RunMigrations executes on every
+// boot. This asserts each step is named and runnable, which is what makes a
+// failure legible in the log.
+func TestMigrationsAreNamedAndNonEmpty(t *testing.T) {
+	if len(migrations) == 0 {
+		t.Fatal("expected registered migrations")
+	}
+	seen := map[string]bool{}
+	for i, m := range migrations {
+		if m.name == "" {
+			t.Errorf("migration %d has no name", i)
+		}
+		if seen[m.name] {
+			t.Errorf("duplicate migration name %q", m.name)
+		}
+		seen[m.name] = true
+		if m.run == nil {
+			t.Errorf("migration %q has no run func", m.name)
+		}
+	}
+}
