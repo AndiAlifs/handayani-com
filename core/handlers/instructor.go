@@ -196,8 +196,7 @@ func StartStudentSession(c *gin.Context) {
 	if err := database.DB.Create(&session).Error; err != nil {
 		// The unique index rejected a concurrent second open session. Report
 		// the same message as the pre-check so the two paths agree.
-		if strings.Contains(err.Error(), "uniq_open_session_per_instructor") ||
-			strings.Contains(err.Error(), "Duplicate entry") {
+		if isDuplicateKey(err, "uniq_open_session_per_instructor") {
 			c.JSON(http.StatusConflict, gin.H{"error": "Masih ada sesi aktif, selesaikan terlebih dahulu"})
 			return
 		}

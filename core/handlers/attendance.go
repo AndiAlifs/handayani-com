@@ -40,6 +40,11 @@ func ClockIn(c *gin.Context) {
 
 	// Reject a second clock-in for the same day so we never create duplicate
 	// rows (which would make ClockOut/GetTodayAttendance pick an arbitrary one).
+	//
+	// This is a friendly pre-check, NOT the guarantee: it is Count-then-Create,
+	// so two rapid requests can both count zero and both insert. The
+	// uniq_attendance_per_day index is the authority, and the duplicate-key
+	// paths below are what actually enforce it.
 	{
 		now := time.Now()
 		startOfDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
@@ -68,6 +73,10 @@ func ClockIn(c *gin.Context) {
 		}
 
 		if result := database.DB.Create(&attendance); result.Error != nil {
+			if isDuplicateAttendance(result.Error) {
+				c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah melakukan clock-in hari ini"})
+				return
+			}
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save attendance record"})
 			return
 		}
@@ -197,6 +206,10 @@ func ClockIn(c *gin.Context) {
 	}
 
 	if result := database.DB.Create(&attendance); result.Error != nil {
+		if isDuplicateAttendance(result.Error) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah melakukan clock-in hari ini"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save attendance record"})
 		return
 	}
@@ -244,7 +257,8 @@ func ClockOut(c *gin.Context) {
 	endOfDay := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 999999999, now.Location())
 
 	var attendance models.Attendance
-	result := database.DB.Where("user_id = ? AND clock_in_time BETWEEN ? AND ?", userID, startOfDay, endOfDay).First(&attendance)
+	result := database.DB.Where("user_id = ? AND clock_in_time BETWEEN ? AND ?", userID, startOfDay, endOfDay).
+		Order("clock_in_time DESC").First(&attendance)
 
 	if result.Error != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda belum melakukan clock-in hari ini"})
@@ -297,7 +311,8 @@ func GetTodayAttendance(c *gin.Context) {
 	endOfDay := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 999999999, now.Location())
 
 	var attendance models.Attendance
-	result := database.DB.Where("user_id = ? AND clock_in_time BETWEEN ? AND ?", userID, startOfDay, endOfDay).First(&attendance)
+	result := database.DB.Where("user_id = ? AND clock_in_time BETWEEN ? AND ?", userID, startOfDay, endOfDay).
+		Order("clock_in_time DESC").First(&attendance)
 
 	if result.Error != nil {
 		// No attendance record for today

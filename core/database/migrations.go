@@ -63,6 +63,48 @@ var migrations = []migration{
 		},
 	},
 	{
+		name: "one clock-in per user per day",
+		run: func(db *gorm.DB) error {
+			// Same generated-column trick as the open-session index below.
+			// Attendance has no soft-delete, so deleted_at is not part of the
+			// expression. This replaces an advisory Count-then-Create check
+			// that two rapid requests could both pass.
+			if !hasColumn(db, "attendances", "clock_in_date") {
+				if err := db.Exec(`ALTER TABLE attendances
+					ADD COLUMN clock_in_date DATE
+					GENERATED ALWAYS AS (DATE(clock_in_time)) STORED`).Error; err != nil {
+					return err
+				}
+			}
+			if !hasIndex(db, "attendances", "uniq_attendance_per_day") {
+				// Pre-existing duplicates would make the index creation fail.
+				// Deliberately NOT deleted: attendance rows feed payroll, so
+				// discarding one is not a migration's call to make. Report
+				// them and leave the index off — the advisory check in ClockIn
+				// still applies, and a human can decide which row is real.
+				var dupes int64
+				if err := db.Raw(`SELECT COUNT(*) FROM (
+					SELECT user_id FROM attendances
+					GROUP BY user_id, DATE(clock_in_time)
+					HAVING COUNT(*) > 1
+				) d`).Scan(&dupes).Error; err != nil {
+					return err
+				}
+				if dupes > 0 {
+					log.Printf("Migration: %d user/day pairs have duplicate attendance rows; "+
+						"uniq_attendance_per_day NOT created. Resolve the duplicates "+
+						"(they affect payroll) and restart to enforce the constraint.", dupes)
+					return nil
+				}
+				if err := db.Exec(`ALTER TABLE attendances
+					ADD UNIQUE KEY uniq_attendance_per_day (user_id, clock_in_date)`).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
+	{
 		name: "one open session per instructor",
 		run: func(db *gorm.DB) error {
 			// MySQL has no partial indexes. A stored generated column that is

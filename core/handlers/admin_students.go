@@ -378,6 +378,31 @@ func AdminCreateLearningPlan(c *gin.Context) {
 		return
 	}
 
+	// This handler previously performed NO quota check, so a student could be
+	// booked for any number of lessons regardless of the hours they had paid
+	// for. Reserve against availableQuotaHours, which already excludes lessons
+	// on the calendar, not against remaining_quota_hours.
+	if status == "planned" {
+		available, err := availableQuotaHours(input.StudentID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
+			return
+		}
+		duration := planDurationHours(input.StartTime, input.EndTime)
+		if duration <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai harus setelah jam mulai"})
+			return
+		}
+		if duration > available {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":            "Kuota murid tidak cukup untuk jadwal ini",
+				"available_hours":  available,
+				"requested_hours":  duration,
+			})
+			return
+		}
+	}
+
 	plan := models.LearningPlan{
 		InstructorID:  student.InstructorID,
 		StudentID:     input.StudentID,
@@ -620,10 +645,22 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		return
 	}
 
-	// Limit sessions to what the student's remaining quota allows
+	// Limit sessions to what the student can still be scheduled for.
+	//
+	// This used to divide remaining_quota_hours by the lesson length, ignoring
+	// lessons already on the calendar — so calling this twice over different
+	// date ranges booked more hours than the student had paid for. Reserve
+	// against availableQuotaHours instead, which subtracts existing future
+	// plans.
+	availableHours, err := availableQuotaHours(input.StudentID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
+		return
+	}
+
 	quotaLimited := 0
-	if student.RemainingQuotaHours > 0 {
-		maxByQuota := int(math.Floor(student.RemainingQuotaHours / sessionDurationHours))
+	if availableHours > 0 {
+		maxByQuota := int(math.Floor(availableHours / sessionDurationHours))
 		if maxByQuota < len(createDates) {
 			quotaLimited = len(createDates) - maxByQuota
 			createDates = createDates[:maxByQuota]
