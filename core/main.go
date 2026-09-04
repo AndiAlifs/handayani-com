@@ -3,12 +3,14 @@ package main
 import (
 	"log"
 	"os"
+	"strings"
 
 	"handayani-core/auth"
 	"handayani-core/database"
 	"handayani-core/handlers"
 	"handayani-core/models"
 	"handayani-core/seed"
+	"handayani-core/utils"
 	"handayani-core/waha"
 
 	"github.com/gin-contrib/cors"
@@ -59,6 +61,19 @@ func main() {
 	seed.RunAll()
 
 	r := gin.Default()
+
+	// c.ClientIP() drives the public rate limiter. Without this, every request
+	// behind TLS termination looks like it came from the proxy and they all
+	// share one budget. TRUSTED_PROXIES is a comma-separated list of proxy
+	// CIDRs; unset means "trust nothing", correct for direct local runs.
+	if tp := os.Getenv("TRUSTED_PROXIES"); tp != "" {
+		if err := r.SetTrustedProxies(strings.Split(tp, ",")); err != nil {
+			log.Printf("WARNING: invalid TRUSTED_PROXIES %q: %v", tp, err)
+		}
+	} else {
+		// Explicit, rather than Gin's default of trusting every proxy.
+		_ = r.SetTrustedProxies(nil)
+	}
 
 	// CORS config to allow frontend to communicate
 	r.Use(cors.New(cors.Config{
@@ -170,6 +185,17 @@ func main() {
 	// Public groups live on the root engine so the /api AuthMiddleware group
 	// above does not force auth onto them.
 	r.GET("/api/health", handlers.Health)
+
+	// ── Public student page (no auth) ───────────────────────────────────────
+	// On the root engine so the /api AuthMiddleware group does not force auth
+	// onto it. Rate-limited: anonymous and hits MySQL.
+	pub := r.Group("/api/public")
+	pub.Use(utils.RateLimit(30))
+	{
+		pub.GET("/students/:token", handlers.PublicStudentPage)
+		pub.POST("/students/:token/unlock", handlers.PublicStudentUnlock)
+		pub.GET("/students/:token/qr.png", handlers.PublicStudentQR)
+	}
 
 	// Courses & mechanisms — GET is public (the landing page reads them); writes
 	// are manager-only, matching the CRM/sessions groups below.
