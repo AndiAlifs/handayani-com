@@ -365,20 +365,29 @@ func roundTo2(value float64) float64 {
 	return math.Round(value*100) / 100
 }
 
-// normalizeWhatsApp converts local Indonesian phone numbers to international format.
+// normalizeWhatsApp converts a phone number to WAHA's expected international
+// form (62...). It strips to digits first, which also handles punctuation like
+// "(0812) 3456-7890", then removes an international dialling prefix BEFORE the
+// local-zero rule — "0062..." is +62..., and reading its leading zero as a
+// local prefix used to produce "620062...", silently breaking delivery.
 func normalizeWhatsApp(phone string) string {
-	phone = strings.TrimSpace(phone)
-	phone = strings.ReplaceAll(phone, " ", "")
-	phone = strings.ReplaceAll(phone, "-", "")
-	phone = strings.ReplaceAll(phone, "+", "")
-
-	if strings.HasPrefix(phone, "0") {
-		phone = "62" + phone[1:]
+	var digits strings.Builder
+	for _, r := range phone {
+		if r >= '0' && r <= '9' {
+			digits.WriteRune(r)
+		}
 	}
+	d := digits.String()
 
-	if !strings.HasPrefix(phone, "62") {
-		phone = "62" + phone
+	d = strings.TrimPrefix(d, "00")
+
+	switch {
+	case strings.HasPrefix(d, "62"):
+		// already country-coded
+	case strings.HasPrefix(d, "0"):
+		d = "62" + d[1:]
+	default:
+		d = "62" + d
 	}
-
-	return phone
+	return d
 }
