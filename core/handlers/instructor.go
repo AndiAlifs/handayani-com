@@ -27,9 +27,19 @@ type UpdateLearningPlanInput struct {
 }
 
 type StartStudentSessionInput struct {
-	StudentID uint    `json:"student_id" binding:"required"`
-	Latitude  float64 `json:"latitude" binding:"required"`
-	Longitude float64 `json:"longitude" binding:"required"`
+	// Exactly one of StudentID / QRCode identifies the student; validated in
+	// the handler, not by binding tags, so the error can say which is missing.
+	StudentID uint   `json:"student_id"`
+	QRCode    string `json:"qr_code"`
+	// No `required` on the coordinates: the validator rejects a literal 0 on a
+	// float64, so a phone with location denied could never start a session at
+	// all. 0/0 means "no GPS", matching ClockIn.
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	// ConfirmSubstitute must be true to open a session for a student assigned
+	// to another instructor, so the warning cannot be bypassed — including via
+	// the student_id picker path.
+	ConfirmSubstitute bool `json:"confirm_substitute"`
 }
 
 type EndStudentSessionInput struct {
@@ -190,16 +200,33 @@ func EndStudentSession(c *gin.Context) {
 	if input.CustomCheckOutTime != nil {
 		checkOut = *input.CustomCheckOutTime
 	}
-
 	checkIn := session.CheckInTime
 	if input.CustomCheckInTime != nil {
 		checkIn = *input.CustomCheckInTime
 	}
 
-	deducted := roundTo2(checkOut.Sub(checkIn).Hours())
-	if deducted < 0 {
-		deducted = 0
+	// Load the student before computing the deduction: the cap needs their
+	// remaining quota, and validating before any write keeps a bad custom time
+	// from touching the session row at all. Not scoped by instructor_id — with
+	// substitutes the student is not necessarily assigned to the caller, and
+	// the session row above is already scoped to them.
+	var student models.Student
+	if err := database.DB.Where("id = ?", session.StudentID).First(&student).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		return
 	}
+
+	// Only validate when the instructor supplied a custom time. A server-clocked
+	// session that happens to exceed 12h (a forgotten check-out) must still be
+	// closable — it is capped by quota below, not rejected.
+	if input.CustomCheckInTime != nil || input.CustomCheckOutTime != nil {
+		if err := ValidateSessionTimes(checkIn, checkOut, time.Now()); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+	}
+
+	deducted := ComputeDeduction(checkIn, checkOut, student.RemainingQuotaHours)
 
 	if err := database.DB.Transaction(func(tx *gorm.DB) error {
 		if input.CustomCheckInTime != nil {
@@ -212,17 +239,10 @@ func EndStudentSession(c *gin.Context) {
 			return err
 		}
 
-		var student models.Student
-		if err := tx.Where("id = ? AND instructor_id = ?", session.StudentID, instructorID).First(&student).Error; err != nil {
-			return err
+		student.RemainingQuotaHours = roundTo2(student.RemainingQuotaHours - deducted)
+		if student.RemainingQuotaHours < 0 {
+			student.RemainingQuotaHours = 0
 		}
-
-		remaining := student.RemainingQuotaHours - deducted
-		if remaining < 0 {
-			remaining = 0
-		}
-		student.RemainingQuotaHours = roundTo2(remaining)
-
 		// Auto-archive if quota is depleted
 		if student.RemainingQuotaHours <= 0 {
 			student.IsActive = false
