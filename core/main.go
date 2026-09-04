@@ -59,12 +59,18 @@ func main() {
 		&models.NotificationSchedule{},
 	)
 
-	// DDL AutoMigrate cannot express: generated columns, expression-unique
-	// indexes, backfills. Ordered and idempotent.
-	database.RunMigrations()
-
 	// Seed database with initial data
 	seed.RunAll()
+
+	// DDL AutoMigrate cannot express: generated columns, expression-unique
+	// indexes, backfills. Ordered and idempotent.
+	//
+	// Runs AFTER seeding on purpose: the seeder inserts students directly via
+	// GORM without going through AdminCreateStudent, so it does not assign
+	// page tokens. Backfilling before it ran left every seeded student with a
+	// NULL token and no QR until the next restart. Each step is guarded, so
+	// running last costs nothing and covers rows created either way.
+	database.RunMigrations()
 
 	r := gin.Default()
 
