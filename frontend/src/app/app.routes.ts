@@ -56,5 +56,11 @@ export const routes: Routes = [
       }
     ]
   },
+  {
+    // Public student page. Outside authGuard and outside DashboardLayout —
+    // this is for students, not staff.
+    path: 's/:token',
+    loadComponent: () => import('./public/student-page/student-page.component').then(m => m.StudentPageComponent)
+  },
   { path: '**', redirectTo: '' }
 ];

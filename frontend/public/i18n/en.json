@@ -12,5 +12,22 @@
   "LANGUAGE": {
     "ID": "Bahasa Indonesia",
     "EN": "English"
+  },
+  "STUDENT_PAGE": {
+    "GATE_PROMPT": "Enter the last 4 digits of your WhatsApp number",
+    "GATE_SUBMIT": "Open",
+    "HISTORY": "Session history",
+    "HOURS": "hours",
+    "INSTRUCTOR": "Instructor",
+    "LOADING": "Loading…",
+    "LOAD_FAILED": "Couldn't load the page. Check your connection.",
+    "NEXT_LESSON": "Next lesson",
+    "OF": "of",
+    "QR_ALT": "Student QR code",
+    "RETRY": "Retry",
+    "SCREENSHOT_HINT": "Save a screenshot of this QR so it works without internet.",
+    "STALE_NOTICE": "Data from your last visit — you're offline.",
+    "TOO_MANY_ATTEMPTS": "Too many attempts. Try again in an hour.",
+    "WRONG_NUMBER": "Number doesn't match. Try again."
   }
 }

@@ -12,5 +12,22 @@
   "LANGUAGE": {
     "ID": "Bahasa Indonesia",
     "EN": "English"
+  },
+  "STUDENT_PAGE": {
+    "GATE_PROMPT": "Masukkan 4 angka terakhir nomor WhatsApp Anda",
+    "GATE_SUBMIT": "Buka",
+    "HISTORY": "Riwayat sesi",
+    "HOURS": "jam",
+    "INSTRUCTOR": "Instruktur",
+    "LOADING": "Memuat…",
+    "LOAD_FAILED": "Gagal memuat halaman. Periksa koneksi Anda.",
+    "NEXT_LESSON": "Jadwal berikutnya",
+    "OF": "dari",
+    "QR_ALT": "Kode QR murid",
+    "RETRY": "Coba lagi",
+    "SCREENSHOT_HINT": "Simpan tangkapan layar QR ini agar tetap bisa dipakai tanpa internet.",
+    "STALE_NOTICE": "Data dari kunjungan terakhir Anda — tidak ada koneksi.",
+    "TOO_MANY_ATTEMPTS": "Terlalu banyak percobaan. Coba lagi dalam satu jam.",
+    "WRONG_NUMBER": "Nomor tidak cocok. Coba lagi."
   }
 }

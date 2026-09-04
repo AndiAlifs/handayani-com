@@ -1,0 +1,55 @@
+<div class="page">
+  <div *ngIf="loading()" class="state">{{ 'STUDENT_PAGE.LOADING' | translate }}</div>
+
+  <!-- Gate: last 4 digits of the student's own WhatsApp number -->
+  <div *ngIf="gated() as g" class="gate">
+    <h1>{{ g.name_masked }}</h1>
+    <p>{{ 'STUDENT_PAGE.GATE_PROMPT' | translate }}</p>
+    <input type="tel" inputmode="numeric" maxlength="4" [(ngModel)]="last4"
+           [attr.aria-label]="'STUDENT_PAGE.GATE_PROMPT' | translate" />
+    <button type="button" (click)="unlock()" [disabled]="unlocking() || last4.length < 4">
+      {{ 'STUDENT_PAGE.GATE_SUBMIT' | translate }}
+    </button>
+    <p class="err" *ngIf="error() === 'wrong_number'">{{ 'STUDENT_PAGE.WRONG_NUMBER' | translate }}</p>
+    <p class="err" *ngIf="error() === 'too_many_attempts'">{{ 'STUDENT_PAGE.TOO_MANY_ATTEMPTS' | translate }}</p>
+  </div>
+
+  <div *ngIf="page() as p" class="card">
+    <p class="stale" *ngIf="stale()">{{ 'STUDENT_PAGE.STALE_NOTICE' | translate }}</p>
+
+    <!-- QR first: it is why the student opened this page. Always on white with
+         padding — an inverted QR, or one without a quiet zone, will not scan. -->
+    <div class="qr-frame">
+      <img [src]="qrUrl()" [alt]="'STUDENT_PAGE.QR_ALT' | translate" />
+    </div>
+    <p class="code">{{ p.qr_code }}</p>
+    <p class="hint">{{ 'STUDENT_PAGE.SCREENSHOT_HINT' | translate }}</p>
+
+    <h1>{{ p.name }}</h1>
+    <p class="instructor">{{ 'STUDENT_PAGE.INSTRUCTOR' | translate }}: {{ p.instructor_name }}</p>
+
+    <p class="quota">
+      <strong>{{ p.remaining_quota_hours }}</strong>
+      {{ 'STUDENT_PAGE.OF' | translate }} {{ p.total_quota_hours }} {{ 'STUDENT_PAGE.HOURS' | translate }}
+    </p>
+
+    <div class="next" *ngIf="p.next_lesson as n">
+      <h2>{{ 'STUDENT_PAGE.NEXT_LESSON' | translate }}</h2>
+      <p>{{ n.scheduled_date }} · {{ n.start_time }}–{{ n.end_time }}</p>
+    </div>
+
+    <details class="history" *ngIf="p.sessions.length">
+      <summary>{{ 'STUDENT_PAGE.HISTORY' | translate }} ({{ p.sessions.length }})</summary>
+      <ul>
+        <li *ngFor="let s of p.sessions">
+          {{ s.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ s.deducted_hours }} {{ 'STUDENT_PAGE.HOURS' | translate }}
+        </li>
+      </ul>
+    </details>
+  </div>
+
+  <div *ngIf="error() === 'load_failed'" class="state err">
+    <p>{{ 'STUDENT_PAGE.LOAD_FAILED' | translate }}</p>
+    <button type="button" (click)="load()">{{ 'STUDENT_PAGE.RETRY' | translate }}</button>
+  </div>
+</div>

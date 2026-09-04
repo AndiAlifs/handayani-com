@@ -2,6 +2,11 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
+  <!-- Required: Angular emits relative script/style paths, so without this a
+       hard load of any nested route (/s/<token>, /dashboard/kursus) resolves
+       them against that path and 404s, and the app never boots. The student
+       page is always a deep link from WhatsApp, so it cannot work without it. -->
+  <base href="/">
   <title>YPA Handayani — Kursus Mengemudi, Menjahit, Komputer & Bahasa</title>
   <meta name="description" content="YPA Handayani menawarkan kursus mengemudi (manual, matic, hybrid), menjahit, komputer, Bahasa Inggris & Mandarin. Daftar sekarang dan raih keahlian baru!">
   <meta name="viewport" content="width=device-width, initial-scale=1">
