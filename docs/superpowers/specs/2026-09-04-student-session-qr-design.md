@@ -19,7 +19,7 @@ The backend for student sessions already exists and works:
   zero (`core/handlers/instructor.go:107`).
 
 What does **not** exist is any UI for it. `insStartSession`, `insEndSession`,
-`insActiveSession`, `insStudents` and `insSchedule` are defined in
+`insActiveSession`, `insGetStudents` and `insGetSchedule` are defined in
 `frontend/src/app/core/services/attendance.service.ts:105` with **zero callers**.
 `/dashboard/sesi` is the unrelated CRM/AI `sessions` screen.
 
