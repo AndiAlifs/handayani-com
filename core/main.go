@@ -29,6 +29,12 @@ func main() {
 		log.Fatal("JWT_SECRET is required — set it in .env or the environment before starting")
 	}
 
+	// Warn rather than fail: the gateway is fully functional without it, only
+	// the student page link is not composable.
+	if os.Getenv("PUBLIC_BASE_URL") == "" {
+		log.Println("WARNING: PUBLIC_BASE_URL is unset — student page links will be relative and WhatsApp delivery will send a broken URL")
+	}
+
 	database.Connect()
 
 	// Auto-migrate models
@@ -149,6 +155,12 @@ func main() {
 			admin.PUT("/students/:id/reassign", handlers.AdminReassignStudent)
 			admin.GET("/students/:id/sessions", handlers.AdminGetStudentSessions)
 			admin.POST("/sessions/:id/force-close", handlers.AdminForceCloseSession)
+
+			// Student page link (QR) issuance. rotate-token regenerates the
+			// page token only — the QR code is permanent.
+			admin.GET("/students/:id/link", handlers.AdminGetStudentLink)
+			admin.POST("/students/:id/resend-link", handlers.AdminResendStudentLink)
+			admin.POST("/students/:id/rotate-token", handlers.AdminRotateStudentToken)
 
 			// Learning Plan Management (admin-owned)
 			admin.POST("/learning-plans", handlers.AdminCreateLearningPlan)

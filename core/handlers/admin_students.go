@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strings"
@@ -91,9 +92,20 @@ func AdminCreateStudent(c *gin.Context) {
 		IsActive:            true,
 	}
 
+	if err := AssignStudentTokens(&student); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat token murid"})
+		return
+	}
+
 	if err := database.DB.Create(&student).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat data murid"})
 		return
+	}
+
+	// Non-fatal by design: the student row is the source of truth and the link
+	// is re-sendable via /students/:id/resend-link.
+	if err := SendStudentLink(student); err != nil {
+		log.Printf("create student: WhatsApp link send failed for student %d: %v", student.ID, err)
 	}
 
 	if input.InitialScheduleDate != "" && input.InitialStartTime != "" && input.InitialEndTime != "" {
