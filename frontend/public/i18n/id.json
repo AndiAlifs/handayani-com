@@ -29,5 +29,28 @@
     "STALE_NOTICE": "Data dari kunjungan terakhir Anda — tidak ada koneksi.",
     "TOO_MANY_ATTEMPTS": "Terlalu banyak percobaan. Coba lagi dalam satu jam.",
     "WRONG_NUMBER": "Nomor tidak cocok. Coba lagi."
+  },
+  "SESI_MURID": {
+    "SCAN": "Scan QR Murid",
+    "MANUAL_LABEL": "Atau masukkan kode murid",
+    "MANUAL_SUBMIT": "Cari",
+    "PICKER": "Pilih dari daftar murid",
+    "CANCEL": "Batal",
+    "REMAINING": "Sisa kuota",
+    "HOURS": "jam",
+    "TODAY_PLAN": "Jadwal hari ini",
+    "SUBSTITUTE_WARNING": "Murid ini terdaftar pada instruktur lain:",
+    "START": "Mulai Sesi",
+    "END": "Selesaikan Sesi",
+    "NOTES": "Catatan sesi",
+    "CAMERA_DENIED": "Izinkan akses kamera untuk memindai QR, atau masukkan kode secara manual.",
+    "NO_CAMERA": "Kamera tidak ditemukan. Masukkan kode secara manual.",
+    "INSECURE_CONTEXT": "Pemindaian kamera memerlukan koneksi HTTPS. Masukkan kode secara manual.",
+    "CAMERA_UNKNOWN": "Kamera tidak dapat digunakan. Masukkan kode secara manual.",
+    "BLOCKER": {
+      "STUDENT_INACTIVE": "Murid sudah tidak aktif.",
+      "QUOTA_EXHAUSTED": "Kuota murid sudah habis.",
+      "INSTRUCTOR_HAS_ACTIVE_SESSION": "Anda masih memiliki sesi aktif. Selesaikan terlebih dahulu."
+    }
   }
 }

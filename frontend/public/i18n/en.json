@@ -29,5 +29,28 @@
     "STALE_NOTICE": "Data from your last visit — you're offline.",
     "TOO_MANY_ATTEMPTS": "Too many attempts. Try again in an hour.",
     "WRONG_NUMBER": "Number doesn't match. Try again."
+  },
+  "SESI_MURID": {
+    "SCAN": "Scan student QR",
+    "MANUAL_LABEL": "Or enter the student code",
+    "MANUAL_SUBMIT": "Find",
+    "PICKER": "Pick from student list",
+    "CANCEL": "Cancel",
+    "REMAINING": "Remaining quota",
+    "HOURS": "hours",
+    "TODAY_PLAN": "Today's lesson",
+    "SUBSTITUTE_WARNING": "This student is assigned to another instructor:",
+    "START": "Start session",
+    "END": "End session",
+    "NOTES": "Session notes",
+    "CAMERA_DENIED": "Allow camera access to scan, or enter the code manually.",
+    "NO_CAMERA": "No camera found. Enter the code manually.",
+    "INSECURE_CONTEXT": "Camera scanning requires an HTTPS connection. Enter the code manually.",
+    "CAMERA_UNKNOWN": "The camera could not be used. Enter the code manually.",
+    "BLOCKER": {
+      "STUDENT_INACTIVE": "Student is no longer active.",
+      "QUOTA_EXHAUSTED": "Student has no quota left.",
+      "INSTRUCTOR_HAS_ACTIVE_SESSION": "You still have an open session. Finish it first."
+    }
   }
 }

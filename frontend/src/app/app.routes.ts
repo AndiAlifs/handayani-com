@@ -49,6 +49,13 @@ export const routes: Routes = [
         loadComponent: () => import('./dashboard/sesi/sesi.component').then(m => m.SesiComponent)
       },
       {
+        // NOT 'sesi' — that is the unrelated CRM/AI sessions screen.
+        path: 'sesi-murid',
+        canActivate: [roleGuard],
+        data: { roles: ['instructor', 'manager'] },
+        loadComponent: () => import('./dashboard/sesi-murid/sesi-murid.component').then(m => m.SesiMuridComponent)
+      },
+      {
         path: 'whatsapp',
         canActivate: [roleGuard],
         data: { roles: ['manager'] },

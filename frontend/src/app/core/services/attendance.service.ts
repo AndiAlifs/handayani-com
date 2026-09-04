@@ -102,7 +102,13 @@ export class AttendanceService {
   insBulkCreateLearningPlans(d: { student_id: number; days_of_week: number[]; start_time: string; end_time: string; from_date: string; to_date: string; force?: boolean }): Observable<any> { return this.http.post(this.ins('/schedule/bulk'), d); }
 
   // Instructor self-service (sessions)
-  insStartSession(d: { student_id: number; latitude: number; longitude: number }): Observable<any> { return this.http.post(this.ins('/session/start'), d); }
+  // Resolve a scanned or typed code to a confirmation payload. Read-only —
+  // it creates nothing, so a misfired scan costs nothing.
+  insScan(code: string): Observable<any> { return this.http.get(this.ins(`/scan/${encodeURIComponent(code)}`)); }
+  // student_id OR qr_code, never both. Coordinates optional: 0/0 means "no
+  // GPS". confirm_substitute is required for a student assigned to another
+  // instructor, on either entry path.
+  insStartSession(d: { student_id?: number; qr_code?: string; latitude?: number; longitude?: number; confirm_substitute?: boolean }): Observable<any> { return this.http.post(this.ins('/session/start'), d); }
   insEndSession(d: { session_id?: number; student_id?: number; notes?: string; custom_check_in_time?: string; custom_check_out_time?: string }): Observable<any> { return this.http.post(this.ins('/session/end'), d); }
   insActiveSession(): Observable<any> { return this.http.get(this.ins('/session/active')); }
   insGetQuotaPresets(): Observable<any> { return this.http.get(this.ins('/quota-presets')); }

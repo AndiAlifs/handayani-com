@@ -1,0 +1,196 @@
+import { Component, OnDestroy, OnInit, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { TranslateModule } from '@ngx-translate/core';
+import { AttendanceService } from '../../core/services/attendance.service';
+import { QrScanner, cameraErrorKind, ScannerError } from './qr-scanner';
+
+type View = 'idle' | 'scanning' | 'confirm' | 'active';
+
+/**
+ * Instructor screen for opening and closing a student's quota session.
+ *
+ * Deliberately not at /dashboard/sesi — that is the unrelated CRM/AI sessions
+ * screen. Two different concepts share the word "session" in this codebase.
+ */
+@Component({
+  selector: 'app-sesi-murid',
+  standalone: true,
+  imports: [CommonModule, FormsModule, TranslateModule],
+  templateUrl: './sesi-murid.component.html',
+  styleUrl: './sesi-murid.component.css',
+})
+export class SesiMuridComponent implements OnInit, OnDestroy {
+  private api = inject(AttendanceService);
+  private scanner = new QrScanner();
+
+  @ViewChild('video') videoRef?: ElementRef<HTMLVideoElement>;
+
+  view = signal<View>('idle');
+  scan = signal<any>(null);
+  active = signal<any>(null);
+  elapsed = signal('');
+  error = signal('');
+  cameraError = signal<ScannerError | ''>('');
+  manualCode = '';
+  students = signal<any[]>([]);
+  notes = '';
+  private timer?: number;
+
+  ngOnInit() {
+    // Restore an open session so closing the browser mid-lesson does not
+    // orphan it.
+    this.api.insActiveSession().subscribe({
+      next: (r) => {
+        if (r?.data) {
+          this.active.set(r.data);
+          this.view.set('active');
+          this.startTimer();
+        }
+      },
+      error: () => {},
+    });
+    // Populates the third-fallback picker. Failure is silent: the scan and
+    // manual-code paths do not depend on it.
+    this.api.insGetStudents('true').subscribe({
+      next: (r: any) => this.students.set(r?.data ?? []),
+      error: () => {},
+    });
+  }
+
+  ngOnDestroy() {
+    this.scanner.stop();
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  async startScanning() {
+    this.error.set('');
+    this.cameraError.set('');
+    this.view.set('scanning');
+    // Wait a tick so the video element exists before attaching the stream.
+    setTimeout(async () => {
+      const video = this.videoRef?.nativeElement;
+      if (!video) return;
+      try {
+        await this.scanner.start(video, (code) => {
+          this.scanner.stop();
+          this.resolve(code);
+        });
+      } catch (e: any) {
+        this.scanner.stop();
+        this.cameraError.set(cameraErrorKind(e));
+        this.view.set('idle');
+      }
+    });
+  }
+
+  cancelScanning() {
+    this.scanner.stop();
+    this.view.set('idle');
+  }
+
+  submitManual() {
+    if (this.manualCode.trim()) this.resolve(this.manualCode.trim());
+  }
+
+  /**
+   * A scan resolves to a preview. It never writes — a misfire must not create
+   * a quota-affecting record needing admin cleanup.
+   */
+  private resolve(code: string) {
+    this.api.insScan(code).subscribe({
+      next: (r) => {
+        this.scan.set(r);
+        this.view.set('confirm');
+      },
+      error: (e) => {
+        this.error.set(e?.error?.error ?? 'Kode murid tidak ditemukan');
+        this.view.set('idle');
+      },
+    });
+  }
+
+  /**
+   * The picker resolves through the same confirm step as a scan, so the
+   * substitute warning and blockers cannot be bypassed by using it.
+   */
+  resolveById(student: any) {
+    this.scan.set({
+      student: {
+        id: student.id,
+        name: student.name,
+        remaining_quota_hours: student.remaining_quota_hours,
+        is_active: student.is_active,
+      },
+      assigned_instructor: { id: student.instructor_id, full_name: '' },
+      is_substitute: false,
+      today_plan: null,
+      blockers: student.is_active === false
+        ? ['student_inactive']
+        : student.remaining_quota_hours <= 0 ? ['quota_exhausted'] : [],
+      active_session: null,
+    });
+    this.view.set('confirm');
+  }
+
+  confirmStart() {
+    const s = this.scan();
+    if (!s || s.blockers?.length) return;
+    if (!navigator.geolocation) {
+      this.doStart(s, 0, 0);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => this.doStart(s, p.coords.latitude, p.coords.longitude),
+      // 0/0 means "no GPS" server-side, so a denied prompt must not block the
+      // lesson.
+      () => this.doStart(s, 0, 0),
+      { enableHighAccuracy: true, timeout: 8000 },
+    );
+  }
+
+  private doStart(s: any, latitude: number, longitude: number) {
+    // student_id only, never qr_code: the scan already resolved the code to an
+    // id, and the backend rejects a payload carrying both. The qr_code path on
+    // /session/start stays available for direct API clients.
+    this.api.insStartSession({
+      student_id: s.student.id,
+      latitude,
+      longitude,
+      confirm_substitute: !!s.is_substitute,
+    }).subscribe({
+      next: (r) => {
+        this.active.set(r.data);
+        this.view.set('active');
+        this.startTimer();
+      },
+      error: (e) => this.error.set(e?.error?.error ?? 'Gagal memulai sesi'),
+    });
+  }
+
+  endSession() {
+    this.api.insEndSession({ notes: this.notes }).subscribe({
+      next: () => {
+        this.active.set(null);
+        this.notes = '';
+        this.view.set('idle');
+        if (this.timer) clearInterval(this.timer);
+      },
+      error: (e) => this.error.set(e?.error?.error ?? 'Gagal menyelesaikan sesi'),
+    });
+  }
+
+  private startTimer() {
+    if (this.timer) clearInterval(this.timer);
+    const tick = () => {
+      const a = this.active();
+      if (!a?.check_in_time) return;
+      const ms = Date.now() - new Date(a.check_in_time).getTime();
+      const h = Math.floor(ms / 3600000);
+      const m = Math.floor((ms % 3600000) / 60000);
+      this.elapsed.set(`${h}j ${m}m`);
+    };
+    tick();
+    this.timer = setInterval(tick, 30000) as unknown as number;
+  }
+}

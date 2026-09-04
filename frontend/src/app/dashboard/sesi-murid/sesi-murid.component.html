@@ -1,0 +1,71 @@
+<div class="wrap">
+  <p class="err" *ngIf="error()">{{ error() }}</p>
+
+  <!-- Camera failures each need their own instruction: "allow the camera" and
+       "this page isn't HTTPS" are unrelated problems with different fixes. -->
+  <p class="err" *ngIf="cameraError() === 'denied'">{{ 'SESI_MURID.CAMERA_DENIED' | translate }}</p>
+  <p class="err" *ngIf="cameraError() === 'no_camera'">{{ 'SESI_MURID.NO_CAMERA' | translate }}</p>
+  <p class="err" *ngIf="cameraError() === 'insecure_context'">{{ 'SESI_MURID.INSECURE_CONTEXT' | translate }}</p>
+  <p class="err" *ngIf="cameraError() === 'unknown'">{{ 'SESI_MURID.CAMERA_UNKNOWN' | translate }}</p>
+
+  <ng-container *ngIf="view() === 'idle'">
+    <button class="primary" type="button" (click)="startScanning()">
+      {{ 'SESI_MURID.SCAN' | translate }}
+    </button>
+
+    <div class="manual">
+      <label for="manual-code">{{ 'SESI_MURID.MANUAL_LABEL' | translate }}</label>
+      <input id="manual-code" type="text" [(ngModel)]="manualCode" maxlength="10"
+             autocapitalize="characters" autocomplete="off" />
+      <button type="button" (click)="submitManual()" [disabled]="!manualCode.trim()">
+        {{ 'SESI_MURID.MANUAL_SUBMIT' | translate }}
+      </button>
+    </div>
+
+    <details class="picker" *ngIf="students().length">
+      <summary>{{ 'SESI_MURID.PICKER' | translate }}</summary>
+      <ul>
+        <li *ngFor="let s of students()">
+          <button type="button" (click)="resolveById(s)">{{ s.name }}</button>
+        </li>
+      </ul>
+    </details>
+  </ng-container>
+
+  <ng-container *ngIf="view() === 'scanning'">
+    <video #video playsinline muted class="viewfinder"></video>
+    <button type="button" (click)="cancelScanning()">{{ 'SESI_MURID.CANCEL' | translate }}</button>
+  </ng-container>
+
+  <div class="confirm" *ngIf="view() === 'confirm' && scan() as s">
+    <h2>{{ s.student.name }}</h2>
+    <p>
+      {{ 'SESI_MURID.REMAINING' | translate }}:
+      <strong>{{ s.student.remaining_quota_hours }}</strong> {{ 'SESI_MURID.HOURS' | translate }}
+    </p>
+    <p *ngIf="s.today_plan">
+      {{ 'SESI_MURID.TODAY_PLAN' | translate }}: {{ s.today_plan.start_time }}–{{ s.today_plan.end_time }}
+    </p>
+
+    <p class="warn" *ngIf="s.is_substitute">
+      {{ 'SESI_MURID.SUBSTITUTE_WARNING' | translate }} {{ s.assigned_instructor.full_name }}
+    </p>
+
+    <ul class="blockers" *ngIf="s.blockers?.length">
+      <li *ngFor="let b of s.blockers">{{ 'SESI_MURID.BLOCKER.' + b.toUpperCase() | translate }}</li>
+    </ul>
+
+    <button class="primary" type="button" (click)="confirmStart()" [disabled]="s.blockers?.length">
+      {{ 'SESI_MURID.START' | translate }}
+    </button>
+    <button type="button" (click)="view.set('idle')">{{ 'SESI_MURID.CANCEL' | translate }}</button>
+  </div>
+
+  <div class="active" *ngIf="view() === 'active' && active() as a">
+    <h2>{{ a.student?.name }}</h2>
+    <p class="elapsed">{{ elapsed() }}</p>
+    <label for="session-notes">{{ 'SESI_MURID.NOTES' | translate }}</label>
+    <textarea id="session-notes" [(ngModel)]="notes" rows="3"></textarea>
+    <button class="primary" type="button" (click)="endSession()">{{ 'SESI_MURID.END' | translate }}</button>
+  </div>
+</div>
