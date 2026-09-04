@@ -66,22 +66,26 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
   async startScanning() {
     this.error.set('');
     this.cameraError.set('');
+
+    const video = this.videoRef?.nativeElement;
+    if (!video) {
+      // Never fail silently here: an earlier version returned quietly and left
+      // the screen stuck on a dead viewfinder with no way forward but Cancel.
+      this.cameraError.set('unknown');
+      return;
+    }
+
     this.view.set('scanning');
-    // Wait a tick so the video element exists before attaching the stream.
-    setTimeout(async () => {
-      const video = this.videoRef?.nativeElement;
-      if (!video) return;
-      try {
-        await this.scanner.start(video, (code) => {
-          this.scanner.stop();
-          this.resolve(code);
-        });
-      } catch (e: any) {
+    try {
+      await this.scanner.start(video, (code) => {
         this.scanner.stop();
-        this.cameraError.set(cameraErrorKind(e));
-        this.view.set('idle');
-      }
-    });
+        this.resolve(code);
+      });
+    } catch (e: any) {
+      this.scanner.stop();
+      this.cameraError.set(cameraErrorKind(e));
+      this.view.set('idle');
+    }
   }
 
   cancelScanning() {

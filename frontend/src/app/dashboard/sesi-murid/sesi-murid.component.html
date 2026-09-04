@@ -32,10 +32,13 @@
     </details>
   </ng-container>
 
-  <ng-container *ngIf="view() === 'scanning'">
+  <!-- Kept in the DOM rather than behind *ngIf so the #video ViewChild always
+       resolves. Under *ngIf the element does not exist yet when startScanning
+       runs, which left the screen stuck on a dead viewfinder. -->
+  <div class="scan-view" [hidden]="view() !== 'scanning'">
     <video #video playsinline muted class="viewfinder"></video>
     <button type="button" (click)="cancelScanning()">{{ 'SESI_MURID.CANCEL' | translate }}</button>
-  </ng-container>
+  </div>
 
   <div class="confirm" *ngIf="view() === 'confirm' && scan() as s">
     <h2>{{ s.student.name }}</h2>
