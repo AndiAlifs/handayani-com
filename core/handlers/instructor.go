@@ -139,6 +139,11 @@ func StartStudentSession(c *gin.Context) {
 		return
 	}
 
+	// A friendly pre-check for the common case. It is NOT the guarantee: this
+	// used to be Count-then-Create, and two rapid requests both counted zero
+	// and both inserted, leaving an orphaned open session that blocked the
+	// instructor indefinitely. The uniq_open_session_per_instructor index is
+	// the authority; the duplicate-key path below is what actually enforces it.
 	var activeCount int64
 	database.DB.Model(&models.StudentSession{}).
 		Where("instructor_id = ? AND check_out_time IS NULL", instructorID).
@@ -149,14 +154,22 @@ func StartStudentSession(c *gin.Context) {
 	}
 
 	session := models.StudentSession{
-		StudentID:    input.StudentID,
-		InstructorID: instructorID,
-		CheckInTime:  time.Now(),
-		Latitude:     input.Latitude,
-		Longitude:    input.Longitude,
+		StudentID:            student.ID,
+		InstructorID:         instructorID,
+		AssignedInstructorID: &student.InstructorID,
+		CheckInTime:          time.Now(),
+		Latitude:             input.Latitude,
+		Longitude:            input.Longitude,
 	}
 
 	if err := database.DB.Create(&session).Error; err != nil {
+		// The unique index rejected a concurrent second open session. Report
+		// the same message as the pre-check so the two paths agree.
+		if strings.Contains(err.Error(), "uniq_open_session_per_instructor") ||
+			strings.Contains(err.Error(), "Duplicate entry") {
+			c.JSON(http.StatusConflict, gin.H{"error": "Masih ada sesi aktif, selesaikan terlebih dahulu"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memulai sesi murid"})
 		return
 	}

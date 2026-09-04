@@ -133,6 +133,7 @@ func main() {
 			admin.PUT("/students/:id/archive", handlers.AdminArchiveStudent)
 			admin.PUT("/students/:id/reassign", handlers.AdminReassignStudent)
 			admin.GET("/students/:id/sessions", handlers.AdminGetStudentSessions)
+			admin.POST("/sessions/:id/force-close", handlers.AdminForceCloseSession)
 
 			// Learning Plan Management (admin-owned)
 			admin.POST("/learning-plans", handlers.AdminCreateLearningPlan)

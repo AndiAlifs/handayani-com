@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"handayani-core/database"
@@ -833,4 +834,35 @@ func AdminExportStudentRoster(c *gin.Context) {
 		// Header already sent; nothing further to do
 		_ = err
 	}
+}
+
+// AdminForceCloseSession closes a stuck open session with zero deduction.
+// An instructor blocked by an orphaned open session cannot teach at all, and
+// recovery otherwise depends on a UI happening to pass session_id — too
+// fragile for a state that costs someone their whole day.
+func AdminForceCloseSession(c *gin.Context) {
+	id := c.Param("id")
+
+	var session models.StudentSession
+	if err := database.DB.First(&session, id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi tidak ditemukan"})
+		return
+	}
+	if session.CheckOutTime != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Sesi sudah selesai"})
+		return
+	}
+
+	now := time.Now()
+	session.CheckOutTime = &now
+	// Zero deduction: nobody can attest to what was actually taught, so taking
+	// the student's paid hours on an administrative cleanup would be wrong.
+	session.DeductedHours = 0
+	session.Notes = strings.TrimSpace(session.Notes + " [ditutup paksa oleh admin]")
+
+	if err := database.DB.Save(&session).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menutup sesi"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Sesi berhasil ditutup", "data": session})
 }
