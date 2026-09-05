@@ -85,6 +85,12 @@ services:
       WAHA_API_KEY: ${WAHA_API_KEY:-handayani-waha-key}
       WAHA_HMAC_KEY: ${WAHA_HMAC_KEY:-waha-hmac-secret}
       WAHA_SESSION_NAME: ${WAHA_SESSION_NAME:-default}
+      # Where pre-read material files (PDF/images) are written. Backed by the
+      # core-uploads volume below — WITHOUT that volume every `docker compose
+      # up --build` would silently destroy every uploaded handout.
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - core-uploads:/data/uploads
     ports:
       - "8080:8080"
     depends_on:
@@ -158,3 +164,6 @@ services:
 volumes:
   db-data:
   waha-data:
+  # Pre-read material files. Survives a rebuild; back this up alongside the
+  # database, because the material_files rows point into it.
+  core-uploads:

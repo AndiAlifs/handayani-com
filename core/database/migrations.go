@@ -143,6 +143,48 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		name: "backfill student_sessions.meeting_number",
+		run: func(db *gorm.DB) error {
+			// Sessions recorded before meeting numbers existed default to 0,
+			// which would render on the student's page as "Pertemuan ke-0" for
+			// their entire history. Number them per student in check-in order.
+			//
+			// Guarded on there being anything to do, so a restart costs one
+			// cheap COUNT rather than a full re-numbering — and so a manager
+			// who later corrects one row does not get the whole history
+			// rewritten underneath them.
+			var pending int64
+			if err := db.Raw(`SELECT COUNT(*) FROM student_sessions
+				WHERE meeting_number = 0 AND deleted_at IS NULL`).Scan(&pending).Error; err != nil {
+				return err
+			}
+			if pending == 0 {
+				return nil
+			}
+
+			// Ordered by check_in_time then id, matching how the student's
+			// history reads. Closed and open sessions are numbered alike: an
+			// open one is the meeting currently happening.
+			//
+			// MySQL 8 window function — the same version the generated columns
+			// above already require.
+			if err := db.Exec(`UPDATE student_sessions s
+				JOIN (
+					SELECT id, ROW_NUMBER() OVER (
+						PARTITION BY student_id ORDER BY check_in_time, id
+					) AS rn
+					FROM student_sessions
+					WHERE deleted_at IS NULL
+				) n ON n.id = s.id
+				SET s.meeting_number = n.rn
+				WHERE s.deleted_at IS NULL`).Error; err != nil {
+				return err
+			}
+			log.Printf("Migration: numbered %d session(s) that predate meeting numbers", pending)
+			return nil
+		},
+	},
 }
 
 func isMySQL(db *gorm.DB) bool {

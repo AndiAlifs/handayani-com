@@ -94,4 +94,9 @@ type SystemSettings struct {
 const (
 	SettingSessionDurationHours = "session_duration_hours" // Default session duration in hours
 	SettingQuotaPresetOptions   = "quota_preset_options"   // Comma-separated quota hour presets (e.g., "8,10")
+	// SettingWhatsAppWelcomeTemplate is the message auto-sent to a new student.
+	// A setting rather than a constant because it names a person and a course
+	// and will be reworded — hardcoding it would mean a redeploy per edit.
+	// Placeholders: {nama} {kursus} {instruktur} {link}
+	SettingWhatsAppWelcomeTemplate = "whatsapp_welcome_template"
 )

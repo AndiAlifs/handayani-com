@@ -49,13 +49,60 @@ type publicNextLesson struct {
 	ScheduledDate string `json:"scheduled_date"`
 	StartTime     string `json:"start_time"`
 	EndTime       string `json:"end_time"`
+	// What will be taught, so the student can pre-read BEFORE the lesson —
+	// which is the whole point of hanging material on the plan rather than
+	// only on the session.
+	Material     *publicMaterial `json:"material"`
+	MaterialNote string          `json:"material_note"`
+}
+
+// publicMaterialFile is a pre-read attachment as the student sees it. The
+// stored name never crosses the wire — the file is fetched by id through the
+// gated endpoint, so the on-disk layout stays invisible.
+type publicMaterialFile struct {
+	ID           uint   `json:"id"`
+	OriginalName string `json:"original_name"`
+	MimeType     string `json:"mime_type"`
+	SizeBytes    int64  `json:"size_bytes"`
+}
+
+type publicMaterial struct {
+	ID          uint                 `json:"id"`
+	SortOrder   int                  `json:"sort_order"`
+	Title       string               `json:"title"`
+	Description string               `json:"description"`
+	Files       []publicMaterialFile `json:"files"`
+}
+
+// publicFeedback is the student's own rating echoed back, so the page can show
+// "already rated" instead of offering the form again.
+type publicFeedback struct {
+	Rating  int    `json:"rating"`
+	Comment string `json:"comment"`
 }
 
 type publicSession struct {
-	CheckInTime   string  `json:"check_in_time"`
-	CheckOutTime  string  `json:"check_out_time"`
-	DeductedHours float64 `json:"deducted_hours"`
-	Notes         string  `json:"notes"`
+	// ID is exposed so the page can post feedback against this session. It is
+	// safe: every feedback write re-verifies the session belongs to the student
+	// the token resolves to.
+	ID            uint            `json:"id"`
+	MeetingNumber int             `json:"meeting_number"`
+	CheckInTime   string          `json:"check_in_time"`
+	CheckOutTime  string          `json:"check_out_time"`
+	DeductedHours float64         `json:"deducted_hours"`
+	Notes         string          `json:"notes"`
+	Material      *publicMaterial `json:"material"`
+	MaterialNote  string          `json:"material_note"`
+	Feedback      *publicFeedback `json:"feedback"`
+}
+
+// publicActiveSession is the in-progress session, so a student who opened one
+// sees it rather than an offer to open another.
+type publicActiveSession struct {
+	ID            uint   `json:"id"`
+	MeetingNumber int    `json:"meeting_number"`
+	CheckInTime   string `json:"check_in_time"`
+	Source        string `json:"source"`
 }
 
 type publicStudentPage struct {
@@ -67,6 +114,19 @@ type publicStudentPage struct {
 	IsActive            bool              `json:"is_active"`
 	NextLesson          *publicNextLesson `json:"next_lesson"`
 	Sessions            []publicSession   `json:"sessions"`
+
+	// MeetingNumber is which meeting the NEXT session will be, so the student
+	// can see "Pertemuan ke-4" alongside their remaining quota.
+	MeetingNumber int `json:"meeting_number"`
+	// UpcomingMaterials is the read-ahead list ("preread sisa") — the
+	// curriculum items past the next meeting. Empty for personalized courses,
+	// which have no curriculum at all.
+	UpcomingMaterials []publicMaterial     `json:"upcoming_materials"`
+	ActiveSession     *publicActiveSession `json:"active_session"`
+	// CanStartSession drives the "Mulai sesi" button. The server re-checks on
+	// the write; this only keeps the page from offering an action it knows
+	// will fail.
+	CanStartSession bool `json:"can_start_session"`
 }
 
 type publicStudentGated struct {
@@ -116,6 +176,29 @@ func (a *attemptLimiter) exceeded(key string) bool {
 		}
 	}
 	return rec.count > a.max
+}
+
+// blocked reports whether key is already over the cap in the current window,
+// WITHOUT recording an attempt.
+//
+// Paired with fail() so only FAILURES spend the budget. Charging successes too
+// would lock out the shared carrier-NAT and school-Wi-Fi IPs that Indonesian
+// students overwhelmingly arrive on — the very reason main.go raised the
+// group-wide budget — while doing nothing extra against enumeration, since a
+// successful login is not a guess.
+func (a *attemptLimiter) blocked(key string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	rec := a.entries[key]
+	if time.Since(rec.window) >= a.window {
+		return false
+	}
+	return rec.count >= a.max
+}
+
+// fail records one failed attempt against key.
+func (a *attemptLimiter) fail(key string) {
+	a.exceeded(key)
 }
 
 // unlockLimiter caps last-4 gate guesses per student token (10^4 possibilities
@@ -238,35 +321,84 @@ func buildPublicStudentPage(student models.Student) publicStudentPage {
 	// meeting_point is deliberately absent: the student already knows their own
 	// pickup spot, and it is the one field that turns a forwarded link into
 	// "named person, this place, this time".
+	// Completed sessions only, newest first, capped — an unauthenticated
+	// endpoint must not return unbounded rows.
+	var sessions []models.StudentSession
+	database.DB.Where("student_id = ? AND check_out_time IS NOT NULL", student.ID).
+		Order("check_in_time DESC").Limit(sessionHistoryCap).Find(&sessions)
+
+	// The meeting number for the NEXT session. Counted over all closed
+	// sessions, not len(sessions), because the history above is capped.
+	var closedCount int64
+	database.DB.Model(&models.StudentSession{}).
+		Where("student_id = ? AND check_out_time IS NOT NULL", student.ID).
+		Count(&closedCount)
+	out.MeetingNumber = NextMeetingNumber(int(closedCount))
+
+	curriculum := studentCurriculum(student)
+	out.UpcomingMaterials = toPublicMaterials(RemainingMaterials(curriculum, out.MeetingNumber))
+
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var plan models.LearningPlan
 	if err := database.DB.Where("student_id = ? AND status = ? AND scheduled_date >= ?",
 		student.ID, "planned", today).
 		Order("scheduled_date ASC").Order("start_time ASC").First(&plan).Error; err == nil {
-		out.NextLesson = &publicNextLesson{
+		next := &publicNextLesson{
 			ScheduledDate: plan.ScheduledDate.Format("2006-01-02"),
 			StartTime:     plan.StartTime,
 			EndTime:       plan.EndTime,
+			MaterialNote:  plan.MaterialNote,
 		}
+		// The instructor's explicit choice on the plan wins; otherwise fall
+		// back to whatever the curriculum says this meeting is. A personalized
+		// course has no curriculum, so it lands on MaterialNote alone.
+		if plan.MaterialID != nil {
+			next.Material = findPublicMaterial(curriculum, *plan.MaterialID)
+		}
+		if next.Material == nil {
+			next.Material = toPublicMaterialPtr(SelectMaterialForMeeting(curriculum, out.MeetingNumber))
+		}
+		out.NextLesson = next
 	}
 
-	// Completed sessions only, newest first, capped — an unauthenticated
-	// endpoint must not return unbounded rows.
-	var sessions []models.StudentSession
-	database.DB.Where("student_id = ? AND check_out_time IS NOT NULL", student.ID).
-		Order("check_in_time DESC").Limit(sessionHistoryCap).Find(&sessions)
+	feedback := feedbackBySession(sessions)
 	for _, s := range sessions {
 		item := publicSession{
+			ID:            s.ID,
+			MeetingNumber: s.MeetingNumber,
 			CheckInTime:   s.CheckInTime.Format(time.RFC3339),
 			DeductedHours: s.DeductedHours,
 			Notes:         s.Notes,
+			MaterialNote:  s.MaterialNote,
 		}
 		if s.CheckOutTime != nil {
 			item.CheckOutTime = s.CheckOutTime.Format(time.RFC3339)
 		}
+		if s.MaterialID != nil {
+			item.Material = findPublicMaterial(curriculum, *s.MaterialID)
+		}
+		if f, ok := feedback[s.ID]; ok {
+			item.Feedback = &publicFeedback{Rating: f.Rating, Comment: f.Comment}
+		}
 		out.Sessions = append(out.Sessions, item)
 	}
+
+	// An open session, if any. Not scoped by instructor: a substitute may have
+	// opened it, and the student still needs to see it.
+	var open models.StudentSession
+	if err := database.DB.Where("student_id = ? AND check_out_time IS NULL", student.ID).
+		Order("check_in_time DESC").First(&open).Error; err == nil {
+		out.ActiveSession = &publicActiveSession{
+			ID:            open.ID,
+			MeetingNumber: open.MeetingNumber,
+			CheckInTime:   open.CheckInTime.Format(time.RFC3339),
+			Source:        open.Source,
+		}
+	}
+	out.CanStartSession = CanStudentOpenSession(
+		student.IsActive, student.RemainingQuotaHours, out.ActiveSession != nil) == nil
+
 	return out
 }
 
@@ -337,8 +469,12 @@ type studentLoginChoice struct {
 // belong to a student.
 func PublicStudentLogin(c *gin.Context) {
 	// Throttle per IP before any lookup, so one client cannot enumerate the
-	// number space even within the group's per-minute budget.
-	if loginLimiter.exceeded(c.ClientIP()) {
+	// number space even within the group's per-minute budget. Only failed
+	// attempts are charged (see attemptLimiter.blocked) — a school or carrier
+	// NAT puts many legitimate students behind one address, and billing their
+	// successful logins would lock the group out.
+	ip := c.ClientIP()
+	if loginLimiter.blocked(ip) {
 		c.JSON(http.StatusTooManyRequests,
 			gin.H{"error": "Terlalu banyak percobaan, coba lagi nanti"})
 		return
@@ -359,6 +495,7 @@ func PublicStudentLogin(c *gin.Context) {
 		}
 	}
 	if digits < 8 {
+		loginLimiter.fail(ip)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp tidak ditemukan"})
 		return
 	}
@@ -370,6 +507,7 @@ func PublicStudentLogin(c *gin.Context) {
 	if err := database.DB.
 		Where("whats_app IN ? AND public_token IS NOT NULL", whatsAppLookupVariants(in.WhatsApp)).
 		Find(&students).Error; err != nil || len(students) == 0 {
+		loginLimiter.fail(ip)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp tidak ditemukan"})
 		return
 	}

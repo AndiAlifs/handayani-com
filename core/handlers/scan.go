@@ -40,6 +40,15 @@ type scanActiveSession struct {
 	StudentName string `json:"student_name"`
 }
 
+// scanMaterial is what this meeting will teach, shown BEFORE the session opens
+// (release note 4: "materi sebelum mulai sesi, bukan setelah selesai").
+// Title is empty for a personalized course, where Note carries the plan instead.
+type scanMaterial struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Note        string `json:"note"`
+}
+
 type scanResponse struct {
 	Student            scanStudent        `json:"student"`
 	AssignedInstructor scanInstructor     `json:"assigned_instructor"`
@@ -47,6 +56,10 @@ type scanResponse struct {
 	TodayPlan          *scanPlan          `json:"today_plan"`
 	Blockers           []string           `json:"blockers"`
 	ActiveSession      *scanActiveSession `json:"active_session"`
+	// MeetingNumber is which meeting starting now would be, so the instructor
+	// and the student's page agree before anything is recorded.
+	MeetingNumber int           `json:"meeting_number"`
+	Material      *scanMaterial `json:"material"`
 }
 
 func ResolveScan(c *gin.Context) {
@@ -87,14 +100,47 @@ func ResolveScan(c *gin.Context) {
 		out.AssignedInstructor = scanInstructor{ID: assigned.ID, FullName: name}
 	}
 
+	// Which meeting this would be, matching what the student's page shows.
+	var closedCount int64
+	database.DB.Model(&models.StudentSession{}).
+		Where("student_id = ? AND check_out_time IS NOT NULL", student.ID).
+		Count(&closedCount)
+	out.MeetingNumber = NextMeetingNumber(int(closedCount))
+
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var plan models.LearningPlan
+	var planNote string
+	var planMaterialID *uint
 	if err := database.DB.Where(
 		"student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
 		student.ID, today, today.AddDate(0, 0, 1), "planned").
 		Order("start_time ASC").First(&plan).Error; err == nil {
 		out.TodayPlan = &scanPlan{StartTime: plan.StartTime, EndTime: plan.EndTime}
+		planNote, planMaterialID = plan.MaterialNote, plan.MaterialID
+	}
+
+	// Resolve the same way StartStudentSession will: the plan's explicit choice
+	// wins, otherwise the curriculum position, otherwise the free-text note.
+	// Showing it here is the point — the instructor sees the topic before
+	// opening the session, not after closing it.
+	curriculum := studentCurriculum(student)
+	var chosen *models.CourseMaterial
+	if planMaterialID != nil {
+		for i := range curriculum {
+			if curriculum[i].ID == *planMaterialID {
+				chosen = &curriculum[i]
+				break
+			}
+		}
+	}
+	if chosen == nil {
+		chosen = SelectMaterialForMeeting(curriculum, out.MeetingNumber)
+	}
+	if chosen != nil {
+		out.Material = &scanMaterial{Title: chosen.Title, Description: chosen.Description, Note: planNote}
+	} else if planNote != "" {
+		out.Material = &scanMaterial{Note: planNote}
 	}
 
 	if hasOpen {

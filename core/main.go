@@ -57,6 +57,9 @@ func main() {
 		&models.ChatbotConversation{},
 		&models.ChatbotMessage{},
 		&models.NotificationSchedule{},
+		&models.CourseMaterial{},
+		&models.MaterialFile{},
+		&models.SessionFeedback{},
 	)
 
 	// Seed database with initial data
@@ -150,6 +153,17 @@ func main() {
 			admin.PUT("/settings/minimum-work-hours", handlers.UpdateMinimumWorkHours)
 			admin.GET("/settings/quota-presets", handlers.GetQuotaPresetsSetting)
 			admin.PUT("/settings/quota-presets", handlers.UpdateQuotaPresets)
+			admin.GET("/settings/welcome-template", handlers.GetWhatsAppWelcomeTemplate)
+			admin.PUT("/settings/welcome-template", handlers.UpdateWhatsAppWelcomeTemplate)
+
+			// Curriculum + pre-read files. Writes are manager-only; the read
+			// lives on the shared /api/materials below because instructors
+			// need it too and the two role middlewares each admit one role.
+			admin.POST("/materials", handlers.AdminCreateMaterial)
+			admin.PUT("/materials/:id", handlers.AdminUpdateMaterial)
+			admin.DELETE("/materials/:id", handlers.AdminDeleteMaterial)
+			admin.POST("/materials/:id/files", handlers.AdminUploadMaterialFile)
+			admin.DELETE("/material-files/:id", handlers.AdminDeleteMaterialFile)
 
 			// Student Management (admin-owned)
 			admin.POST("/students", handlers.AdminCreateStudent)
@@ -198,6 +212,15 @@ func main() {
 
 			instructorGroup.GET("/quota-presets", handlers.GetQuotaPresets)
 		}
+
+		// Readable by ANY authenticated staff member. Deliberately not under
+		// /api/admin or /api/instructor: ManagerMiddleware and
+		// InstructorMiddleware each admit exactly one role, so a manager gets
+		// 403 from the instructor group and vice versa — neither group can
+		// serve both audiences.
+		protected.GET("/materials", handlers.ListMaterials)
+		protected.GET("/material-files/:id", handlers.StaffGetMaterialFile)
+		protected.GET("/session-feedback", handlers.ListSessionFeedback)
 	}
 
 	// ── Knowledge-base content (migrated from the FastAPI service) ──────────
@@ -223,6 +246,13 @@ func main() {
 		pub.GET("/students/:token", handlers.PublicStudentPage)
 		pub.POST("/students/:token/unlock", handlers.PublicStudentUnlock)
 		pub.GET("/students/:token/qr.png", handlers.PublicStudentQR)
+
+		// The student's own write surface. All gated by the same signed unlock
+		// cookie the page uses, and each re-derives the student from the URL
+		// token rather than trusting an id in the body.
+		pub.POST("/students/:token/session/start", handlers.PublicStudentStartSession)
+		pub.POST("/students/:token/sessions/:id/feedback", handlers.PublicStudentSubmitFeedback)
+		pub.GET("/students/:token/material-files/:id", handlers.PublicStudentMaterialFile)
 	}
 
 	// Courses & mechanisms — GET is public (the landing page reads them); writes
