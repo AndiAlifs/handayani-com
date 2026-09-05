@@ -7,6 +7,7 @@ export interface StudentPageSession {
   check_in_time: string;
   check_out_time: string;
   deducted_hours: number;
+  notes?: string;
 }
 
 export interface StudentPageNextLesson {
@@ -29,6 +30,17 @@ export interface StudentPage {
 export interface StudentPageGated {
   name_masked: string;
   gate: 'whatsapp_last4';
+}
+
+export interface StudentLoginChoice {
+  name_masked: string;
+  token: string;
+}
+
+/** Exactly one match → `token`; a shared number → `students` for a chooser. */
+export interface StudentLoginResult {
+  token?: string;
+  students?: StudentLoginChoice[];
 }
 
 export type StudentPageResponse = StudentPage | StudentPageGated;
@@ -58,6 +70,22 @@ export class PublicStudentService {
 
   unlock(token: string, last4: string): Observable<StudentPage> {
     return this.http.post<StudentPage>(`${this.base}/${token}/unlock`, { last4 }, { withCredentials: true });
+  }
+
+  /**
+   * Resolve a student by their WhatsApp number. When exactly one student matches,
+   * the server sets the signed unlock cookie and returns `{ token }`, so the
+   * caller can route to /s/<token> already unlocked. When a number is shared by
+   * several students it returns `{ students }` (masked name + token, no cookie)
+   * for the caller to show a chooser. withCredentials so the Set-Cookie sticks.
+   * No mock fallback here either — a failed login must surface as an error.
+   */
+  login(whatsapp: string): Observable<StudentLoginResult> {
+    return this.http.post<StudentLoginResult>(
+      `${environment.apiBaseUrl}/api/public/student-login`,
+      { whatsapp },
+      { withCredentials: true },
+    );
   }
 
   qrUrl(token: string): string {

@@ -1,0 +1,33 @@
+<div class="login-page">
+  <div class="login-card">
+    <h1>{{ 'STUDENT_LOGIN.TITLE' | translate }}</h1>
+    <p class="sub">{{ 'STUDENT_LOGIN.SUBTITLE' | translate }}</p>
+
+    <ng-container *ngIf="!choices().length">
+      <label for="wa">{{ 'STUDENT_LOGIN.WHATSAPP_LABEL' | translate }}</label>
+      <input id="wa" type="tel" inputmode="tel" autocomplete="tel"
+             [(ngModel)]="whatsapp" (keyup.enter)="submit()"
+             [placeholder]="'STUDENT_LOGIN.WHATSAPP_PLACEHOLDER' | translate"
+             [attr.aria-label]="'STUDENT_LOGIN.WHATSAPP_LABEL' | translate" />
+
+      <button type="button" (click)="submit()"
+              [disabled]="submitting() || whatsapp.trim().length < 8">
+        {{ (submitting() ? 'STUDENT_LOGIN.SUBMITTING' : 'STUDENT_LOGIN.SUBMIT') | translate }}
+      </button>
+
+      <p class="err" *ngIf="error() === 'invalid'">{{ 'STUDENT_LOGIN.INVALID' | translate }}</p>
+      <p class="err" *ngIf="error() === 'not_found'">{{ 'STUDENT_LOGIN.NOT_FOUND' | translate }}</p>
+      <p class="err" *ngIf="error() === 'too_many'">{{ 'STUDENT_LOGIN.TOO_MANY' | translate }}</p>
+    </ng-container>
+
+    <!-- Shown when one WhatsApp number belongs to several students. -->
+    <div class="choices" *ngIf="choices().length">
+      <p class="sub">{{ 'STUDENT_LOGIN.CHOOSE_PROMPT' | translate }}</p>
+      <button type="button" class="choice" *ngFor="let ch of choices()" (click)="choose(ch.token)">
+        {{ ch.name_masked }}
+      </button>
+    </div>
+
+    <a routerLink="/" class="back">{{ 'STUDENT_LOGIN.BACK' | translate }}</a>
+  </div>
+</div>

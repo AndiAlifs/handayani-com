@@ -60,8 +60,21 @@ export const routes: Routes = [
         canActivate: [roleGuard],
         data: { roles: ['manager'] },
         loadComponent: () => import('./dashboard/whatsapp/whatsapp.component').then(m => m.WhatsappComponent)
+      },
+      {
+        // Add & manage the learners that get a QR + WhatsApp login.
+        path: 'murid',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/murid/murid.component').then(m => m.MuridComponent)
       }
     ]
+  },
+  {
+    // Public student login: enter WhatsApp number → routed to /s/<token>.
+    // Outside authGuard and the DashboardLayout — this is for students.
+    path: 'murid',
+    loadComponent: () => import('./public/student-login/student-login.component').then(m => m.StudentLoginComponent)
   },
   {
     // Public student page. Outside authGuard and outside DashboardLayout —

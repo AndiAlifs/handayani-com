@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { PublicStudentService } from './public-student.service';
+import { PublicStudentService, StudentLoginResult } from './public-student.service';
 import { environment } from '../../../environments/environment';
 
 describe('PublicStudentService', () => {
@@ -57,5 +57,44 @@ describe('PublicStudentService', () => {
   it('builds the QR url from the token', () => {
     expect(service.qrUrl('tok123'))
       .toBe(`${environment.apiBaseUrl}/api/public/students/tok123/qr.png`);
+  });
+
+  it('posts the whatsapp number to the student-login endpoint and returns the token', () => {
+    let token: string | undefined;
+    service.login('0812-3456-7890').subscribe(r => (token = r.token));
+    const req = http.expectOne(`${environment.apiBaseUrl}/api/public/student-login`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ whatsapp: '0812-3456-7890' });
+    // withCredentials so the unlock cookie the server sets comes back on the redirect.
+    expect(req.request.withCredentials).toBeTrue();
+    req.flush({ token: 'tok123' });
+    expect(token).toBe('tok123');
+  });
+
+  it('returns the chooser list when a number is shared by several students', () => {
+    let result: StudentLoginResult | undefined;
+    service.login('081234567890').subscribe(r => (result = r));
+    http.expectOne(`${environment.apiBaseUrl}/api/public/student-login`).flush({
+      students: [
+        { name_masked: 'Aul** R*****', token: 't1' },
+        { name_masked: 'Bud** S*****', token: 't2' },
+      ],
+    });
+    expect(result?.students?.length).toBe(2);
+    expect(result?.token).toBeUndefined();
+  });
+
+  // Same invariant as load(): a login failure must surface, never be masked.
+  it('propagates a login failure instead of masking it', () => {
+    let errored = false;
+    let emitted = false;
+    service.login('081234567890').subscribe({
+      next: () => (emitted = true),
+      error: () => (errored = true),
+    });
+    http.expectOne(`${environment.apiBaseUrl}/api/public/student-login`)
+      .flush({ error: 'nope' }, { status: 401, statusText: 'Unauthorized' });
+    expect(errored).toBeTrue();
+    expect(emitted).toBeFalse();
   });
 });

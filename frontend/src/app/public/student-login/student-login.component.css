@@ -1,0 +1,88 @@
+/* Standalone student-facing style — matches student-page.component.css rather
+   than the landing-page design tokens, so the two student screens feel alike. */
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 22rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0.75rem;
+}
+
+h1 {
+  font-size: 1.35rem;
+  margin: 0;
+  text-align: center;
+}
+
+.sub {
+  font-size: 0.9rem;
+  opacity: 0.75;
+  text-align: center;
+  margin: 0 0 0.5rem;
+}
+
+label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+input {
+  font-size: 1.1rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 0.35rem;
+  width: 100%;
+}
+
+button {
+  padding: 0.7rem 1.2rem;
+  font-size: 1rem;
+  border-radius: 0.35rem;
+  border: 0;
+  background: #1565c0;
+  color: #fff;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.err {
+  color: #b3261e;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.choice {
+  background: #fff;
+  color: #1565c0;
+  border: 1px solid #1565c0;
+  text-align: left;
+}
+
+.back {
+  text-align: center;
+  font-size: 0.85rem;
+  color: #1565c0;
+  margin-top: 0.5rem;
+}

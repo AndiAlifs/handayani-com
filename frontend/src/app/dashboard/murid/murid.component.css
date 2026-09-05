@@ -1,0 +1,15 @@
+.form-error {
+  color: #b3261e;
+  margin: 0.85rem 0 0;
+  font-size: 0.9rem;
+}
+
+.status-active {
+  color: var(--color-accent-green, #1f7a3d);
+  font-weight: 600;
+}
+
+.status-inactive {
+  color: var(--color-text-muted, #8a8a8a);
+  font-weight: 600;
+}

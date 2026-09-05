@@ -1,0 +1,109 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Manajemen Murid</h1>
+      <p class="page-subtitle">Tambah murid dan kelola data. Nomor WhatsApp dipakai murid untuk masuk di halaman Area Murid (/murid).</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn-primary" (click)="openAddModal()" [disabled]="!instructors().length">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Tambah Murid</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="data-table-container glass-card">
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Nama</th>
+            <th>Instruktur</th>
+            <th>WhatsApp</th>
+            <th>Kuota</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr><td colspan="5">Memuat…</td></tr>
+          }
+          @for (s of students(); track s.id) {
+            <tr>
+              <td class="font-medium">{{ s.name }}</td>
+              <td>{{ instructorName(s) }}</td>
+              <td>{{ s.whatsapp }}</td>
+              <td>{{ s.remaining_quota_hours }} / {{ s.total_quota_hours }} jam</td>
+              <td>
+                <span [class.status-active]="s.is_active" [class.status-inactive]="!s.is_active">
+                  {{ s.is_active ? 'Aktif' : 'Nonaktif' }}
+                </span>
+              </td>
+            </tr>
+          }
+          @if (!loading() && !students().length) {
+            <tr><td colspan="5">Belum ada murid. Klik "Tambah Murid" untuk membuat.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  @if (isModalOpen) {
+    <div class="modal-overlay" (click)="closeModal()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2 class="modal-title">Tambah Murid Baru</h2>
+          <button class="close-btn" (click)="closeModal()">&times;</button>
+        </div>
+
+        <form (ngSubmit)="saveStudent()" #f="ngForm">
+          <div class="modal-body">
+            <div class="form-grid">
+              <div class="form-group full-width">
+                <label class="form-label">Nama Murid</label>
+                <input type="text" class="form-input" name="name" [(ngModel)]="formData.name" required placeholder="Nama lengkap">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Instruktur</label>
+                <select class="form-input" name="instructor_id" [(ngModel)]="formData.instructor_id" required>
+                  @for (ins of instructors(); track ins.id) {
+                    <option [ngValue]="ins.id">{{ ins.full_name || ins.username }}</option>
+                  }
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Kuota (jam)</label>
+                <input type="number" class="form-input" name="total_quota_hours" [(ngModel)]="formData.total_quota_hours" required min="1" step="0.5">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Nomor WhatsApp</label>
+                <input type="tel" class="form-input" name="whatsapp" [(ngModel)]="formData.whatsapp" required placeholder="0812xxxxxxxx">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Gender</label>
+                <select class="form-input" name="gender" [(ngModel)]="formData.gender" required>
+                  <option value="male">Laki-laki</option>
+                  <option value="female">Perempuan</option>
+                </select>
+              </div>
+              <div class="form-group full-width">
+                <label class="form-label">Meeting Point (opsional)</label>
+                <input type="text" class="form-input" name="meeting_point" [(ngModel)]="formData.meeting_point" placeholder="Misal: Kampus A">
+              </div>
+            </div>
+            @if (error()) {
+              <p class="form-error">{{ error() }}</p>
+            }
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" (click)="closeModal()">Batal</button>
+            <button type="submit" class="btn-primary" [disabled]="!f.form.valid || saving()">
+              {{ saving() ? 'Menyimpan…' : 'Simpan Murid' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>
