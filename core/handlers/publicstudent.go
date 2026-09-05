@@ -36,6 +36,13 @@ const (
 	unlockTTL         = 12 * time.Hour
 	maxUnlockPerHour  = 5
 	sessionHistoryCap = 50
+	// Login is throttled per client IP: the WhatsApp number is the credential,
+	// so the defence against enumerating it is a per-IP attempt cap (a per-number
+	// cap does nothing — each guess targets a different number). Lenient enough
+	// for a shared/NAT'd IP where several students log in, tight enough that one
+	// IP cannot sweep the number space.
+	loginWindow      = 15 * time.Minute
+	maxLoginAttempts = 20
 )
 
 type publicNextLesson struct {
@@ -48,6 +55,7 @@ type publicSession struct {
 	CheckInTime   string  `json:"check_in_time"`
 	CheckOutTime  string  `json:"check_out_time"`
 	DeductedHours float64 `json:"deducted_hours"`
+	Notes         string  `json:"notes"`
 }
 
 type publicStudentPage struct {
@@ -66,16 +74,56 @@ type publicStudentGated struct {
 	Gate       string `json:"gate"`
 }
 
-// unlockAttempts throttles gate guesses per token, independently of the IP
-// limiter: 10^4 possibilities means an unthrottled gate is no gate at all.
-type unlockRecord struct {
+// attemptRecord is one key's counter within the current window.
+type attemptRecord struct {
 	count  int
 	window time.Time
 }
 
+// attemptLimiter is a per-key fixed-window counter that throttles the public
+// gate endpoints — keyed by student token (unlock) or client IP (login) — and
+// sweeps expired entries so its map cannot grow without bound.
+type attemptLimiter struct {
+	mu      sync.Mutex
+	window  time.Duration
+	max     int
+	entries map[string]attemptRecord
+}
+
+func newAttemptLimiter(window time.Duration, max int) *attemptLimiter {
+	return &attemptLimiter{window: window, max: max, entries: map[string]attemptRecord{}}
+}
+
+// exceeded records one attempt for key and reports whether its count now exceeds
+// max within the current window.
+func (a *attemptLimiter) exceeded(key string) bool {
+	now := time.Now()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	rec := a.entries[key]
+	if now.Sub(rec.window) >= a.window {
+		rec.count, rec.window = 0, now
+	}
+	rec.count++
+	a.entries[key] = rec
+	// Opportunistic sweep so the map cannot grow without bound (mirrors
+	// utils.RateLimit); the previous per-token map was never swept.
+	if len(a.entries) > 10000 {
+		for k, v := range a.entries {
+			if now.Sub(v.window) >= a.window {
+				delete(a.entries, k)
+			}
+		}
+	}
+	return rec.count > a.max
+}
+
+// unlockLimiter caps last-4 gate guesses per student token (10^4 possibilities
+// means an unthrottled gate is no gate at all). loginLimiter caps WhatsApp-number
+// login attempts per client IP.
 var (
-	unlockMu       sync.Mutex
-	unlockAttempts = map[string]unlockRecord{}
+	unlockLimiter = newAttemptLimiter(time.Hour, maxUnlockPerHour)
+	loginLimiter  = newAttemptLimiter(loginWindow, maxLoginAttempts)
 )
 
 // unlockSecret reuses JWT_SECRET, which main.go already refuses to start
@@ -102,6 +150,19 @@ func unlockSignature(token string, exp int64) string {
 	mac.Write([]byte("|"))
 	mac.Write([]byte(time.Unix(exp, 0).UTC().Format(time.RFC3339)))
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// whatsAppLookupVariants returns the canonical stored forms of a phone number
+// so a login lookup matches both admin-created students (stored "62...", via
+// normalizeWhatsApp) and seeded students (stored "0..."). International form
+// first, then the local zero form.
+func whatsAppLookupVariants(raw string) []string {
+	intl := normalizeWhatsApp(raw) // "62..."
+	local := intl
+	if strings.HasPrefix(intl, "62") {
+		local = "0" + intl[2:]
+	}
+	return []string{intl, local}
 }
 
 func findStudentByToken(token string) (models.Student, bool) {
@@ -199,6 +260,7 @@ func buildPublicStudentPage(student models.Student) publicStudentPage {
 		item := publicSession{
 			CheckInTime:   s.CheckInTime.Format(time.RFC3339),
 			DeductedHours: s.DeductedHours,
+			Notes:         s.Notes,
 		}
 		if s.CheckOutTime != nil {
 			item.CheckOutTime = s.CheckOutTime.Format(time.RFC3339)
@@ -218,17 +280,7 @@ func PublicStudentUnlock(c *gin.Context) {
 
 	// Throttle first, before any lookup, so a guessing loop cannot use the
 	// response timing or shape to learn anything either.
-	unlockMu.Lock()
-	rec := unlockAttempts[token]
-	if time.Since(rec.window) >= time.Hour {
-		rec.count, rec.window = 0, time.Now()
-	}
-	rec.count++
-	unlockAttempts[token] = rec
-	over := rec.count > maxUnlockPerHour
-	unlockMu.Unlock()
-
-	if over {
+	if unlockLimiter.exceeded(token) {
 		c.JSON(http.StatusTooManyRequests,
 			gin.H{"error": "Terlalu banyak percobaan, coba lagi dalam satu jam"})
 		return
@@ -262,6 +314,93 @@ func PublicStudentUnlock(c *gin.Context) {
 		"/api/public/students/"+token, "", cookieSecure(), true)
 
 	c.JSON(http.StatusOK, buildPublicStudentPage(student))
+}
+
+type studentLoginInput struct {
+	WhatsApp string `json:"whatsapp"`
+}
+
+// studentLoginChoice is one option returned when a WhatsApp number matches more
+// than one student, so the SPA can let the visitor pick which page to open.
+type studentLoginChoice struct {
+	NameMasked string `json:"name_masked"`
+	Token      string `json:"token"`
+}
+
+// PublicStudentLogin resolves a student by their WhatsApp number and, on a
+// match, issues the same signed unlock cookie the last-4 gate sets, then returns
+// the student's page token so the SPA can route to /s/<token> already unlocked.
+//
+// Knowing the full WhatsApp number is the credential here — a deliberate product
+// choice. The /api/public group's IP rate limiter throttles number-guessing, and
+// the response is a uniform generic error so it cannot confirm which numbers
+// belong to a student.
+func PublicStudentLogin(c *gin.Context) {
+	// Throttle per IP before any lookup, so one client cannot enumerate the
+	// number space even within the group's per-minute budget.
+	if loginLimiter.exceeded(c.ClientIP()) {
+		c.JSON(http.StatusTooManyRequests,
+			gin.H{"error": "Terlalu banyak percobaan, coba lagi nanti"})
+		return
+	}
+
+	var in studentLoginInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Masukkan nomor WhatsApp Anda"})
+		return
+	}
+
+	// Require enough digits to be a real number before touching the DB, so a
+	// blank or garbage value cannot scan for the degenerate normalized form.
+	digits := 0
+	for _, r := range in.WhatsApp {
+		if r >= '0' && r <= '9' {
+			digits++
+		}
+	}
+	if digits < 8 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp tidak ditemukan"})
+		return
+	}
+
+	// Column is whats_app — GORM's snake_case mapping of Student.WhatsApp. Fetch
+	// all matches (not First): one WhatsApp number can belong to more than one
+	// student, e.g. a parent's number registered for two children.
+	var students []models.Student
+	if err := database.DB.
+		Where("whats_app IN ? AND public_token IS NOT NULL", whatsAppLookupVariants(in.WhatsApp)).
+		Find(&students).Error; err != nil || len(students) == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp tidak ditemukan"})
+		return
+	}
+
+	// Ambiguous number: auto-routing to one child would silently lock the other
+	// out, so return the masked names + tokens and let the SPA show a chooser. No
+	// unlock cookie is set here — the chosen /s/<token> page still gates on the
+	// last-4, the correct posture when the number alone can't identify a person.
+	if len(students) > 1 {
+		choices := make([]studentLoginChoice, 0, len(students))
+		for _, s := range students {
+			choices = append(choices, studentLoginChoice{
+				NameMasked: utils.MaskName(s.Name),
+				Token:      *s.PublicToken,
+			})
+		}
+		c.JSON(http.StatusOK, gin.H{"students": choices})
+		return
+	}
+
+	token := *students[0].PublicToken
+
+	// Exactly one match: issue the same signed, path-scoped unlock cookie
+	// PublicStudentUnlock sets, so the page at /s/<token> loads already unlocked.
+	exp := time.Now().Add(unlockTTL)
+	value := exp.UTC().Format(time.RFC3339) + "." + unlockSignature(token, exp.Unix())
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(unlockCookieName, value, int(unlockTTL.Seconds()),
+		"/api/public/students/"+token, "", cookieSecure(), true)
+
+	c.JSON(http.StatusOK, gin.H{"token": token})
 }
 
 // PublicStudentQR renders the student's scan code as a PNG.

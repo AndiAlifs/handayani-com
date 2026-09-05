@@ -209,9 +209,17 @@ func main() {
 	// ── Public student page (no auth) ───────────────────────────────────────
 	// On the root engine so the /api AuthMiddleware group does not force auth
 	// onto it. Rate-limited: anonymous and hits MySQL.
+	//
+	// The per-IP budget is generous because Indonesian students overwhelmingly
+	// share one carrier-NAT/Wi-Fi IP, and a single page open costs several
+	// requests (page + qr.png). The two sensitive endpoints don't lean on this
+	// coarse cap: unlock has a per-token 5/hour limiter and login a per-IP
+	// 20/15min one, so raising the shared budget helps real users without
+	// widening enumeration.
 	pub := r.Group("/api/public")
-	pub.Use(utils.RateLimit(30))
+	pub.Use(utils.RateLimit(60))
 	{
+		pub.POST("/student-login", handlers.PublicStudentLogin)
 		pub.GET("/students/:token", handlers.PublicStudentPage)
 		pub.POST("/students/:token/unlock", handlers.PublicStudentUnlock)
 		pub.GET("/students/:token/qr.png", handlers.PublicStudentQR)
