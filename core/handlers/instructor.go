@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type AdjustQuotaInput struct {
@@ -250,11 +251,11 @@ func EndStudentSession(c *gin.Context) {
 		checkIn = *input.CustomCheckInTime
 	}
 
-	// Load the student before computing the deduction: the cap needs their
-	// remaining quota, and validating before any write keeps a bad custom time
-	// from touching the session row at all. Not scoped by instructor_id — with
-	// substitutes the student is not necessarily assigned to the caller, and
-	// the session row above is already scoped to them.
+	// Existence check for a clean 404 before any write; the authoritative
+	// remaining-quota read happens under a row lock inside the transaction below.
+	// Not scoped by instructor_id — with substitutes the student is not
+	// necessarily assigned to the caller, and the session row above is already
+	// scoped to them.
 	var student models.Student
 	if err := database.DB.Where("id = ?", session.StudentID).First(&student).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
@@ -271,9 +272,20 @@ func EndStudentSession(c *gin.Context) {
 		}
 	}
 
-	deducted := ComputeDeduction(checkIn, checkOut, student.RemainingQuotaHours)
-
 	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		// Lock the student row inside the transaction and recompute the deduction
+		// from the locked remaining quota. Two concurrent session-ends for the
+		// same student are possible — a substitute can hold a parallel open
+		// session, the unique index being per-instructor — and reading the quota
+		// outside the transaction (as before) let the later write clobber the
+		// other's deduction. SELECT ... FOR UPDATE serialises them.
+		var locked models.Student
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", session.StudentID).First(&locked).Error; err != nil {
+			return err
+		}
+		deducted := ComputeDeduction(checkIn, checkOut, locked.RemainingQuotaHours)
+
 		if input.CustomCheckInTime != nil {
 			session.CheckInTime = checkIn
 		}
@@ -284,16 +296,18 @@ func EndStudentSession(c *gin.Context) {
 			return err
 		}
 
-		student.RemainingQuotaHours = roundTo2(student.RemainingQuotaHours - deducted)
-		if student.RemainingQuotaHours < 0 {
-			student.RemainingQuotaHours = 0
+		remaining := roundTo2(locked.RemainingQuotaHours - deducted)
+		if remaining < 0 {
+			remaining = 0
 		}
-		// Auto-archive if quota is depleted
-		if student.RemainingQuotaHours <= 0 {
-			student.IsActive = false
+		// Column-scoped update (not a full-row Save) so only the two fields this
+		// handler owns are written, and a concurrent change to another column is
+		// not overwritten by a stale snapshot.
+		updates := map[string]interface{}{"remaining_quota_hours": remaining}
+		if remaining <= 0 {
+			updates["is_active"] = false // auto-archive when quota is depleted
 		}
-
-		return tx.Save(&student).Error
+		return tx.Model(&models.Student{}).Where("id = ?", locked.ID).Updates(updates).Error
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyelesaikan sesi murid"})
 		return
