@@ -285,3 +285,20 @@
     padding: 1.25rem;
   }
 }
+
+/* Sidebar section headings. Fifteen flat links is not navigable, so visible
+   items are grouped; a group whose items are all hidden by role never renders
+   its heading (see navGroups). */
+.nav-section {
+  margin: 1rem 0 0.3rem;
+  padding: 0 1rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.55;
+}
+
+.nav-section:first-child {
+  margin-top: 0;
+}

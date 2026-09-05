@@ -1,0 +1,140 @@
+<!-- The template this component always declared but never had: the .ts
+     referenced kehadiran-tim.component.html and it did not exist, which is why
+     the screen could not be routed at all. Built on the shared table
+     vocabulary in styles.css so it matches every other list screen. -->
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Kehadiran Tim</h1>
+      <p class="page-subtitle">
+        Status kehadiran seluruh pegawai hari ini. Jam kerja dibandingkan dengan
+        minimum {{ minimumWorkHours }} jam.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn-secondary" (click)="loadDailyAttendance()" [disabled]="loading">
+        {{ loading ? 'Memuat…' : 'Muat Ulang' }}
+      </button>
+    </div>
+  </header>
+
+  @if (error) {
+    <p class="form-error">{{ error }}</p>
+  }
+
+  <!-- Summary first: a manager opening this wants the shape of the day before
+       the individual rows. -->
+  <div class="summary-row">
+    <div class="summary-tile glass-card">
+      <span class="tile-value">{{ dailySummary.total }}</span>
+      <span class="tile-label">Total Pegawai</span>
+    </div>
+    <div class="summary-tile glass-card is-ok">
+      <span class="tile-value">{{ dailySummary.present_ontime }}</span>
+      <span class="tile-label">Tepat Waktu</span>
+    </div>
+    <div class="summary-tile glass-card is-warn">
+      <span class="tile-value">{{ dailySummary.present_late }}</span>
+      <span class="tile-label">Terlambat</span>
+    </div>
+    <div class="summary-tile glass-card is-info">
+      <span class="tile-value">{{ dailySummary.on_leave }}</span>
+      <span class="tile-label">Cuti</span>
+    </div>
+    <div class="summary-tile glass-card is-danger">
+      <span class="tile-value">{{ dailySummary.absent }}</span>
+      <span class="tile-label">Belum Absen</span>
+    </div>
+  </div>
+
+  <div class="data-table-container glass-card">
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="name-col">Pegawai</th>
+            <th>Status</th>
+            <th>Clock-In</th>
+            <th>Clock-Out</th>
+            <th class="num">Jam Kerja</th>
+            <th>Keterangan</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading) {
+            <tr><td colspan="6" class="table-empty">Memuat data…</td></tr>
+          }
+          @for (row of dailyAttendance; track row.user_id) {
+            <tr>
+              <td class="name-col">
+                <span class="font-medium">{{ row.full_name || row.username }}</span>
+                @if (row.full_name) {
+                  <span class="sub-line">{{ row.username }}</span>
+                }
+              </td>
+              <td>
+                @switch (row.status) {
+                  @case ('present_ontime') {
+                    <span class="status-pill is-ok">Tepat waktu</span>
+                  }
+                  @case ('present_late') {
+                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} mnt</span>
+                  }
+                  @case ('on_leave') {
+                    <span class="status-pill is-muted">Cuti</span>
+                  }
+                  @default {
+                    <span class="status-pill is-danger">Belum absen</span>
+                  }
+                }
+              </td>
+              <td>
+                @if (row.clock_in_time) {
+                  {{ row.clock_in_time | date:'HH:mm' }}
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
+              <td>
+                @if (row.clock_out_time) {
+                  {{ row.clock_out_time | date:'HH:mm' }}
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
+              <td class="num">
+                @if (row.work_hours != null) {
+                  <span class="font-medium">{{ row.work_hours | number:'1.1-1' }} jam</span>
+                  <!-- work_hours_status is computed server-side against the
+                       configured minimum, so it is shown rather than
+                       recalculated here. -->
+                  <span class="sub-line"
+                        [class.under]="row.work_hours_status !== 'Terpenuhi'">{{ row.work_hours_status }}</span>
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
+              <td class="reason-cell">
+                @if (row.leave_reason) {
+                  {{ row.leave_reason }}
+                  @if (row.leave_status) {
+                    <span class="sub-line">Status cuti: {{ row.leave_status }}</span>
+                  }
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
+            </tr>
+          }
+          @if (!loading && !dailyAttendance.length) {
+            <tr>
+              <td colspan="6" class="table-empty">
+                Belum ada data pegawai untuk kantor Anda hari ini.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

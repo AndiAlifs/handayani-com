@@ -75,6 +75,36 @@ export const routes: Routes = [
         canActivate: [roleGuard],
         data: { roles: ['manager'] },
         loadComponent: () => import('./dashboard/materi/materi.component').then(m => m.MateriComponent)
+      },
+
+      // ── Self-service: every signed-in role, no roleGuard ─────────────────
+      // These four call the my-* endpoints on the plain authenticated /api
+      // group, so they belong to the person looking at them whatever their
+      // role. Employees previously had NO reachable screen at all — every
+      // other nav item is gated to manager or instructor.
+      {
+        path: 'absensi',
+        loadComponent: () => import('./dashboard/absensi/absensi.component').then(m => m.AbsensiComponent)
+      },
+      {
+        path: 'riwayat-absensi',
+        loadComponent: () => import('./dashboard/riwayat-absensi/riwayat-absensi.component').then(m => m.RiwayatAbsensiComponent)
+      },
+      {
+        path: 'cuti',
+        loadComponent: () => import('./dashboard/cuti/cuti.component').then(m => m.CutiComponent)
+      },
+      {
+        path: 'riwayat-cuti',
+        loadComponent: () => import('./dashboard/riwayat-cuti/riwayat-cuti.component').then(m => m.RiwayatCutiComponent)
+      },
+      {
+        // Manager-only: reads /api/admin/daily-attendance, which is behind
+        // ManagerMiddleware.
+        path: 'kehadiran-tim',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/kehadiran-tim/kehadiran-tim.component').then(m => m.KehadiranTimComponent)
       }
     ]
   },
