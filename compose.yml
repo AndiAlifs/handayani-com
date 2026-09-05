@@ -2,7 +2,7 @@
 #
 #   docker compose up --build
 #
-# Brings up four services on one network:
+# Brings up five services on one network:
 #   db          MySQL 8 — single `handayani` database shared by both backends.
 #               schema.sql + seed.sql load the courses/mechanisms/students_crm/
 #               sessions tables on first boot. The Go service auto-migrates and
@@ -14,6 +14,10 @@
 #               Serves /api/sessions/{id}/analyze and /api/rag/knowledge-sync.
 #               Reads courses/mechanisms/sessions from MySQL directly; calls the
 #               Go gateway for the instructor list (shared JWT_SECRET).
+#   waha        WAHA WhatsApp HTTP API, published on :3000. Wired to `core` in
+#               both directions out of the box: core drives it at
+#               http://waha:3000, it posts webhooks back to http://core:8080.
+#               Pair a phone at /dashboard/whatsapp (manager login).
 #   web         Angular SPA built and served by nginx, published on host :4200.
 #
 # The browser talks to the API gateway on http://localhost:8080 (baked into the
@@ -21,6 +25,14 @@
 #
 # Optional: export GEMINI_API_KEY=... before `up` to enable real Gemini 2.5
 # session analysis; leave it unset to use the deterministic stub.
+#
+# Infra-only mode — run the Go/FastAPI/Angular apps on the HOST and bring up
+# just `docker compose up db waha`. WAHA then cannot reach a `core` container,
+# so point its webhook at the host and match the HMAC key in core/.env:
+#
+#   WAHA_HOOK_URL=http://host.docker.internal:8080/api/webhooks/whatsapp
+#
+# in a root .env file (host-side core keeps WAHA_URL=http://localhost:3000).
 
 services:
   db:
@@ -65,11 +77,23 @@ services:
       # Proxy CIDRs to trust for client IPs (rate limiting). Empty is correct
       # here: nothing sits in front of core in this stack.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # WhatsApp (WAHA). Service name, not localhost — inside this network
+      # localhost would be the core container itself. WAHA_API_KEY and
+      # WAHA_HMAC_KEY are the SAME variables the `waha` service reads below, so
+      # both ends always agree; the webhook fails closed on an empty HMAC key.
+      WAHA_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY:-handayani-waha-key}
+      WAHA_HMAC_KEY: ${WAHA_HMAC_KEY:-waha-hmac-secret}
+      WAHA_SESSION_NAME: ${WAHA_SESSION_NAME:-default}
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
+      waha:
+        # Start-order only: every WAHA call in the gateway degrades gracefully,
+        # so core stays up and serves a STOPPED status while WAHA is booting.
+        condition: service_started
 
   ai:
     build: ./backend
@@ -95,10 +119,9 @@ services:
       db:
         condition: service_healthy
 
-  # WhatsApp gateway. On this machine the Go/FastAPI/Angular apps run on the HOST,
-  # not in compose — so bring up just the infra: `docker compose up db waha`.
-  # Go reaches WAHA at http://localhost:3000 (published below); WAHA reaches the
-  # host-side gateway webhook via host.docker.internal.
+  # WhatsApp gateway. Reaches the webhook at http://core:8080 by default (full
+  # compose stack). Override WAHA_HOOK_URL for the infra-only mode described in
+  # the header — host.docker.internal is kept mapped below for exactly that.
   waha:
     image: devlikeapro/waha:latest
     environment:
@@ -106,12 +129,18 @@ services:
       WAHA_DASHBOARD_ENABLED: "true"
       WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-admin}
       WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:-admin}
-      WAHA_API_KEY: ${WAHA_API_KEY:-}
-      WHATSAPP_HOOK_URL: http://host.docker.internal:8080/api/webhooks/whatsapp
+      # WAHA is protected by DEFAULT — an empty key does not mean "no auth", it
+      # means "locked with a key you don't know" and every core call 401s. Same
+      # variable as core above, so the two can't drift. To turn auth off instead,
+      # set this empty AND add WAHA_NO_API_KEY: "True".
+      WAHA_API_KEY: ${WAHA_API_KEY:-handayani-waha-key}
+      WHATSAPP_HOOK_URL: ${WAHA_HOOK_URL:-http://core:8080/api/webhooks/whatsapp}
       WHATSAPP_HOOK_EVENTS: "message,message.ack,session.status"
       WHATSAPP_HOOK_HMAC_KEY: ${WAHA_HMAC_KEY:-waha-hmac-secret}
+      # Survive a restart: re-pairing means re-scanning the QR otherwise.
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
     ports:
-      # Required: the host-side Go gateway calls WAHA's REST API here.
+      # Published so the WAHA dashboard (and a host-run gateway) can reach it.
       - "3000:3000"
     volumes:
       - waha-data:/app/.sessions

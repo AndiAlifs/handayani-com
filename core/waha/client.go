@@ -3,6 +3,7 @@ package waha
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,6 +26,20 @@ func New(c Config) *Client {
 		Session: c.Session,
 		HTTP:    &http.Client{Timeout: 30 * time.Second},
 	}
+}
+
+// APIError is a non-2xx response from WAHA. Callers that must branch on the
+// status (e.g. "session already exists") unwrap it with errors.As; everyone
+// else just sees the message, which is what lands in error_detail.
+type APIError struct {
+	Method     string
+	Path       string
+	StatusCode int
+	Body       string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("waha %s %s: %d %s", e.Method, e.Path, e.StatusCode, e.Body)
 }
 
 // do issues a JSON request, attaching X-Api-Key, and decodes into out (if non-nil).
@@ -55,7 +70,7 @@ func (c *Client) do(method, path string, body, out any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("waha %s %s: %d %s", method, path, resp.StatusCode, string(b))
+		return &APIError{Method: method, Path: path, StatusCode: resp.StatusCode, Body: string(b)}
 	}
 	if out != nil {
 		return json.NewDecoder(resp.Body).Decode(out)
@@ -75,7 +90,27 @@ func (c *Client) sessionAction(action string) (*SessionInfo, error) {
 	return &s, err
 }
 
-func (c *Client) StartSession() (*SessionInfo, error)  { return c.sessionAction("start") }
+// StartSession starts the configured session, registering it with WAHA first if
+// WAHA does not know it yet. WAHA answers /start with 404 on an unknown session
+// (so a fresh volume could never be paired by calling /start alone) and answers
+// the create with 422 once it exists — both outcomes are success here.
+func (c *Client) StartSession() (*SessionInfo, error) {
+	if err := c.ensureSession(); err != nil {
+		return nil, err
+	}
+	return c.sessionAction("start")
+}
+
+// ensureSession registers the session with WAHA, idempotently.
+func (c *Client) ensureSession() error {
+	err := c.do(http.MethodPost, "/api/sessions", createSessionReq{Name: c.Session}, nil)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnprocessableEntity {
+		return nil // already exists
+	}
+	return err
+}
+
 func (c *Client) StopSession() (*SessionInfo, error)    { return c.sessionAction("stop") }
 func (c *Client) RestartSession() (*SessionInfo, error) { return c.sessionAction("restart") }
 func (c *Client) LogoutSession() (*SessionInfo, error)  { return c.sessionAction("logout") }

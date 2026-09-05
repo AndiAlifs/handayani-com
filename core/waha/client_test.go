@@ -79,3 +79,77 @@ func TestErrorStatus(t *testing.T) {
 		t.Fatal("expected error on 500")
 	}
 }
+
+// WAHA answers POST /api/sessions/{name}/start with 404 until the session has
+// been registered with POST /api/sessions, so StartSession must do both.
+func TestStartSessionCreatesMissingSession(t *testing.T) {
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		switch r.URL.Path {
+		case "/api/sessions":
+			body, _ := io.ReadAll(r.Body)
+			var req createSessionReq
+			json.Unmarshal(body, &req)
+			if req.Name != "default" {
+				t.Errorf("create name = %q", req.Name)
+			}
+			w.WriteHeader(http.StatusCreated)
+			json.NewEncoder(w).Encode(map[string]any{"name": "default", "status": "STARTING"})
+		case "/api/sessions/default/start":
+			json.NewEncoder(w).Encode(map[string]any{"name": "default", "status": "SCAN_QR_CODE"})
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	s, err := testClient(srv).StartSession()
+	if err != nil || s.Status != "SCAN_QR_CODE" {
+		t.Fatalf("got %+v err %v", s, err)
+	}
+	if len(calls) != 2 || calls[0] != "POST /api/sessions" || calls[1] != "POST /api/sessions/default/start" {
+		t.Fatalf("calls = %v", calls)
+	}
+}
+
+// A session WAHA already knows answers the create with 422; that is success.
+func TestStartSessionToleratesExistingSession(t *testing.T) {
+	started := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/sessions" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			json.NewEncoder(w).Encode(map[string]any{
+				"message": "Session 'default' already exists. Use PUT to update it.",
+			})
+			return
+		}
+		started = true
+		json.NewEncoder(w).Encode(map[string]any{"name": "default", "status": "WORKING"})
+	}))
+	defer srv.Close()
+
+	s, err := testClient(srv).StartSession()
+	if err != nil || s.Status != "WORKING" {
+		t.Fatalf("got %+v err %v", s, err)
+	}
+	if !started {
+		t.Fatal("start was never called after the 422")
+	}
+}
+
+// Any other create failure aborts — starting would only 404 anyway.
+func TestStartSessionPropagatesCreateFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/sessions" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		t.Errorf("start must not run after a failed create")
+	}))
+	defer srv.Close()
+
+	if _, err := testClient(srv).StartSession(); err == nil {
+		t.Fatal("expected an error")
+	}
+}

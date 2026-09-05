@@ -13,6 +13,11 @@ type SessionInfo struct {
 	Me     *MeInfo `json:"me,omitempty"`
 }
 
+// createSessionReq is the body for POST /api/sessions.
+type createSessionReq struct {
+	Name string `json:"name"`
+}
+
 type SendTextReq struct {
 	ChatID  string `json:"chatId"`
 	Text    string `json:"text"`
