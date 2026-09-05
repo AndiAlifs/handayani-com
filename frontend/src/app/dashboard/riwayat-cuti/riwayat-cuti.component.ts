@@ -33,14 +33,6 @@ export class RiwayatCutiComponent implements OnInit {
     });
   }
 
-  statusClass(status: string): string {
-    switch (status) {
-      case 'approved': return 'inline-flex px-3 py-1 text-xs font-bold rounded-full bg-green-200 text-green-900 border-2 border-green-400';
-      case 'rejected': return 'inline-flex px-3 py-1 text-xs font-bold rounded-full bg-red-200 text-red-900 border-2 border-red-400';
-      case 'pending':  return 'inline-flex px-3 py-1 text-xs font-bold rounded-full bg-yellow-200 text-yellow-900 border-2 border-yellow-400';
-      default:         return 'inline-flex px-3 py-1 text-xs font-bold rounded-full bg-gray-200 text-gray-900 border-2 border-gray-400';
-    }
-  }
 
   statusText(status: string): string {
     switch (status) {
@@ -51,14 +43,6 @@ export class RiwayatCutiComponent implements OnInit {
     }
   }
 
-  cardClass(status: string): string {
-    switch (status) {
-      case 'approved': return 'border-l-4 border-green-500 bg-green-50';
-      case 'rejected': return 'border-l-4 border-red-500 bg-red-50';
-      case 'pending':  return 'border-l-4 border-yellow-500 bg-yellow-50';
-      default:         return 'border-l-4 border-gray-400 bg-gray-50';
-    }
-  }
 
   calculateDuration(startDate: string, endDate: string): number {
     const start = new Date(startDate);

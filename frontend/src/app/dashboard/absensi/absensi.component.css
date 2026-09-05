@@ -1,1 +1,66 @@
-/* Absensi component styles — layout handled by Tailwind utility classes */
+/* Shell vocabulary is global — see styles.css. */
+
+.today-card {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  max-width: 34rem;
+}
+
+.today-label {
+  margin: 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.today-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.3rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-family: var(--font-display);
+}
+
+.today-times {
+  display: flex;
+  gap: 2rem;
+  margin: 0.9rem 0 0;
+}
+
+.today-times dt {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.today-times dd {
+  margin: 0.1rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* Left border rather than a filled block: the message sits inline in the page
+   flow, and a full-width tint reads as an error state even when it is a
+   success. */
+.notice {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border-left: 3px solid currentColor;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  font-size: 0.9rem;
+  max-width: 34rem;
+}
+
+.notice.is-ok     { color: var(--color-accent-green, #1f7a3d); }
+.notice.is-danger { color: var(--color-danger, #b3261e); }
