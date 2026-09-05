@@ -263,12 +263,16 @@ func PublicStudentSubmitFeedback(c *gin.Context) {
 	}
 	// The unique index on student_session_id is the authority; a pre-check
 	// would race two rapid submissions past each other.
-	if err := database.DB.Clauses(clause.OnConflict{DoNothing: true}).
-		Create(&feedback).Error; err != nil {
+	res := database.DB.Clauses(clause.OnConflict{DoNothing: true}).Create(&feedback)
+	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan penilaian"})
 		return
 	}
-	if feedback.ID == 0 {
+	// RowsAffected, not feedback.ID == 0. The zero id after a DoNothing insert
+	// happens to hold on MySQL (INSERT IGNORE reports LastInsertId 0) but is
+	// not promised by GORM; where it did not hold, a discarded second rating
+	// would be reported to the student as saved.
+	if res.RowsAffected == 0 {
 		c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah menilai sesi ini"})
 		return
 	}

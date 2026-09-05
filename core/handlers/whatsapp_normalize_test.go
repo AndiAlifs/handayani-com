@@ -30,11 +30,12 @@ func TestDigitsOnlyStripsChatIDSuffix(t *testing.T) {
 			t.Errorf("digitsOnly(%q) = %q, want %q", in, got, want)
 		}
 	}
-	// The @lid form carries no dialable number, so there is nothing to resolve
-	// against and the caller must fall back to "unknown" rather than matching
-	// an arbitrary row.
-	if got := digitsOnly("204668277932079@lid"); got != "204668277932079" {
-		t.Errorf("an @lid id should still yield its digits, got %q", got)
+	// The @lid form is a linked-device identifier, not a phone number. Its
+	// digits must NOT be handed to a contact lookup, or a stored number that
+	// happens to equal them would put a real person's name on a stranger's
+	// message.
+	if got := digitsOnly("204668277932079@lid"); got != "" {
+		t.Errorf("an @lid id is not a phone number, got %q", got)
 	}
 	if got := digitsOnly("@c.us"); got != "" {
 		t.Errorf("a suffix with no number should yield empty, got %q", got)

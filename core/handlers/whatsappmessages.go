@@ -23,7 +23,11 @@ const (
 
 // messageFilter is the parsed, normalized form of the query string.
 type messageFilter struct {
-	Phone     string // digits only, ready for a LIKE match
+	Phone string // digits only, ready for a LIKE match on phone_number
+	// Contact is the SAME box as Phone but unnormalised, for matching
+	// contact_name. Phone is stripped to digits, so a name typed there becomes
+	// "" — matching on Phone alone made a name search filter nothing at all.
+	Contact   string
 	Direction string // inbound|outbound, or "" for both
 	Status    string // pending|sent|delivered|read|failed, or ""
 	Context   string // manual|chatbot|reminder|..., or ""
@@ -63,9 +67,10 @@ func normalizePhoneQuery(s string) string {
 // normalization rules are testable without a database or a live request.
 func parseMessageFilter(get func(string) string) messageFilter {
 	f := messageFilter{
-		Phone: normalizePhoneQuery(get("phone")),
-		Query: strings.TrimSpace(get("q")),
-		Limit: messagePageDefault,
+		Phone:   normalizePhoneQuery(get("phone")),
+		Contact: strings.TrimSpace(get("phone")),
+		Query:   strings.TrimSpace(get("q")),
+		Limit:   messagePageDefault,
 	}
 	// An unknown direction or status would silently return nothing, so only
 	// known values are honoured; anything else is treated as "no filter".
@@ -101,11 +106,16 @@ func GetMessageLog(c *gin.Context) {
 	f := parseMessageFilter(c.Query)
 
 	q := database.DB.Model(&models.WhatsAppMessageLog{})
-	if f.Phone != "" {
-		// Matches a name too, so the one search box finds "Aulia" as readily
-		// as "62812…". The field is labelled for both in the UI.
-		like := "%" + f.Phone + "%"
-		q = q.Where("phone_number LIKE ? OR contact_name LIKE ?", like, like)
+	// One box, two columns: the digits form matches phone_number, the raw form
+	// matches contact_name, so "Aulia" and "62812…" both work. Built from
+	// whichever forms survive, because a name normalises to no digits at all.
+	switch {
+	case f.Phone != "" && f.Contact != "":
+		q = q.Where("phone_number LIKE ? OR contact_name LIKE ?", "%"+f.Phone+"%", "%"+f.Contact+"%")
+	case f.Phone != "":
+		q = q.Where("phone_number LIKE ?", "%"+f.Phone+"%")
+	case f.Contact != "":
+		q = q.Where("contact_name LIKE ?", "%"+f.Contact+"%")
 	}
 	if f.ContactType != "" {
 		q = q.Where("contact_type = ?", f.ContactType)

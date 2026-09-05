@@ -265,8 +265,14 @@ func EndStudentSession(c *gin.Context) {
 	// confirm_substitute already covers on the start path.
 	// Restricted to source='student': an instructor still cannot reach into a
 	// colleague's own open session.
+	// A claim REQUIRES an explicit target. Without one the filter below would be
+	// just "any open student-opened session", and First() would hand this
+	// instructor the newest one belonging to anybody — closing a stranger's
+	// lesson, deducting that student's quota and writing these notes onto it.
+	// The frontend posts only {notes} when it has no active session, so that
+	// was reachable by tapping "Selesai" on an empty screen.
 	claimed := false
-	if err != nil {
+	if err != nil && (input.SessionID != nil || input.StudentID != nil) {
 		var orphan models.StudentSession
 		claimQuery := database.DB.Where("check_out_time IS NULL AND source = ?", "student")
 		if input.SessionID != nil {

@@ -89,3 +89,56 @@ func TestParseMessageFilterRejectsOverlongContext(t *testing.T) {
 		t.Fatalf("context = %q", f.Context)
 	}
 }
+
+// One search box feeds two columns: digits match phone_number, the raw text
+// matches contact_name. Normalising alone made a name search filter nothing,
+// because a name strips to no digits and the clause was then skipped entirely.
+func TestParseMessageFilterKeepsBothPhoneForms(t *testing.T) {
+	byName := parseMessageFilter(func(k string) string {
+		if k == "phone" {
+			return "Aulia"
+		}
+		return ""
+	})
+	if byName.Phone != "" {
+		t.Errorf("a name has no digits, Phone = %q", byName.Phone)
+	}
+	if byName.Contact != "Aulia" {
+		t.Errorf("the raw term must survive for the name match, Contact = %q", byName.Contact)
+	}
+
+	byNumber := parseMessageFilter(func(k string) string {
+		if k == "phone" {
+			return "0812-3456"
+		}
+		return ""
+	})
+	if byNumber.Phone != "628123456" {
+		t.Errorf("digits should normalise to the 62 form, got %q", byNumber.Phone)
+	}
+	if byNumber.Contact != "0812-3456" {
+		t.Errorf("the raw term should be preserved, got %q", byNumber.Contact)
+	}
+}
+
+func TestParseMessageFilterContactType(t *testing.T) {
+	f := parseMessageFilter(func(k string) string {
+		if k == "contactType" {
+			return "  Instructor  "
+		}
+		return ""
+	})
+	if f.ContactType != "instructor" {
+		t.Errorf("contactType should be trimmed and lowered, got %q", f.ContactType)
+	}
+	// Over-long values are dropped rather than sent at a size:12 column.
+	long := parseMessageFilter(func(k string) string {
+		if k == "contactType" {
+			return "aaaaaaaaaaaaaaaaaaaa"
+		}
+		return ""
+	})
+	if long.ContactType != "" {
+		t.Errorf("an over-long contactType should be ignored, got %q", long.ContactType)
+	}
+}

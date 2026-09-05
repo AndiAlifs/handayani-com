@@ -93,9 +93,15 @@ func ResolveContact(phone string) contact {
 }
 
 // digitsOnly strips a chat-id suffix and any punctuation, leaving the number.
-// Returns "" for the @lid form, which carries no dialable number at all.
+//
+// Returns "" for the "@lid" form: that id is a linked-device/group identifier,
+// not a phone number, so feeding its digits to a contact lookup could attach a
+// real person's name to a message from someone else entirely.
 func digitsOnly(s string) string {
 	if at := strings.IndexByte(s, '@'); at >= 0 {
+		if strings.EqualFold(s[at:], "@lid") {
+			return ""
+		}
 		s = s[:at]
 	}
 	var b strings.Builder

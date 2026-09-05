@@ -210,10 +210,18 @@ export class WhatsappComponent implements OnInit, OnDestroy {
     if (f.direction && m.direction !== f.direction) return false;
     if (f.status && m.status !== f.status) return false;
     if (f.context && m.context !== f.context) return false;
+    if (f.contactType && m.contactType !== f.contactType) return false;
     if (f.q && !(m.content ?? '').toLowerCase().includes(f.q.toLowerCase())) return false;
     if (f.phone) {
+      // Mirrors the server's `phone_number LIKE ? OR contact_name LIKE ?`.
+      // Matching the number alone was not enough once the box began searching
+      // names: normalizePhoneQuery('Aulia') is '', so the guard short-circuited
+      // and EVERY live row passed a filter that was excluding them server-side.
       const frag = normalizePhoneQuery(f.phone);
-      if (frag && !(m.phoneNumber ?? '').includes(frag)) return false;
+      const byNumber = !!frag && (m.phoneNumber ?? '').includes(frag);
+      const needle = f.phone.trim().toLowerCase();
+      const byName = !!needle && (m.contactName ?? '').toLowerCase().includes(needle);
+      if (!byNumber && !byName) return false;
     }
     return true;
   }

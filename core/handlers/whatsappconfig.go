@@ -184,7 +184,12 @@ func UpdateWhatsAppConfig(c *gin.Context) {
 	cfg := ReloadWAConfig()
 	// The cached status describes the old host, so re-read it from the new one
 	// and push the result to any dashboard watching the event stream.
-	refreshWAStatus()
+	//
+	// In a goroutine: GetSession runs against a 30s http.Client timeout, and a
+	// host that is down or mistyped past URL validation would otherwise hang
+	// the manager's save for half a minute before it reported success. The
+	// push is best-effort — the screen keeps its manual Refresh.
+	go refreshWAStatus()
 	c.JSON(http.StatusOK, newWAConfigView(cfg, rec))
 }
 
@@ -196,7 +201,7 @@ func ResetWhatsAppConfig(c *gin.Context) {
 		return
 	}
 	cfg := ReloadWAConfig()
-	refreshWAStatus()
+	go refreshWAStatus() // see UpdateWhatsAppConfig: never block the request on WAHA
 	c.JSON(http.StatusOK, newWAConfigView(cfg, models.WhatsAppConfig{}))
 }
 

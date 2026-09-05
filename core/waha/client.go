@@ -28,6 +28,10 @@ func New(c Config) *Client {
 	}
 }
 
+// maxErrorBodyBytes caps how much of a non-2xx response is kept. Enough to
+// carry WAHA's actual message, far short of its stack traces.
+const maxErrorBodyBytes = 2048
+
 // APIError is a non-2xx response from WAHA. Callers that must branch on the
 // status (e.g. "session already exists") unwrap it with errors.As; everyone
 // else just sees the message, which is what lands in error_detail.
@@ -69,7 +73,13 @@ func (c *Client) do(method, path string, body, out any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(resp.Body)
+		// Capped, not ReadAll: WAHA answers a failed send with a multi-kilobyte
+		// blob (a full Puppeteer stack trace, plus an echo of the request body).
+		// Reading it whole put an unbounded string into every caller's error —
+		// which is what overflowed the varchar(512) error_detail column and
+		// froze message-log rows at "pending". Cap it here so every caller
+		// benefits, not just the one that writes to that column.
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 		return &APIError{Method: method, Path: path, StatusCode: resp.StatusCode, Body: string(b)}
 	}
 	if out != nil {
