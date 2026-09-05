@@ -6,7 +6,7 @@ import { AttendanceService } from '../../core/services/attendance.service';
 import { formatHours } from '../../core/utils/format-hours';
 import { QrScanner, cameraErrorKind, ScannerError } from './qr-scanner';
 
-type View = 'idle' | 'scanning' | 'confirm' | 'active';
+type View = 'idle' | 'scanning' | 'confirm' | 'active' | 'done';
 
 /**
  * Instructor screen for opening and closing a student's quota session.
@@ -37,6 +37,9 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
   manualCode = '';
   students = signal<any[]>([]);
   notes = '';
+  /** The selected student's recorded sessions (instructor-side riwayat). */
+  riwayat = signal<any[]>([]);
+  doneStudent = signal<{ id: number; name: string } | null>(null);
   private timer?: number;
 
   ngOnInit() {
@@ -108,6 +111,7 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
       next: (r) => {
         this.scan.set(r);
         this.view.set('confirm');
+        if (r?.student?.id) this.loadRiwayat(r.student.id);
       },
       error: (e) => {
         this.error.set(this.requestErrorMessage(e, 'SESI_MURID.CODE_NOT_FOUND'));
@@ -135,8 +139,14 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The picker resolves through the same confirm step as a scan, so the
-   * substitute warning and blockers cannot be bypassed by using it.
+   * Third-fallback picker. Its list comes from insGetStudents, which the gateway
+   * scopes to the caller's OWN students (GetStudents: WHERE instructor_id =
+   * caller), so a picked student is never a substitute — is_substitute is
+   * correctly false here. The substitute path is only reachable by SCANNING
+   * another instructor's QR, which goes through resolve()/insScan/ResolveScan and
+   * is computed server-side. Quota/active-session are still enforced by the
+   * backend on start (it 409s), so the fabricated preview cannot open a session
+   * the backend would reject.
    */
   resolveById(student: any) {
     this.scan.set({
@@ -155,6 +165,22 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
       active_session: null,
     });
     this.view.set('confirm');
+    this.loadRiwayat(student.id);
+  }
+
+  private loadRiwayat(studentId: number) {
+    this.api.insGetStudentSessions(studentId).subscribe({
+      // Completed sessions only, matching the student's own page.
+      next: (r: any) => this.riwayat.set((r?.data ?? []).filter((s: any) => s.check_out_time)),
+      error: () => this.riwayat.set([]),
+    });
+  }
+
+  private refreshStudents() {
+    this.api.insGetStudents('true').subscribe({
+      next: (r: any) => this.students.set(r?.data ?? []),
+      error: () => {},
+    });
   }
 
   confirmStart() {
@@ -193,12 +219,20 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
   }
 
   endSession() {
+    const a = this.active();
+    const studentId = a?.student_id ?? a?.student?.id;
+    const studentName = a?.student?.name ?? '';
     this.api.insEndSession({ notes: this.notes }).subscribe({
       next: () => {
-        this.active.set(null);
         this.notes = '';
-        this.view.set('idle');
         if (this.timer) clearInterval(this.timer);
+        this.active.set(null);
+        // Show the just-recorded session in the instructor's riwayat, and refresh
+        // the picker so quotas reflect the deduction.
+        this.doneStudent.set(studentId ? { id: studentId, name: studentName } : null);
+        if (studentId) this.loadRiwayat(studentId);
+        this.refreshStudents();
+        this.view.set('done');
       },
       error: (e) => this.error.set(this.requestErrorMessage(e, 'SESI_MURID.END_FAILED')),
     });

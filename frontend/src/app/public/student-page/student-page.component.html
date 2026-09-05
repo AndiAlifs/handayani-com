@@ -42,7 +42,8 @@
       <summary>{{ 'STUDENT_PAGE.HISTORY' | translate }} ({{ p.sessions.length }})</summary>
       <ul>
         <li *ngFor="let s of p.sessions">
-          {{ s.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ hours(s.deducted_hours) }} {{ 'STUDENT_PAGE.HOURS' | translate }}
+          <span class="session-line">{{ s.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ hours(s.deducted_hours) }} {{ 'STUDENT_PAGE.HOURS' | translate }}</span>
+          <span class="note" *ngIf="s.notes">{{ 'STUDENT_PAGE.NOTE' | translate }}: {{ s.notes }}</span>
         </li>
       </ul>
     </details>

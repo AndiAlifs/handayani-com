@@ -62,6 +62,30 @@
       {{ 'SESI_MURID.START' | translate }}
     </button>
     <button type="button" (click)="view.set('idle')">{{ 'SESI_MURID.CANCEL' | translate }}</button>
+
+    <div class="riwayat" *ngIf="riwayat().length">
+      <h3>{{ 'SESI_MURID.RIWAYAT' | translate }} ({{ riwayat().length }})</h3>
+      <ul>
+        <li *ngFor="let r of riwayat()">
+          {{ r.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ hours(r.deducted_hours) }} {{ 'SESI_MURID.HOURS' | translate }}
+          <span class="note" *ngIf="r.notes">— {{ r.notes }}</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="done" *ngIf="view() === 'done'">
+    <p class="saved">✓ {{ 'SESI_MURID.SESSION_SAVED' | translate }} <strong>{{ doneStudent()?.name }}</strong></p>
+    <div class="riwayat" *ngIf="riwayat().length">
+      <h3>{{ 'SESI_MURID.RIWAYAT' | translate }} ({{ riwayat().length }})</h3>
+      <ul>
+        <li *ngFor="let r of riwayat()">
+          {{ r.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ hours(r.deducted_hours) }} {{ 'SESI_MURID.HOURS' | translate }}
+          <span class="note" *ngIf="r.notes">— {{ r.notes }}</span>
+        </li>
+      </ul>
+    </div>
+    <button class="primary" type="button" (click)="view.set('idle')">{{ 'SESI_MURID.DONE' | translate }}</button>
   </div>
 
   <div class="active" *ngIf="view() === 'active' && active() as a">
