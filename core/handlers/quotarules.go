@@ -64,23 +64,23 @@ func availableQuota(remainingQuotaHours float64, slots []lessonSlot) float64 {
 	return available
 }
 
-// availableQuotaHours loads a student and their future planned lessons, and
-// returns how many hours may still be scheduled.
+// availableQuotaHoursFor loads a student's future planned lessons and returns
+// how many hours may still be scheduled for them.
+//
+// Takes the already-loaded student rather than an id: every caller has just
+// fetched the row to validate the request, and re-reading it here both wasted a
+// query and let the quota come from a later snapshot than the rest of the
+// handler's checks.
 //
 // Only lessons from today onward count: past lessons have either been taught
 // (already deducted from the balance by EndStudentSession) or missed.
-func availableQuotaHours(studentID uint) (float64, error) {
-	var student models.Student
-	if err := database.DB.First(&student, studentID).Error; err != nil {
-		return 0, err
-	}
-
+func availableQuotaHoursFor(student models.Student) (float64, error) {
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
 	var plans []models.LearningPlan
 	if err := database.DB.
-		Where("student_id = ? AND status = ? AND scheduled_date >= ?", studentID, "planned", today).
+		Where("student_id = ? AND status = ? AND scheduled_date >= ?", student.ID, "planned", today).
 		Find(&plans).Error; err != nil {
 		return 0, err
 	}

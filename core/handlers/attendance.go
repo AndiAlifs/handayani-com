@@ -258,6 +258,12 @@ func ClockOut(c *gin.Context) {
 
 	var attendance models.Attendance
 	result := database.DB.Where("user_id = ? AND clock_in_time BETWEEN ? AND ?", userID, startOfDay, endOfDay).
+		// Still-open row first, newest second. The uniq_attendance_per_day
+		// migration deliberately leaves pre-existing duplicates in place (they
+		// feed payroll, so deleting one is not a migration's call), and ordering
+		// by time alone could pick an already-closed duplicate and report
+		// "sudah clock-out" while the open row stayed open forever.
+		Order("clock_out_time IS NULL DESC").
 		Order("clock_in_time DESC").First(&attendance)
 
 	if result.Error != nil {
@@ -312,6 +318,9 @@ func GetTodayAttendance(c *gin.Context) {
 
 	var attendance models.Attendance
 	result := database.DB.Where("user_id = ? AND clock_in_time BETWEEN ? AND ?", userID, startOfDay, endOfDay).
+		// Same ordering as ClockOut, so the screen and the action agree on which
+		// row is "today's" when a duplicate exists.
+		Order("clock_out_time IS NULL DESC").
 		Order("clock_in_time DESC").First(&attendance)
 
 	if result.Error != nil {

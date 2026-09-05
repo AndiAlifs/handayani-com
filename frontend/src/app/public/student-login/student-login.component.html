@@ -11,7 +11,7 @@
              [attr.aria-label]="'STUDENT_LOGIN.WHATSAPP_LABEL' | translate" />
 
       <button type="button" (click)="submit()"
-              [disabled]="submitting() || whatsapp.trim().length < 8">
+              [disabled]="submitting() || !canSubmit()">
         {{ (submitting() ? 'STUDENT_LOGIN.SUBMITTING' : 'STUDENT_LOGIN.SUBMIT') | translate }}
       </button>
 

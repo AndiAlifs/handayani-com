@@ -5,6 +5,9 @@ import { Router, RouterModule } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { PublicStudentService, StudentLoginChoice } from '../student-page/public-student.service';
 
+/** Matches the server's own pre-lookup guard in PublicStudentLogin. */
+const MIN_WHATSAPP_DIGITS = 8;
+
 /**
  * Student login by WhatsApp number. On success the server sets the unlock cookie
  * and returns the page token; we route to /s/<token>, which then loads already
@@ -31,9 +34,19 @@ export class StudentLoginComponent {
   /** Non-empty when the number is shared by several students; shows a chooser. */
   choices = signal<StudentLoginChoice[]>([]);
 
+  /**
+   * The same digit-count rule submit() enforces, so the button cannot enable on
+   * input submit() will immediately reject. Counting raw characters here — as
+   * the template used to — let a punctuated "0812-345" enable the button and
+   * then fail validation.
+   */
+  canSubmit(): boolean {
+    return this.whatsapp.replace(/\D/g, '').length >= MIN_WHATSAPP_DIGITS;
+  }
+
   submit(): void {
     const wa = this.whatsapp.trim();
-    if (wa.replace(/\D/g, '').length < 8) {
+    if (!this.canSubmit()) {
       this.error.set('invalid');
       return;
     }
