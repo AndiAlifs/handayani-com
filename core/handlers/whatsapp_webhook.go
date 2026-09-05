@@ -12,7 +12,6 @@ import (
 
 	"handayani-core/database"
 	"handayani-core/models"
-	"handayani-core/waha"
 	"handayani-core/whatsapp"
 
 	"github.com/gin-gonic/gin"
@@ -28,7 +27,9 @@ func WAWebhook(c *gin.Context) {
 
 	// Fail closed: an unconfigured HMAC key must not leave the webhook open to
 	// forged, unauthenticated DB mutations. Reject until a key is configured.
-	key := waha.LoadConfig().HMACKey
+	// The key comes from the resolved config (stored override, else env), so a
+	// settings change takes effect without a restart and costs no query here.
+	key := WAHMACKey()
 	if key == "" {
 		log.Println("[whatsapp] WAHA_HMAC_KEY not set — rejecting webhook; configure the key to enable it")
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "webhook not configured"})
@@ -54,6 +55,9 @@ func WAWebhook(c *gin.Context) {
 			database.DB.Where(models.WhatsAppSession{SessionName: env.Session}).
 				Assign(models.WhatsAppSession{Status: p.Status}).
 				FirstOrCreate(&rec)
+			// This is what makes the dashboard badge move on its own: WAHA
+			// reports the transition, we push it straight out to the browser.
+			publishWAStatus(rec)
 		}
 	case "message.ack":
 		var p whatsapp.AckPayload

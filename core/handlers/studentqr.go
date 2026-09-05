@@ -52,7 +52,7 @@ func AssignStudentTokens(student *models.Student) error {
 // truth and the link is re-sendable, so failing registration over a WhatsApp
 // hiccup would be worse than a missing message.
 func SendStudentLink(student models.Student) error {
-	if WAClient == nil {
+	if WA() == nil {
 		return nil
 	}
 	if student.PublicToken == nil || student.WhatsApp == "" {
@@ -62,7 +62,7 @@ func SendStudentLink(student models.Student) error {
 		StudentPageURL(*student.PublicToken) +
 		"\n\nBuka halaman ini dan tunjukkan QR-nya ke instruktur setiap sesi. " +
 		"Simpan tangkapan layar QR agar tetap bisa dipakai tanpa internet."
-	_, err := WAClient.SendText(student.WhatsApp+"@c.us", text)
+	_, err := WA().SendText(student.WhatsApp+"@c.us", text)
 	return err
 }
 

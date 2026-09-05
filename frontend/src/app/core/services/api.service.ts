@@ -7,7 +7,13 @@ import { Instructor, ScheduleSlot } from '../models/instructor.model';
 import { Mechanism } from '../models/mechanism.model';
 import { StudentCrm } from '../models/student-crm.model';
 import { Session } from '../models/session.model';
-import { WhatsAppStatus, WhatsAppMessage } from '../models/whatsapp.model';
+import {
+  WhatsAppStatus,
+  WhatsAppMessage,
+  WhatsAppConfig,
+  WhatsAppConfigInput,
+  WhatsAppConfigTest
+} from '../models/whatsapp.model';
 import {
   MOCK_COURSES,
   MOCK_INSTRUCTORS,
@@ -222,6 +228,34 @@ export class ApiService {
     return this.http.get<WhatsAppMessage[]>(`${this.baseUrl}/api/admin/whatsapp/messages`).pipe(
       catchError(() => of(MOCK_WHATSAPP_MESSAGES))
     );
+  }
+
+  // ──────────────────────────────────────────
+  // WAHA CONNECTION SETTINGS — manager-only
+  //
+  // Note these four deliberately break the mock-data fallback pattern used
+  // everywhere else in this service. A settings screen that invents plausible
+  // values when the gateway is down would tell you the connection is configured
+  // one way while it is really configured another — the same reasoning that
+  // keeps the public student page off this service. Errors surface instead.
+  // ──────────────────────────────────────────
+
+  getWhatsAppConfig(): Observable<WhatsAppConfig> {
+    return this.http.get<WhatsAppConfig>(`${this.baseUrl}/api/admin/whatsapp/config`);
+  }
+
+  saveWhatsAppConfig(input: WhatsAppConfigInput): Observable<WhatsAppConfig> {
+    return this.http.put<WhatsAppConfig>(`${this.baseUrl}/api/admin/whatsapp/config`, input);
+  }
+
+  /** Drops every override, reverting to the environment. Also the only way to clear a stored key. */
+  resetWhatsAppConfig(): Observable<WhatsAppConfig> {
+    return this.http.delete<WhatsAppConfig>(`${this.baseUrl}/api/admin/whatsapp/config`);
+  }
+
+  /** Probes a candidate configuration without saving it. */
+  testWhatsAppConfig(input: WhatsAppConfigInput): Observable<WhatsAppConfigTest> {
+    return this.http.post<WhatsAppConfigTest>(`${this.baseUrl}/api/admin/whatsapp/config/test`, input);
   }
 
   private mockAnalyze(session: Session, rawNotes: string): Session {

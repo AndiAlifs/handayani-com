@@ -68,3 +68,22 @@ type NotificationSchedule struct {
 	TemplateText     string    `gorm:"type:text" json:"templateText"`
 	UpdatedAt        time.Time `json:"updatedAt"`
 }
+
+// WhatsAppConfig is the single-row, DB-backed override of the WAHA_* environment
+// variables, edited from the dashboard so the gateway can be repointed at a WAHA
+// hosted elsewhere without a redeploy. A blank field falls back to the
+// environment, so clearing one reverts it to the compose/.env value.
+//
+// Both secrets are json:"-": this struct must not be able to serialize them, no
+// matter which handler ends up marshalling it.
+type WhatsAppConfig struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	BaseURL     string    `gorm:"size:255" json:"baseUrl"`
+	APIKey      string    `gorm:"size:255" json:"-"`
+	HMACKey     string    `gorm:"size:255" json:"-"`
+	SessionName string    `gorm:"size:64" json:"sessionName"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+// WhatsAppConfigRowID is the fixed primary key of the one config row.
+const WhatsAppConfigRowID = 1

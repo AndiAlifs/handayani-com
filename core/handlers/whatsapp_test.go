@@ -36,7 +36,7 @@ func TestSendTestMessageLogsSent(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"id": map[string]string{"_serialized": "MSG_OK"}})
 	}))
 	defer srv.Close()
-	WAClient = waha.New(waha.Config{BaseURL: srv.URL, Session: "default"})
+	SetWAClient(waha.New(waha.Config{BaseURL: srv.URL, Session: "default"}))
 
 	r := gin.New()
 	r.POST("/send-test", SendTestMessage)
@@ -66,7 +66,7 @@ func TestSendTestMessageFailsGracefully(t *testing.T) {
 		http.Error(w, "down", http.StatusInternalServerError)
 	}))
 	defer srv.Close()
-	WAClient = waha.New(waha.Config{BaseURL: srv.URL, Session: "default"})
+	SetWAClient(waha.New(waha.Config{BaseURL: srv.URL, Session: "default"}))
 
 	r := gin.New()
 	r.POST("/send-test", SendTestMessage)

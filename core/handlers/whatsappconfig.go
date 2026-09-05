@@ -1,0 +1,233 @@
+package handlers
+
+// Manager-only WAHA connection settings, mounted under /api/admin/whatsapp/config.
+// The gateway resolves its WAHA config as "stored override, else environment", so
+// the dashboard can repoint it at a WAHA hosted elsewhere without a redeploy.
+//
+// Neither secret ever travels back to the browser: GET reports only whether each
+// is set, and PUT reads a blank field as "leave unchanged". Clearing a secret is
+// therefore done with the reset endpoint, not by submitting an empty box.
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+
+	"handayani-core/database"
+	"handayani-core/models"
+	"handayani-core/waha"
+
+	"github.com/gin-gonic/gin"
+)
+
+// The live client and the config it was built from are swapped together under
+// one lock: a settings save can land while a webhook is still in flight.
+var (
+	waMu     sync.RWMutex
+	waCfg    waha.Config
+	waClient *waha.Client
+)
+
+// WA returns the live WAHA client. Call it per use rather than caching the
+// pointer — saving settings replaces it.
+func WA() *waha.Client {
+	waMu.RLock()
+	defer waMu.RUnlock()
+	return waClient
+}
+
+// WAHMACKey is the webhook signing key from the same resolved config, so
+// verifying a webhook costs no database round trip.
+func WAHMACKey() string {
+	waMu.RLock()
+	defer waMu.RUnlock()
+	return waCfg.HMACKey
+}
+
+// SetWAClient installs a client directly, bypassing resolution. For tests.
+func SetWAClient(c *waha.Client) {
+	waMu.Lock()
+	defer waMu.Unlock()
+	waClient = c
+}
+
+// ReloadWAConfig re-resolves environment plus stored overrides and swaps the
+// live client. Called at boot and after every settings change.
+func ReloadWAConfig() waha.Config {
+	cfg := mergeWAConfig(waha.LoadConfig(), loadWAConfigRow())
+	waMu.Lock()
+	defer waMu.Unlock()
+	waCfg = cfg
+	waClient = waha.New(cfg)
+	return cfg
+}
+
+func loadWAConfigRow() models.WhatsAppConfig {
+	var rec models.WhatsAppConfig
+	database.DB.First(&rec, models.WhatsAppConfigRowID)
+	return rec
+}
+
+// mergeWAConfig lays the non-empty fields of rec over env. Pure, so the
+// precedence rule is testable without a database.
+func mergeWAConfig(env waha.Config, rec models.WhatsAppConfig) waha.Config {
+	if rec.BaseURL != "" {
+		env.BaseURL = rec.BaseURL
+	}
+	if rec.APIKey != "" {
+		env.APIKey = rec.APIKey
+	}
+	if rec.HMACKey != "" {
+		env.HMACKey = rec.HMACKey
+	}
+	if rec.SessionName != "" {
+		env.Session = rec.SessionName
+	}
+	return env
+}
+
+// waConfigView is what the settings screen renders. Secrets appear only as
+// booleans; source says whether each live value came from the database or the
+// environment, which "stored wins" otherwise makes impossible to tell.
+type waConfigView struct {
+	BaseURL     string            `json:"baseUrl"`
+	SessionName string            `json:"sessionName"`
+	APIKeySet   bool              `json:"apiKeySet"`
+	HMACKeySet  bool              `json:"hmacKeySet"`
+	Source      map[string]string `json:"source"`
+}
+
+func waConfigSource(rec models.WhatsAppConfig) map[string]string {
+	from := func(v string) string {
+		if v != "" {
+			return "db"
+		}
+		return "env"
+	}
+	return map[string]string{
+		"baseUrl":     from(rec.BaseURL),
+		"apiKey":      from(rec.APIKey),
+		"hmacKey":     from(rec.HMACKey),
+		"sessionName": from(rec.SessionName),
+	}
+}
+
+func newWAConfigView(cfg waha.Config, rec models.WhatsAppConfig) waConfigView {
+	return waConfigView{
+		BaseURL:     cfg.BaseURL,
+		SessionName: cfg.Session,
+		APIKeySet:   cfg.APIKey != "",
+		HMACKeySet:  cfg.HMACKey != "",
+		Source:      waConfigSource(rec),
+	}
+}
+
+type waConfigReq struct {
+	BaseURL     string `json:"baseUrl"`
+	SessionName string `json:"sessionName"`
+	APIKey      string `json:"apiKey"`  // blank = leave unchanged
+	HMACKey     string `json:"hmacKey"` // blank = leave unchanged
+}
+
+// applyWAConfigReq folds a request onto the stored row, preserving whichever
+// secrets the form left blank — the browser never receives them, so it cannot
+// echo them back on save.
+func applyWAConfigReq(rec models.WhatsAppConfig, req waConfigReq) models.WhatsAppConfig {
+	rec.BaseURL = strings.TrimSpace(req.BaseURL)
+	rec.SessionName = strings.TrimSpace(req.SessionName)
+	if s := strings.TrimSpace(req.APIKey); s != "" {
+		rec.APIKey = s
+	}
+	if s := strings.TrimSpace(req.HMACKey); s != "" {
+		rec.HMACKey = s
+	}
+	return rec
+}
+
+// validateWAConfig returns an Indonesian error message, or "" when the request
+// is acceptable. A blank host is valid — it means "fall back to the environment".
+func validateWAConfig(req waConfigReq) string {
+	if raw := strings.TrimSpace(req.BaseURL); raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return "Host WAHA harus berupa URL http(s) yang lengkap, misalnya https://waha.example.com"
+		}
+	}
+	if s := strings.TrimSpace(req.SessionName); strings.ContainsAny(s, " /?#") {
+		return "Nama sesi tidak boleh mengandung spasi atau karakter URL"
+	}
+	return ""
+}
+
+func GetWhatsAppConfig(c *gin.Context) {
+	rec := loadWAConfigRow()
+	c.JSON(http.StatusOK, newWAConfigView(mergeWAConfig(waha.LoadConfig(), rec), rec))
+}
+
+func UpdateWhatsAppConfig(c *gin.Context) {
+	var req waConfigReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid"})
+		return
+	}
+	if msg := validateWAConfig(req); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
+	rec := applyWAConfigReq(loadWAConfigRow(), req)
+	rec.ID = models.WhatsAppConfigRowID
+	if err := database.DB.Save(&rec).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan pengaturan"})
+		return
+	}
+	cfg := ReloadWAConfig()
+	// The cached status describes the old host, so re-read it from the new one
+	// and push the result to any dashboard watching the event stream.
+	refreshWAStatus()
+	c.JSON(http.StatusOK, newWAConfigView(cfg, rec))
+}
+
+// ResetWhatsAppConfig drops every override, reverting the gateway to the
+// environment. This is also the only way to clear a stored secret.
+func ResetWhatsAppConfig(c *gin.Context) {
+	if err := database.DB.Delete(&models.WhatsAppConfig{}, models.WhatsAppConfigRowID).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengatur ulang pengaturan"})
+		return
+	}
+	cfg := ReloadWAConfig()
+	refreshWAStatus()
+	c.JSON(http.StatusOK, newWAConfigView(cfg, models.WhatsAppConfig{}))
+}
+
+// TestWhatsAppConfig probes a candidate configuration without saving it, so a
+// bad host is caught before it becomes the live one.
+func TestWhatsAppConfig(c *gin.Context) {
+	var req waConfigReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid"})
+		return
+	}
+	if msg := validateWAConfig(req); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
+	cand := mergeWAConfig(waha.LoadConfig(), applyWAConfigReq(loadWAConfigRow(), req))
+	sessions, err := waha.New(cand).ListSessions()
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"ok": false, "error": err.Error()})
+		return
+	}
+	exists := false
+	for _, s := range sessions {
+		if s.Name == cand.Session {
+			exists = true
+			break
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"ok":            true,
+		"sessionCount":  len(sessions),
+		"sessionExists": exists,
+	})
+}

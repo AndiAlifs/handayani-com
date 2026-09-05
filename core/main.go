@@ -11,7 +11,6 @@ import (
 	"handayani-core/models"
 	"handayani-core/seed"
 	"handayani-core/utils"
-	"handayani-core/waha"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -54,6 +53,7 @@ func main() {
 		&models.EmployeeComponent{},
 		&models.WhatsAppSession{},
 		&models.WhatsAppMessageLog{},
+		&models.WhatsAppConfig{},
 		&models.ChatbotConversation{},
 		&models.ChatbotMessage{},
 		&models.NotificationSchedule{},
@@ -276,7 +276,9 @@ func main() {
 	handlers.RegisterPayrollRoutes(r)
 
 	// WhatsApp (WAHA) — public HMAC-validated webhook + manager-only admin.
-	handlers.WAClient = waha.New(waha.LoadConfig())
+	// Config resolves as "stored override, else environment", so this must run
+	// after the DB is connected and migrated.
+	handlers.ReloadWAConfig()
 	r.POST("/api/webhooks/whatsapp", handlers.WAWebhook)
 	wa := r.Group("/api/admin/whatsapp")
 	wa.Use(auth.AuthMiddleware(), auth.ManagerMiddleware())
@@ -289,6 +291,13 @@ func main() {
 		wa.GET("/qr", handlers.GetWhatsAppQR)
 		wa.POST("/send-test", handlers.SendTestMessage)
 		wa.GET("/messages", handlers.GetMessageLog)
+		// Live status stream — replaces the dashboard's manual Refresh.
+		wa.GET("/events", handlers.WhatsAppEvents)
+		// Connection settings: repoint the gateway at a WAHA hosted elsewhere.
+		wa.GET("/config", handlers.GetWhatsAppConfig)
+		wa.PUT("/config", handlers.UpdateWhatsAppConfig)
+		wa.DELETE("/config", handlers.ResetWhatsAppConfig)
+		wa.POST("/config/test", handlers.TestWhatsAppConfig)
 	}
 
 	// Front-door prefix aliases: the SPA calls /api/auth/* and /api/attendance/*,

@@ -14,30 +14,30 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// WAClient is initialized once in main() from waha.LoadConfig().
-var WAClient *waha.Client
-
-// syncSession upserts the local WhatsAppSession cache from a live WAHA response.
+// syncSession upserts the local WhatsAppSession cache from a live WAHA response
+// and pushes the result to any dashboard on the event stream. Every path that
+// learns a fresh status goes through here, so this is the single publish point.
 func syncSession(s *waha.SessionInfo) models.WhatsAppSession {
-	rec := models.WhatsAppSession{SessionName: WAClient.Session}
+	rec := models.WhatsAppSession{SessionName: WA().Session}
 	phone := ""
 	if s.Me != nil {
 		phone = s.Me.ID
 	}
-	database.DB.Where(models.WhatsAppSession{SessionName: WAClient.Session}).
+	database.DB.Where(models.WhatsAppSession{SessionName: WA().Session}).
 		Assign(models.WhatsAppSession{Status: s.Status, PhoneNumber: phone, LastSyncedAt: time.Now()}).
 		FirstOrCreate(&rec)
+	publishWAStatus(rec)
 	return rec
 }
 
 func GetWhatsAppStatus(c *gin.Context) {
-	s, err := WAClient.GetSession()
+	s, err := WA().GetSession()
 	if err != nil {
 		// Graceful degradation: return last-known cache, or a STOPPED placeholder.
 		var rec models.WhatsAppSession
-		database.DB.Where("session_name = ?", WAClient.Session).First(&rec)
+		database.DB.Where("session_name = ?", WA().Session).First(&rec)
 		if rec.SessionName == "" {
-			rec = models.WhatsAppSession{SessionName: WAClient.Session, Status: "STOPPED"}
+			rec = models.WhatsAppSession{SessionName: WA().Session, Status: "STOPPED"}
 		}
 		c.JSON(http.StatusOK, rec)
 		return
@@ -54,13 +54,13 @@ func waSessionAction(c *gin.Context, fn func() (*waha.SessionInfo, error)) {
 	c.JSON(http.StatusOK, syncSession(s))
 }
 
-func StartWhatsApp(c *gin.Context)   { waSessionAction(c, WAClient.StartSession) }
-func StopWhatsApp(c *gin.Context)    { waSessionAction(c, WAClient.StopSession) }
-func RestartWhatsApp(c *gin.Context) { waSessionAction(c, WAClient.RestartSession) }
-func LogoutWhatsApp(c *gin.Context)  { waSessionAction(c, WAClient.LogoutSession) }
+func StartWhatsApp(c *gin.Context)   { waSessionAction(c, WA().StartSession) }
+func StopWhatsApp(c *gin.Context)    { waSessionAction(c, WA().StopSession) }
+func RestartWhatsApp(c *gin.Context) { waSessionAction(c, WA().RestartSession) }
+func LogoutWhatsApp(c *gin.Context)  { waSessionAction(c, WA().LogoutSession) }
 
 func GetWhatsAppQR(c *gin.Context) {
-	b, ct, err := WAClient.GetQR()
+	b, ct, err := WA().GetQR()
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "QR unavailable"})
 		return
@@ -87,7 +87,7 @@ func SendTestMessage(c *gin.Context) {
 	}
 	database.DB.Create(&logRec)
 
-	res, err := WAClient.SendText(chatID, req.Text)
+	res, err := WA().SendText(chatID, req.Text)
 	if err != nil {
 		msg := err.Error()
 		database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "failed", "error_detail": &msg})

@@ -58,7 +58,7 @@ func replyToChatbotMessage(p whatsapp.MessagePayload) {
 	}
 	database.DB.Create(&logRec)
 
-	res, err := WAClient.SendText(p.From, text)
+	res, err := WA().SendText(p.From, text)
 	if err != nil {
 		msg := err.Error()
 		database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "failed", "error_detail": &msg})

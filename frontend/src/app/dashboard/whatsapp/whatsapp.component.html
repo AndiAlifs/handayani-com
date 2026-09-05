@@ -8,7 +8,12 @@
   <section class="wa-card">
     <div class="wa-card-head">
       <h2>Status Koneksi</h2>
-      <span class="wa-badge" [ngClass]="badge().cls">{{ badge().label }}</span>
+      <div class="wa-head-right">
+        <span class="wa-live" [class.on]="live" [title]="live ? 'Status diperbarui otomatis' : 'Aliran status terputus — gunakan Refresh'">
+          {{ live ? 'LIVE' : 'OFFLINE' }}
+        </span>
+        <span class="wa-badge" [ngClass]="badge().cls">{{ badge().label }}</span>
+      </div>
     </div>
     <div class="wa-status-body">
       <div class="wa-field">
@@ -45,6 +50,80 @@
       }
     </section>
   }
+
+  <!-- Connection settings -->
+  <section class="wa-card">
+    <div class="wa-card-head">
+      <h2>Pengaturan Koneksi</h2>
+      <button class="wa-btn ghost" (click)="showSettings = !showSettings">
+        {{ showSettings ? 'Tutup' : 'Ubah' }}
+      </button>
+    </div>
+    <p class="wa-sub">
+      Alamat server WAHA yang dihubungi gateway. Nilai kosong memakai pengaturan environment
+      (docker compose / .env). Kunci di sini harus sama dengan yang dipakai server WAHA.
+    </p>
+
+    @if (showSettings) {
+      <div class="wa-settings">
+        <label class="wa-set-row">
+          <span class="wa-label">
+            Host WAHA
+            @if (config) { <em class="wa-src" [ngClass]="config.source.baseUrl">{{ config.source.baseUrl }}</em> }
+          </span>
+          <input class="wa-input" type="text" [(ngModel)]="form.baseUrl"
+                 [placeholder]="config?.baseUrl || 'http://waha:3000'" />
+        </label>
+
+        <label class="wa-set-row">
+          <span class="wa-label">
+            Nama Sesi
+            @if (config) { <em class="wa-src" [ngClass]="config.source.sessionName">{{ config.source.sessionName }}</em> }
+          </span>
+          <input class="wa-input" type="text" [(ngModel)]="form.sessionName"
+                 [placeholder]="config?.sessionName || 'default'" />
+        </label>
+
+        <label class="wa-set-row">
+          <span class="wa-label">
+            API Key
+            @if (config) { <em class="wa-src" [ngClass]="config.source.apiKey">{{ config.source.apiKey }}</em> }
+          </span>
+          <input class="wa-input" type="password" autocomplete="new-password" [(ngModel)]="form.apiKey"
+                 [placeholder]="secretPlaceholder(!!config?.apiKeySet, config?.source?.apiKey)" />
+        </label>
+
+        <label class="wa-set-row">
+          <span class="wa-label">
+            HMAC Key (webhook)
+            @if (config) { <em class="wa-src" [ngClass]="config.source.hmacKey">{{ config.source.hmacKey }}</em> }
+          </span>
+          <input class="wa-input" type="password" autocomplete="new-password" [(ngModel)]="form.hmacKey"
+                 [placeholder]="secretPlaceholder(!!config?.hmacKeySet, config?.source?.hmacKey)" />
+        </label>
+
+        <p class="wa-muted wa-hint">
+          Kunci tidak pernah dikirim kembali ke browser. Untuk menghapus kunci tersimpan,
+          gunakan “Reset ke Environment”.
+        </p>
+
+        <div class="wa-actions">
+          <button class="wa-btn ghost" (click)="testConfig()" [disabled]="testingConfig || savingConfig">
+            {{ testingConfig ? 'Menguji…' : 'Tes Koneksi' }}
+          </button>
+          <button class="wa-btn" (click)="saveConfig()" [disabled]="savingConfig || testingConfig">
+            {{ savingConfig ? 'Menyimpan…' : 'Simpan' }}
+          </button>
+          <button class="wa-btn danger" (click)="resetConfig()" [disabled]="savingConfig || testingConfig">
+            Reset ke Environment
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (configNotice) { <p class="wa-notice">{{ configNotice }}</p> }
+    @if (configError) { <p class="wa-notice error">{{ configError }}</p> }
+  </section>
 
   <!-- Send test -->
   <section class="wa-card">

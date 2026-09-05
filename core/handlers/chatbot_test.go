@@ -17,7 +17,7 @@ func stubWAHA(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": map[string]string{"_serialized": "MSG_OK"}})
 	}))
-	WAClient = waha.New(waha.Config{BaseURL: srv.URL, Session: "default"})
+	SetWAClient(waha.New(waha.Config{BaseURL: srv.URL, Session: "default"}))
 	return srv
 }
 
