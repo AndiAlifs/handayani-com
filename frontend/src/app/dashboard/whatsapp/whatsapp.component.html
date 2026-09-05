@@ -140,9 +140,45 @@
 
   <!-- Message log -->
   <section class="wa-card">
-    <h2>Riwayat Pesan</h2>
+    <div class="wa-card-head">
+      <h2>Riwayat Pesan</h2>
+      @if (hasActiveFilter()) {
+        <button class="wa-btn ghost" (click)="clearFilters()">Hapus Filter</button>
+      }
+    </div>
+
+    <div class="wa-filters">
+      <input class="wa-input" type="search" [(ngModel)]="filter.phone" (ngModelChange)="onFilterTyped()"
+             placeholder="Cari nomor…" aria-label="Cari nomor" />
+      <input class="wa-input grow" type="search" [(ngModel)]="filter.q" (ngModelChange)="onFilterTyped()"
+             placeholder="Cari isi pesan…" aria-label="Cari isi pesan" />
+      <select class="wa-input" [(ngModel)]="filter.direction" (ngModelChange)="onFilterPicked()" aria-label="Arah">
+        <option value="">Semua arah</option>
+        <option value="outbound">Keluar</option>
+        <option value="inbound">Masuk</option>
+      </select>
+      <select class="wa-input" [(ngModel)]="filter.status" (ngModelChange)="onFilterPicked()" aria-label="Status">
+        <option value="">Semua status</option>
+        <option value="pending">pending</option>
+        <option value="sent">sent</option>
+        <option value="delivered">delivered</option>
+        <option value="read">read</option>
+        <option value="failed">failed</option>
+      </select>
+      <select class="wa-input" [(ngModel)]="filter.context" (ngModelChange)="onFilterPicked()" aria-label="Konteks">
+        <option value="">Semua konteks</option>
+        @for (ctx of contexts; track ctx) { <option [value]="ctx">{{ ctx }}</option> }
+      </select>
+    </div>
+
+    @if (hiddenNew > 0) {
+      <button class="wa-newpill" (click)="clearFilters()">
+        {{ hiddenNew }} pesan baru di luar filter — tampilkan semua
+      </button>
+    }
+
     @if (messages.length === 0) {
-      <p class="wa-muted">Belum ada pesan.</p>
+      <p class="wa-muted">{{ hasActiveFilter() ? 'Tidak ada pesan yang cocok.' : 'Belum ada pesan.' }}</p>
     } @else {
       <table class="wa-table">
         <thead>
@@ -150,7 +186,8 @@
         </thead>
         <tbody>
           @for (m of messages; track m.id) {
-            <tr>
+            <tr [class.has-error]="!!m.errorDetail" (click)="toggleError(m)"
+                [title]="m.errorDetail ? 'Klik untuk melihat penyebab kegagalan' : ''">
               <td>{{ m.direction === 'outbound' ? '↗' : '↘' }}</td>
               <td>{{ m.phoneNumber }}</td>
               <td class="wa-content">{{ m.content }}</td>
@@ -158,9 +195,22 @@
               <td>{{ m.context }}</td>
               <td>{{ m.createdAt | date:'short' }}</td>
             </tr>
+            @if (expandedId === m.id && m.errorDetail) {
+              <tr class="wa-errrow">
+                <td colspan="6"><code>{{ m.errorDetail }}</code></td>
+              </tr>
+            }
           }
         </tbody>
       </table>
+
+      @if (hasMore) {
+        <div class="wa-actions wa-more">
+          <button class="wa-btn ghost" (click)="loadMore()" [disabled]="loadingMore">
+            {{ loadingMore ? 'Memuat…' : 'Muat Lebih Banyak' }}
+          </button>
+        </div>
+      }
     }
   </section>
 </div>

@@ -91,6 +91,9 @@ func SendTestMessage(c *gin.Context) {
 	if err != nil {
 		msg := err.Error()
 		database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "failed", "error_detail": &msg})
+		logRec.Status = "failed"
+		logRec.ErrorDetail = &msg
+		publishWAMessage(logRec)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "send failed", "id": logRec.ID})
 		return
 	}
@@ -98,11 +101,6 @@ func SendTestMessage(c *gin.Context) {
 	logRec.Status = "sent"
 	logRec.WahaMessageID = &id
 	database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "sent", "waha_message_id": &id})
+	publishWAMessage(logRec)
 	c.JSON(http.StatusOK, logRec)
-}
-
-func GetMessageLog(c *gin.Context) {
-	logs := make([]models.WhatsAppMessageLog, 0)
-	database.DB.Order("id desc").Limit(50).Find(&logs)
-	c.JSON(http.StatusOK, logs)
 }

@@ -24,38 +24,54 @@ import (
 
 var (
 	waSubMu sync.Mutex
-	waSubs  = map[chan []byte]struct{}{}
+	waSubs  = map[chan waEvent]struct{}{}
 )
 
-func waSubscribe() chan []byte {
-	ch := make(chan []byte, 8)
+func waSubscribe() chan waEvent {
+	ch := make(chan waEvent, 8)
 	waSubMu.Lock()
 	waSubs[ch] = struct{}{}
 	waSubMu.Unlock()
 	return ch
 }
 
-func waUnsubscribe(ch chan []byte) {
+func waUnsubscribe(ch chan waEvent) {
 	waSubMu.Lock()
 	delete(waSubs, ch)
 	waSubMu.Unlock()
 }
 
-// publishWAStatus fans a status snapshot out to every connected dashboard.
-func publishWAStatus(rec models.WhatsAppSession) {
-	b, err := json.Marshal(rec)
+// waEvent is one frame on the stream. The name becomes the SSE event type, so
+// the browser can tell a status change from a message row.
+type waEvent struct {
+	Name string
+	Data []byte
+}
+
+// publishWAEvent fans one frame out to every connected dashboard.
+func publishWAEvent(name string, payload any) {
+	b, err := json.Marshal(payload)
 	if err != nil {
 		return
 	}
+	ev := waEvent{Name: name, Data: b}
 	waSubMu.Lock()
 	defer waSubMu.Unlock()
 	for ch := range waSubs {
 		select {
-		case ch <- b:
+		case ch <- ev:
 		default: // slow reader: drop rather than stall the webhook behind it
 		}
 	}
 }
+
+// publishWAStatus pushes a session-status snapshot.
+func publishWAStatus(rec models.WhatsAppSession) { publishWAEvent("status", rec) }
+
+// publishWAMessage pushes a message-log row — a new message, or an existing one
+// whose delivery status changed. The browser upserts by id, so both are the
+// same frame.
+func publishWAMessage(rec models.WhatsAppMessageLog) { publishWAEvent("message", rec) }
 
 // refreshWAStatus re-reads the session from WAHA and publishes it. Used after a
 // settings change, when the cached status may describe a different host.
@@ -90,7 +106,8 @@ func WhatsAppEvents(c *gin.Context) {
 	if client := WA(); client != nil {
 		if database.DB.Where("session_name = ?", client.Session).First(&rec).Error == nil {
 			if b, err := json.Marshal(rec); err == nil {
-				ch <- b // buffered and empty at this point, so this cannot block
+				// Buffered and empty at this point, so this cannot block.
+				ch <- waEvent{Name: "status", Data: b}
 			}
 		}
 	}
@@ -100,8 +117,8 @@ func WhatsAppEvents(c *gin.Context) {
 
 	c.Stream(func(w io.Writer) bool {
 		select {
-		case b := <-ch:
-			c.SSEvent("status", string(b))
+		case ev := <-ch:
+			c.SSEvent(ev.Name, string(ev.Data))
 			return true
 		case <-ping.C:
 			// A comment frame keeps idle proxies from closing the connection.

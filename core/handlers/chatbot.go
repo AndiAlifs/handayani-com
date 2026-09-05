@@ -62,8 +62,14 @@ func replyToChatbotMessage(p whatsapp.MessagePayload) {
 	if err != nil {
 		msg := err.Error()
 		database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "failed", "error_detail": &msg})
+		logRec.Status = "failed"
+		logRec.ErrorDetail = &msg
+		publishWAMessage(logRec)
 		return
 	}
 	id := res.MessageID()
 	database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "sent", "waha_message_id": &id})
+	logRec.Status = "sent"
+	logRec.WahaMessageID = &id
+	publishWAMessage(logRec)
 }

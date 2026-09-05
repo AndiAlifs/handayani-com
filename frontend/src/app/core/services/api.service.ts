@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { Course } from '../models/course.model';
@@ -12,7 +12,8 @@ import {
   WhatsAppMessage,
   WhatsAppConfig,
   WhatsAppConfigInput,
-  WhatsAppConfigTest
+  WhatsAppConfigTest,
+  WhatsAppMessageFilter
 } from '../models/whatsapp.model';
 import {
   MOCK_COURSES,
@@ -224,10 +225,25 @@ export class ApiService {
     );
   }
 
-  getMessageLog(): Observable<WhatsAppMessage[]> {
-    return this.http.get<WhatsAppMessage[]>(`${this.baseUrl}/api/admin/whatsapp/messages`).pipe(
-      catchError(() => of(MOCK_WHATSAPP_MESSAGES))
-    );
+  /**
+   * Filtering happens server-side: the endpoint is capped at a page of rows, so
+   * filtering in the browser would only ever search what was already fetched
+   * and would silently hide older matches. `before` is an id cursor for paging.
+   */
+  getMessageLog(
+    filter?: Partial<WhatsAppMessageFilter>,
+    page?: { before?: number; limit?: number }
+  ): Observable<WhatsAppMessage[]> {
+    let params = new HttpParams();
+    for (const [k, v] of Object.entries(filter ?? {})) {
+      if (v) params = params.set(k, String(v));
+    }
+    if (page?.before) params = params.set('before', String(page.before));
+    if (page?.limit) params = params.set('limit', String(page.limit));
+
+    return this.http
+      .get<WhatsAppMessage[]>(`${this.baseUrl}/api/admin/whatsapp/messages`, { params })
+      .pipe(catchError(() => of(MOCK_WHATSAPP_MESSAGES)));
   }
 
   // ──────────────────────────────────────────

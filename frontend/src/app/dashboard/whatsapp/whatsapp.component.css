@@ -143,3 +143,37 @@
 
 .wa-hint { margin: 0; }
 .wa-notice.error { color: #991b1b; }
+
+/* Message-log filters */
+.wa-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.9rem; }
+.wa-filters .wa-input { min-width: 140px; }
+.wa-filters .wa-input.grow { flex: 1; min-width: 200px; }
+
+/* Live rows that the active filter hides would otherwise vanish silently. */
+.wa-newpill {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px dashed var(--border, #d1d5db);
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e40af;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A failed row carries the reason from WAHA; click to reveal it. */
+.wa-table tr.has-error { cursor: pointer; }
+.wa-table tr.has-error:hover { background: #fff7f7; }
+.wa-errrow td {
+  background: #fef2f2;
+  font-size: 0.8rem;
+  color: #991b1b;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.wa-errrow code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.wa-more { justify-content: center; margin-top: 0.75rem; }

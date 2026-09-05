@@ -2,7 +2,8 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
 import { WhatsAppEventsService } from '../../core/services/whatsapp-events.service';
 import {
@@ -10,7 +11,11 @@ import {
   WhatsAppMessage,
   WhatsAppConfig,
   WhatsAppConfigInput,
-  WhatsAppConfigSource
+  WhatsAppConfigSource,
+  WhatsAppMessageFilter,
+  EMPTY_MESSAGE_FILTER,
+  MESSAGE_CONTEXTS,
+  normalizePhoneQuery
 } from '../../core/models/whatsapp.model';
 
 @Component({
@@ -31,6 +36,16 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   private qrObjectUrl: string | null = null;
   private qrTimer: ReturnType<typeof setInterval> | null = null;
   private events: Subscription | null = null;
+
+  // Message log: filters, paging, and the live-but-hidden counter.
+  filter: WhatsAppMessageFilter = { ...EMPTY_MESSAGE_FILTER };
+  readonly contexts = MESSAGE_CONTEXTS;
+  hiddenNew = 0;
+  hasMore = false;
+  loadingMore = false;
+  expandedId: number | null = null;
+  private readonly pageSize = 50;
+  private filterChanges = new Subject<void>();
 
   testPhone = '';
   testText = '';
@@ -58,9 +73,12 @@ export class WhatsappComponent implements OnInit, OnDestroy {
     this.loadMessages();
     this.loadConfig();
     this.subscribeToEvents();
+    // Typing in the phone or text box should not fire a request per keystroke.
+    this.filterChanges.pipe(debounceTime(300)).subscribe(() => this.reloadMessages());
   }
 
   ngOnDestroy() {
+    this.filterChanges.complete();
     this.events?.unsubscribe();
     this.stopQrPolling();
     this.revokeQr();
@@ -75,10 +93,11 @@ export class WhatsappComponent implements OnInit, OnDestroy {
    */
   private subscribeToEvents() {
     this.events?.unsubscribe();
-    this.events = this.eventsService.status$().subscribe({
-      next: s => {
+    this.events = this.eventsService.stream$().subscribe({
+      next: ev => {
         this.live = true;
-        this.applyStatus(s);
+        if (ev.type === 'status') this.applyStatus(ev.data);
+        else this.onMessageEvent(ev.data);
       },
       error: () => { this.live = false; },
       complete: () => { this.live = false; }
@@ -100,7 +119,81 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   }
 
   loadMessages() {
-    this.api.getMessageLog().subscribe(m => (this.messages = m));
+    this.reloadMessages();
+  }
+
+  /** Text inputs debounce; dropdowns apply immediately. */
+  onFilterTyped() { this.filterChanges.next(); }
+  onFilterPicked() { this.reloadMessages(); }
+
+  private reloadMessages() {
+    this.hiddenNew = 0;
+    this.expandedId = null;
+    this.api.getMessageLog(this.filter, { limit: this.pageSize }).subscribe(m => {
+      this.messages = m;
+      this.hasMore = m.length === this.pageSize;
+    });
+  }
+
+  loadMore() {
+    const oldest = this.messages[this.messages.length - 1];
+    if (!oldest || this.loadingMore) return;
+    this.loadingMore = true;
+    this.api.getMessageLog(this.filter, { before: oldest.id, limit: this.pageSize })
+      .subscribe(m => {
+        this.loadingMore = false;
+        this.messages = [...this.messages, ...m];
+        this.hasMore = m.length === this.pageSize;
+      });
+  }
+
+  hasActiveFilter(): boolean {
+    return Object.values(this.filter).some(v => v !== '');
+  }
+
+  clearFilters() {
+    this.filter = { ...EMPTY_MESSAGE_FILTER };
+    this.reloadMessages();
+  }
+
+  toggleError(m: WhatsAppMessage) {
+    if (!m.errorDetail) return;
+    this.expandedId = this.expandedId === m.id ? null : m.id;
+  }
+
+  /**
+   * A row arriving live is upserted by id: a brand-new message is prepended, an
+   * ack on a row already on screen replaces it in place.
+   */
+  private onMessageEvent(m: WhatsAppMessage) {
+    const known = this.messages.some(x => x.id === m.id);
+    if (!this.matchesFilter(m)) {
+      // An ack can push a visible row out of the current filter (sent -> read
+      // while filtering on "sent"); drop it rather than leave it stale.
+      if (known) this.messages = this.messages.filter(x => x.id !== m.id);
+      else this.hiddenNew++;
+      return;
+    }
+    this.messages = known
+      ? this.messages.map(x => (x.id === m.id ? m : x))
+      : [m, ...this.messages];
+  }
+
+  /**
+   * Mirrors the server-side filter for live rows. Duplicating the rule is
+   * deliberate — the alternative is refetching the whole page on every event.
+   */
+  private matchesFilter(m: WhatsAppMessage): boolean {
+    const f = this.filter;
+    if (f.direction && m.direction !== f.direction) return false;
+    if (f.status && m.status !== f.status) return false;
+    if (f.context && m.context !== f.context) return false;
+    if (f.q && !(m.content ?? '').toLowerCase().includes(f.q.toLowerCase())) return false;
+    if (f.phone) {
+      const frag = normalizePhoneQuery(f.phone);
+      if (frag && !(m.phoneNumber ?? '').includes(frag)) return false;
+    }
+    return true;
   }
 
   start() { this.runAction(this.api.startWhatsApp()); }
