@@ -106,3 +106,8 @@ backend/**/__pycache__/
 core/*.exe
 core/handayani-core
 core/server
+
+# Uploaded pre-read material files (host runs write here by default).
+# These are user data, not source — they belong on the core-uploads volume.
+core/uploads/
+uploads/

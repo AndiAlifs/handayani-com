@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"math"
 	"net/http"
 	"strings"
@@ -43,6 +44,10 @@ type StartStudentSessionInput struct {
 	// the student_id picker path.
 	ConfirmSubstitute bool `json:"confirm_substitute"`
 }
+
+// errSessionAlreadyClosed marks a session another request closed first, so the
+// handler answers 409 rather than a generic 500.
+var errSessionAlreadyClosed = errors.New("sesi sudah diselesaikan")
 
 type EndStudentSessionInput struct {
 	SessionID          *uint      `json:"session_id"`
@@ -185,6 +190,15 @@ func StartStudentSession(c *gin.Context) {
 		return
 	}
 
+	// Meeting number is assigned here and persisted, so what the student sees
+	// as "Pertemuan ke-N" never renumbers when an old session is later
+	// corrected. Counted over closed sessions only — an open one is this one.
+	var closedCount int64
+	database.DB.Model(&models.StudentSession{}).
+		Where("student_id = ? AND check_out_time IS NOT NULL", student.ID).
+		Count(&closedCount)
+	meeting := NextMeetingNumber(int(closedCount))
+
 	session := models.StudentSession{
 		StudentID:            student.ID,
 		InstructorID:         instructorID,
@@ -192,7 +206,12 @@ func StartStudentSession(c *gin.Context) {
 		CheckInTime:          time.Now(),
 		Latitude:             input.Latitude,
 		Longitude:            input.Longitude,
+		MeetingNumber:        meeting,
+		Source:               "instructor",
 	}
+	// Copies what the plan (or the curriculum position) says is being taught,
+	// so the session records the material the student already pre-read.
+	applyPlannedMaterial(&session, student, meeting)
 
 	if err := database.DB.Create(&session).Error; err != nil {
 		// The unique index rejected a concurrent second open session. Report
@@ -237,7 +256,30 @@ func EndStudentSession(c *gin.Context) {
 	if input.StudentID != nil {
 		sessionQuery = sessionQuery.Where("student_id = ?", *input.StudentID)
 	}
-	if err := sessionQuery.Order("check_in_time DESC").First(&session).Error; err != nil {
+	err := sessionQuery.Order("check_in_time DESC").First(&session).Error
+
+	// Claim path. A student-opened session is filed against their ASSIGNED
+	// instructor, so a substitute who actually turns up owns no session and
+	// could never close it — the lesson would hang open and the quota never
+	// deduct. Let them adopt it, which is exactly the exception
+	// confirm_substitute already covers on the start path.
+	// Restricted to source='student': an instructor still cannot reach into a
+	// colleague's own open session.
+	claimed := false
+	if err != nil {
+		var orphan models.StudentSession
+		claimQuery := database.DB.Where("check_out_time IS NULL AND source = ?", "student")
+		if input.SessionID != nil {
+			claimQuery = claimQuery.Where("id = ?", *input.SessionID)
+		}
+		if input.StudentID != nil {
+			claimQuery = claimQuery.Where("student_id = ?", *input.StudentID)
+		}
+		if claimQuery.Order("check_in_time DESC").First(&orphan).Error == nil {
+			session, err, claimed = orphan, nil, true
+		}
+	}
+	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi aktif tidak ditemukan"})
 		return
 	}
@@ -286,14 +328,34 @@ func EndStudentSession(c *gin.Context) {
 		}
 		deducted := ComputeDeduction(checkIn, checkOut, locked.RemainingQuotaHours)
 
-		if input.CustomCheckInTime != nil {
-			session.CheckInTime = checkIn
+		// Conditional on the session still being open, because the read that
+		// found it happened OUTSIDE this transaction. A double-submitted
+		// request — the instructor tapping "Selesai" twice on a slow
+		// connection — arrives here with the same session, and an
+		// unconditional Save would deduct the quota a second time for one
+		// lesson. RowsAffected == 0 means another request closed it first.
+		// Column-scoped so only the fields this handler owns are written.
+		sessionUpdates := map[string]interface{}{
+			"check_out_time": checkOut,
+			"deducted_hours": deducted,
+			"notes":          input.Notes,
 		}
-		session.CheckOutTime = &checkOut
-		session.DeductedHours = deducted
-		session.Notes = input.Notes
-		if err := tx.Save(&session).Error; err != nil {
-			return err
+		if input.CustomCheckInTime != nil {
+			sessionUpdates["check_in_time"] = checkIn
+		}
+		// Record who actually taught it. assigned_instructor_id is untouched,
+		// so the substitution stays visible rather than being rewritten away.
+		if claimed {
+			sessionUpdates["instructor_id"] = instructorID
+		}
+		res := tx.Model(&models.StudentSession{}).
+			Where("id = ? AND check_out_time IS NULL", session.ID).
+			Updates(sessionUpdates)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errSessionAlreadyClosed
 		}
 
 		remaining := roundTo2(locked.RemainingQuotaHours - deducted)
@@ -309,6 +371,12 @@ func EndStudentSession(c *gin.Context) {
 		}
 		return tx.Model(&models.Student{}).Where("id = ?", locked.ID).Updates(updates).Error
 	}); err != nil {
+		// A lost double-submit is not a server fault: the session really is
+		// closed, and the first request already reported the deduction.
+		if errors.Is(err, errSessionAlreadyClosed) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Sesi ini sudah diselesaikan"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyelesaikan sesi murid"})
 		return
 	}
@@ -387,7 +455,14 @@ func GetLearningPlans(c *gin.Context) {
 }
 
 type InstructorUpdatePlanInput struct {
-	Status string `json:"status" binding:"required"`
+	// Status is no longer required: the instructor may now update a plan to set
+	// its material without cancelling it.
+	Status string `json:"status"`
+	// What will be taught. Set here, BEFORE the lesson, so the student can
+	// pre-read it — that is the whole point of hanging material on the plan.
+	// MaterialNote covers courses with no curriculum.
+	MaterialID   *uint   `json:"material_id"`
+	MaterialNote *string `json:"material_note"`
 }
 
 func UpdateLearningPlan(c *gin.Context) {
@@ -406,11 +481,26 @@ func UpdateLearningPlan(c *gin.Context) {
 		return
 	}
 
-	if input.Status != "cancelled" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur hanya dapat mengubah status ke 'cancelled'. Status 'selesai' ditetapkan otomatis melalui sesi aktif"})
+	// Status is still restricted to 'cancelled' — 'completed' is set only by
+	// opening a session, so an instructor cannot mark a lesson taught without
+	// one. Omitting status now means "material only".
+	if input.Status != "" {
+		if input.Status != "cancelled" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur hanya dapat mengubah status ke 'cancelled'. Status 'selesai' ditetapkan otomatis melalui sesi aktif"})
+			return
+		}
+		plan.Status = input.Status
+	}
+	if input.MaterialID != nil {
+		plan.MaterialID = input.MaterialID
+	}
+	if input.MaterialNote != nil {
+		plan.MaterialNote = *input.MaterialNote
+	}
+	if input.Status == "" && input.MaterialID == nil && input.MaterialNote == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tidak ada perubahan yang dikirim"})
 		return
 	}
-	plan.Status = input.Status
 
 	if err := database.DB.Save(&plan).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui jadwal"})

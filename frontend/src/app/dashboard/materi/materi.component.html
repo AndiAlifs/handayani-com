@@ -1,0 +1,141 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Materi Kursus</h1>
+      <p class="page-subtitle">
+        Urutan materi adalah nomor pertemuan: materi ke-1 diajarkan pada pertemuan ke-1.
+        Murid melihat materi berikutnya dan berkas pre-read di halaman Area Murid sebelum sesi dimulai.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button class="btn-primary" (click)="openAdd()" [disabled]="!selectedCourseId()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Tambah Materi</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="course-picker">
+    <label class="form-label" for="course-select">Kursus</label>
+    <select id="course-select" class="form-input" [ngModel]="selectedCourseId()"
+            (ngModelChange)="selectCourse($event)" name="course">
+      @for (c of courses(); track c.id) {
+        <option [ngValue]="c.id">{{ courseLabel(c) }}</option>
+      }
+    </select>
+  </div>
+
+  @if (error()) {
+    <p class="form-error">{{ error() }}</p>
+  }
+
+  <div class="data-table-container glass-card">
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="num">Pertemuan</th>
+            <th>Judul</th>
+            <th>Deskripsi</th>
+            <th>Berkas pre-read</th>
+            <th>Status</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr><td colspan="6" class="table-empty">Memuat…</td></tr>
+          }
+          @for (m of materials(); track m.id) {
+            <tr>
+              <td class="num font-medium">{{ m.sort_order }}</td>
+              <td class="font-medium">{{ m.title }}</td>
+              <td class="desc-cell">{{ m.description || '—' }}</td>
+              <td>
+                <ul class="file-list">
+                  @for (f of m.files || []; track f.id) {
+                    <li>
+                      <a [href]="fileUrl(f.id)" target="_blank" rel="noopener">{{ f.original_name }}</a>
+                      <span class="file-size">{{ fileSize(f.size_bytes) }}</span>
+                      <button type="button" class="link-danger" (click)="removeFile(f)">hapus</button>
+                    </li>
+                  }
+                  @if (!(m.files || []).length) {
+                    <li class="text-muted">Belum ada berkas</li>
+                  }
+                </ul>
+                <label class="upload-btn">
+                  {{ uploading() === m.id ? 'Mengunggah…' : '+ Unggah (PDF/gambar, maks 10 MB)' }}
+                  <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp"
+                         (change)="onFileSelected($event, m)" [disabled]="uploading() === m.id" />
+                </label>
+              </td>
+              <td>
+                <span class="status-pill" [class.is-ok]="m.is_active" [class.is-muted]="!m.is_active">
+                  {{ m.is_active ? 'Aktif' : 'Nonaktif' }}
+                </span>
+              </td>
+              <td class="text-right actions-cell">
+                <button type="button" class="btn-secondary" (click)="openEdit(m)">Ubah</button>
+                <button type="button" class="btn-secondary" (click)="toggleActive(m)">
+                  {{ m.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                </button>
+                <button type="button" class="btn-secondary danger" (click)="remove(m)">Hapus</button>
+              </td>
+            </tr>
+          }
+          @if (!loading() && !materials().length) {
+            <tr>
+              <td colspan="6" class="table-empty">
+                Kursus ini belum punya kurikulum. Itu wajar untuk program yang dipersonalisasi
+                (mengemudi, kelas anak) — instruktur mengisi materi per pertemuan di jadwal.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  @if (isModalOpen) {
+    <div class="modal-overlay" (click)="closeModal()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ editing ? 'Ubah Materi' : 'Tambah Materi' }}</h2>
+          <button class="close-btn" (click)="closeModal()">&times;</button>
+        </div>
+
+        <form (ngSubmit)="save()">
+          <div class="form-group">
+            <label class="form-label">Judul</label>
+            <input type="text" class="form-input" name="title" [(ngModel)]="formData.title"
+                   required placeholder="mis. Parkir paralel">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Deskripsi</label>
+            <textarea class="form-input" name="description" rows="3"
+                      [(ngModel)]="formData.description"
+                      placeholder="Ringkasan yang dibaca murid sebelum sesi"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Pertemuan ke-</label>
+            <input type="number" class="form-input" name="sort_order" min="1"
+                   [(ngModel)]="formData.sort_order" placeholder="Otomatis di akhir daftar">
+            <small class="form-hint">Kosongkan untuk menambah di akhir. Mengubah ini mengubah pertemuan mana yang memakai materi ini.</small>
+          </div>
+
+          @if (error()) {
+            <p class="form-error">{{ error() }}</p>
+          }
+
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="closeModal()">Batal</button>
+            <button type="submit" class="btn-primary" [disabled]="saving() || !formData.title.trim()">
+              {{ saving() ? 'Menyimpan…' : 'Simpan' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

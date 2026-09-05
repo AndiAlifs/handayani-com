@@ -50,6 +50,19 @@
       {{ 'SESI_MURID.TODAY_PLAN' | translate }}: {{ s.today_plan.start_time }}–{{ s.today_plan.end_time }}
     </p>
 
+    <p class="meeting-no" *ngIf="s.meeting_number">
+      <strong>{{ 'SESI_MURID.MEETING' | translate: { n: s.meeting_number } }}</strong>
+    </p>
+
+    <!-- What will be taught, shown BEFORE the session opens. The student has
+         already seen this on their own page, so both sides agree up front. -->
+    <div class="material-box" *ngIf="s.material as m">
+      <h3>{{ 'SESI_MURID.MATERIAL' | translate }}</h3>
+      <p class="material-title" *ngIf="m.title"><strong>{{ m.title }}</strong></p>
+      <p class="material-desc" *ngIf="m.description">{{ m.description }}</p>
+      <p class="material-note" *ngIf="m.note">{{ m.note }}</p>
+    </div>
+
     <p class="warn" *ngIf="s.is_substitute">
       {{ 'SESI_MURID.SUBSTITUTE_WARNING' | translate }} {{ s.assigned_instructor.full_name }}
     </p>
@@ -93,6 +106,6 @@
     <p class="elapsed">{{ elapsed() }}</p>
     <label for="session-notes">{{ 'SESI_MURID.NOTES' | translate }}</label>
     <textarea id="session-notes" [(ngModel)]="notes" rows="3"></textarea>
-    <button class="primary" type="button" (click)="endSession()">{{ 'SESI_MURID.END' | translate }}</button>
+    <button class="primary" type="button" (click)="endSession()" [disabled]="ending()">{{ 'SESI_MURID.END' | translate }}</button>
   </div>
 </div>

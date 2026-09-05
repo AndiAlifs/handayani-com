@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -220,4 +221,64 @@ func UpdateMinimumWorkHours(c *gin.Context) {
 		"message":            "Jam kerja minimum berhasil diperbarui",
 		"minimum_work_hours": user.MinimumWorkHours,
 	})
+}
+
+// GetWhatsAppWelcomeTemplate returns the new-student welcome message template.
+//
+// Falls back to the shipped default rather than an empty string, so the
+// settings screen always shows what is actually being sent.
+func GetWhatsAppWelcomeTemplate(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"setting_key":   models.SettingWhatsAppWelcomeTemplate,
+		"setting_value": WelcomeTemplate(),
+		"placeholders":  []string{"{nama}", "{kursus}", "{instruktur}", "{link}"},
+		"description":   "Pesan WhatsApp yang otomatis dikirim ke murid baru",
+	})
+}
+
+// UpdateWhatsAppWelcomeTemplate saves the template (manager only).
+func UpdateWhatsAppWelcomeTemplate(c *gin.Context) {
+	var input struct {
+		Template string `json:"template"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Template tidak valid"})
+		return
+	}
+
+	// An empty template would silently stop welcoming anyone. Treat a blank
+	// save as "restore the default", which is the only other thing it could
+	// reasonably mean.
+	value := strings.TrimSpace(input.Template)
+	if value == "" {
+		value = DefaultWelcomeTemplate
+	}
+	// {link} is the student's only route to their own page. Losing it would
+	// leave new students with a friendly message and no way in.
+	if !strings.Contains(value, "{link}") {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Template wajib memuat {link} agar murid menerima halaman belajarnya"})
+		return
+	}
+
+	var setting models.SystemSettings
+	if err := database.DB.Where("setting_key = ?", models.SettingWhatsAppWelcomeTemplate).
+		First(&setting).Error; err != nil {
+		setting = models.SystemSettings{
+			SettingKey:   models.SettingWhatsAppWelcomeTemplate,
+			SettingValue: value,
+			Description:  "Pesan WhatsApp yang otomatis dikirim ke murid baru",
+		}
+		if err := database.DB.Create(&setting).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan template"})
+			return
+		}
+	} else {
+		if err := database.DB.Model(&setting).Update("setting_value", value).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan template"})
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Template disimpan", "setting_value": value})
 }

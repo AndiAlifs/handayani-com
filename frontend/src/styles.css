@@ -386,3 +386,359 @@ img {
   }
   .reveal { opacity: 1 !important; transform: none !important; }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Data tables — the ONE definition, global on purpose.
+
+   These rules used to be copy-pasted into kursus.component.css and
+   mekanisme.component.css only. Every other list screen (murid, instruktur,
+   riwayat-absensi, whatsapp) uses the same class names, and Angular's
+   per-component style encapsulation meant they resolved to nothing — those
+   tables rendered as raw unstyled HTML with colliding columns. Defining them
+   here is what makes every screen consistent; do not re-add a local copy.
+   ───────────────────────────────────────────────────────────────────────── */
+.data-table-container {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+}
+
+/* Wide tables scroll INSIDE this box so the page body never scrolls
+   horizontally on a phone. */
+.table-responsive {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  /* Forces the horizontal scroll rather than letting columns crush each
+     other — the name/instructor collision that prompted this work. */
+  min-width: 44rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.9rem;
+  vertical-align: middle;
+}
+
+/* Keep a name column from wrapping to two lines while leaving it free to be
+   the widest. Opt-in rather than automatic on :first-child — some tables lead
+   with a number or a checkbox, and forcing nowrap there squeezed the real
+   content column down to one character per line. */
+.data-table th.name-col,
+.data-table td.name-col {
+  white-space: nowrap;
+}
+
+.data-table th {
+  background: var(--color-table-head, rgba(30, 58, 138, 0.04));
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  /* Sticky header: these lists get long, and a scrolled table with no
+     headers is unreadable. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.data-table tbody tr {
+  transition: background var(--transition-fast);
+}
+
+/* Zebra rows, so the eye can track across a wide row. */
+.data-table tbody tr:nth-child(even) {
+  background: var(--color-table-stripe, rgba(30, 58, 138, 0.02));
+}
+
+.data-table tbody tr:hover {
+  background: var(--color-overlay-light);
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Numeric columns read correctly only when right-aligned and tabular. */
+.data-table .num,
+.data-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Empty / loading rows span the table and should not look like data. */
+.data-table .table-empty {
+  text-align: center;
+  color: var(--color-text-muted);
+  padding: 2rem 1.25rem;
+}
+
+/* Status pills — previously each screen coloured bare text differently. */
+.status-pill {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+
+.status-pill.is-ok      { color: #1f7a3d; }
+.status-pill.is-warn    { color: #9a6700; }
+.status-pill.is-danger  { color: #b3261e; }
+.status-pill.is-muted   { color: var(--color-text-muted); }
+
+.text-right { text-align: right; }
+.font-medium { font-weight: 600; color: var(--color-text); }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-table-head: rgba(255, 255, 255, 0.06);
+    --color-table-stripe: rgba(255, 255, 255, 0.03);
+  }
+}
+
+:root[data-theme='dark'] {
+  --color-table-head: rgba(255, 255, 255, 0.06);
+  --color-table-stripe: rgba(255, 255, 255, 0.03);
+}
+
+@media (max-width: 640px) {
+  .data-table th,
+  .data-table td { padding: 0.7rem 0.9rem; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Dashboard shell vocabulary — the ONE definition, global on purpose.
+
+   Same story as the data-table block above, and the same bug: these classes
+   were duplicated across kursus, mekanisme, instruktur and sesi component
+   CSS, so any screen that used the markup WITHOUT pasting the CSS (murid,
+   and every new screen) rendered with no page header, no modal chrome and
+   unstyled form inputs. Angular's per-component encapsulation makes a local
+   copy invisible to every other component — define these here only.
+   ───────────────────────────────────────────────────────────────────────── */
+.dashboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 1200px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--color-text);
+  margin-bottom: 0.25rem;
+}
+
+.page-subtitle {
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+  max-width: 70ch;
+}
+
+/* Forms */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+}
+
+.full-width { grid-column: 1 / -1; }
+
+.form-label {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--color-text);
+}
+
+.form-input {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.95rem;
+  transition: border-color 0.2s;
+  box-sizing: border-box;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.form-hint {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.form-error {
+  color: var(--color-danger, #b3261e);
+  font-size: 0.9rem;
+  margin: 0.5rem 0;
+}
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  animation: fadeIn 0.2s ease;
+}
+
+.modal-content {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  width: 100%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-lg);
+  animation: slideInUp 0.3s ease;
+}
+
+.modal-content > form { padding: 1.5rem; }
+
+@keyframes slideInUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.modal-header {
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.modal-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.close-btn {
+  font-size: 1.5rem;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.modal-body { padding: 1.5rem; overflow-y: auto; }
+
+.modal-footer,
+.modal-actions {
+  padding: 1.25rem 0 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+/* Row actions */
+.actions-cell { white-space: nowrap; }
+
+.actions-cell .btn-secondary {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+  margin-left: 0.25rem;
+}
+
+.btn-secondary.danger {
+  color: var(--color-danger, #b3261e);
+  border-color: currentColor;
+}
+
+.btn-icon {
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  padding: 0.5rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  margin-left: 0.25rem;
+}
+
+.btn-icon.edit:hover { color: var(--color-info); background: rgba(59, 130, 246, 0.1); }
+.btn-icon.delete:hover { color: var(--color-danger); background: rgba(239, 68, 68, 0.1); }
+
+.text-muted { color: var(--color-text-muted); font-size: 0.85rem; }
+
+@media (max-width: 640px) {
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  .form-grid { grid-template-columns: 1fr; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Phantom classes that were never defined.
+
+   .glass-card appeared in 11 templates and .header-actions in 6, but neither
+   existed in any stylesheet — so the card surface behind every data table and
+   the layout of every page-header action group silently did nothing. Found by
+   `npm run audit:css`; keep them here, not in a component.
+   ───────────────────────────────────────────────────────────────────────── */
+.glass-card {
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06));
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+/* Login screen's in-flight state. */
+.loading {
+  opacity: 0.7;
+  pointer-events: none;
+}

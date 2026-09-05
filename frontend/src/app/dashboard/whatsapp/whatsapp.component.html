@@ -213,4 +213,31 @@
       }
     }
   </section>
+
+  <!-- Auto-sent to every new student on registration, in ONE message that
+       carries their page link. Editable because it names a person and a course
+       and will be reworded. -->
+  <section class="wa-card">
+    <h2>Pesan Sambutan Murid Baru</h2>
+    <p class="wa-sub">
+      Dikirim otomatis lewat WhatsApp saat murid baru ditambahkan, sekaligus berisi
+      tautan halaman belajarnya. Pengiriman ulang tautan memakai pesan singkat, bukan ini.
+    </p>
+
+    <div class="wa-placeholders" *ngIf="welcomePlaceholders.length">
+      <span>Placeholder:</span>
+      <code *ngFor="let p of welcomePlaceholders">{{ p }}</code>
+    </div>
+
+    <textarea class="wa-template" rows="12" [(ngModel)]="welcomeTemplate"
+              name="welcomeTemplate" aria-label="Template pesan sambutan"></textarea>
+
+    <div class="wa-actions">
+      <button class="wa-btn" (click)="saveWelcomeTemplate()" [disabled]="welcomeSaving">
+        {{ welcomeSaving ? 'Menyimpan…' : 'Simpan Template' }}
+      </button>
+      <span class="wa-ok" *ngIf="welcomeMsg">{{ welcomeMsg }}</span>
+      <span class="wa-err" *ngIf="welcomeErr">{{ welcomeErr }}</span>
+    </div>
+  </section>
 </div>

@@ -25,6 +25,9 @@ type AdminCreateStudentInput struct {
 	WhatsApp        string  `json:"whatsapp" binding:"required"`
 	Gender          string  `json:"gender" binding:"required"`
 	MeetingPoint    string  `json:"meeting_point"`
+	// Optional: resolves which curriculum and pre-read files apply. A student
+	// with no course simply gets neither.
+	CourseID *uint `json:"course_id"`
 
 	InitialScheduleDate string `json:"initial_schedule_date"`
 	InitialStartTime    string `json:"initial_start_time"`
@@ -37,6 +40,7 @@ type AdminUpdateStudentInput struct {
 	Gender       string `json:"gender"`
 	MeetingPoint string `json:"meeting_point"`
 	InstructorID uint   `json:"instructor_id"`
+	CourseID     *uint  `json:"course_id"`
 }
 
 type AdminReassignStudentInput struct {
@@ -89,6 +93,7 @@ func AdminCreateStudent(c *gin.Context) {
 		WhatsApp:            normalizeWhatsApp(input.WhatsApp),
 		Gender:              input.Gender,
 		MeetingPoint:        input.MeetingPoint,
+		CourseID:            input.CourseID,
 		IsActive:            true,
 	}
 
@@ -102,10 +107,11 @@ func AdminCreateStudent(c *gin.Context) {
 		return
 	}
 
-	// Non-fatal by design: the student row is the source of truth and the link
-	// is re-sendable via /students/:id/resend-link.
-	if err := SendStudentLink(student); err != nil {
-		log.Printf("create student: WhatsApp link send failed for student %d: %v", student.ID, err)
+	// Welcome + link in ONE message. Non-fatal by design: the student row is
+	// the source of truth and the link is re-sendable via
+	// /students/:id/resend-link, so a WhatsApp hiccup must not fail signup.
+	if err := SendStudentWelcome(student); err != nil {
+		log.Printf("create student: WhatsApp welcome send failed for student %d: %v", student.ID, err)
 	}
 
 	if input.InitialScheduleDate != "" && input.InitialStartTime != "" && input.InitialEndTime != "" {
@@ -188,6 +194,12 @@ func AdminUpdateStudent(c *gin.Context) {
 			return
 		}
 		student.InstructorID = input.InstructorID
+	}
+
+	// Only touched when the caller sent the field, so a partial update from a
+	// screen that does not know about courses cannot silently unassign one.
+	if input.CourseID != nil {
+		student.CourseID = input.CourseID
 	}
 
 	if err := database.DB.Save(&student).Error; err != nil {
@@ -380,24 +392,26 @@ func AdminCreateLearningPlan(c *gin.Context) {
 
 	// This handler previously performed NO quota check, so a student could be
 	// booked for any number of lessons regardless of the hours they had paid
-	// for. Reserve against availableQuotaHours, which already excludes lessons
-	// on the calendar, not against remaining_quota_hours.
+	// for. Reserve against availableQuotaHoursFor, which already excludes
+	// lessons on the calendar, not against remaining_quota_hours.
 	if status == "planned" {
-		available, err := availableQuotaHours(input.StudentID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
-			return
-		}
+		// Pure check first: it needs no I/O, so an inverted time range is
+		// rejected without paying for the quota queries below.
 		duration := planDurationHours(input.StartTime, input.EndTime)
 		if duration <= 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai harus setelah jam mulai"})
 			return
 		}
+		available, err := availableQuotaHoursFor(student)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
+			return
+		}
 		if duration > available {
 			c.JSON(http.StatusConflict, gin.H{
-				"error":            "Kuota murid tidak cukup untuk jadwal ini",
-				"available_hours":  available,
-				"requested_hours":  duration,
+				"error":           "Kuota murid tidak cukup untuk jadwal ini",
+				"available_hours": available,
+				"requested_hours": duration,
 			})
 			return
 		}
@@ -650,9 +664,9 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 	// This used to divide remaining_quota_hours by the lesson length, ignoring
 	// lessons already on the calendar — so calling this twice over different
 	// date ranges booked more hours than the student had paid for. Reserve
-	// against availableQuotaHours instead, which subtracts existing future
+	// against availableQuotaHoursFor instead, which subtracts existing future
 	// plans.
-	availableHours, err := availableQuotaHours(input.StudentID)
+	availableHours, err := availableQuotaHoursFor(student)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
 		return
@@ -707,13 +721,13 @@ func AdminListInstructors(c *gin.Context) {
 }
 
 type InstructorLoadRow struct {
-	InstructorID     uint    `json:"instructor_id"`
-	FullName         string  `json:"full_name"`
-	Username         string  `json:"username"`
-	ActiveStudents   int64   `json:"active_students"`
-	TotalQuotaHours  float64 `json:"total_quota_hours"`
-	RemQuotaHours    float64 `json:"remaining_quota_hours"`
-	SessionsThisMonth int64  `json:"sessions_this_month"`
+	InstructorID      uint    `json:"instructor_id"`
+	FullName          string  `json:"full_name"`
+	Username          string  `json:"username"`
+	ActiveStudents    int64   `json:"active_students"`
+	TotalQuotaHours   float64 `json:"total_quota_hours"`
+	RemQuotaHours     float64 `json:"remaining_quota_hours"`
+	SessionsThisMonth int64   `json:"sessions_this_month"`
 }
 
 func AdminGetInstructorLoad(c *gin.Context) {

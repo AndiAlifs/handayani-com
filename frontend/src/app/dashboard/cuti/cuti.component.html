@@ -1,43 +1,39 @@
-<section class="p-6 space-y-4 max-w-xl">
-  <h1 class="text-2xl font-semibold">Permohonan Cuti</h1>
+<!-- Rewritten off Tailwind utility classes onto the project's own shared
+     vocabulary (styles.css). Tailwind is NOT a dependency of this app, so every
+     utility class here previously resolved to nothing. -->
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Permohonan Cuti</h1>
+      <p class="page-subtitle">Ajukan cuti untuk disetujui manajer. Statusnya muncul di Riwayat Cuti.</p>
+    </div>
+  </header>
 
-  <div class="rounded-lg border bg-white p-6">
-    <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4">
-
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal Mulai</label>
-        <input type="date" formControlName="start_date"
-          class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+  <div class="leave-card glass-card">
+    <form [formGroup]="form" (ngSubmit)="onSubmit()">
+      <div class="form-group">
+        <label class="form-label" for="start-date">Tanggal Mulai</label>
+        <input id="start-date" class="form-input" type="date" formControlName="start_date" />
       </div>
 
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal Selesai</label>
-        <input type="date" formControlName="end_date"
-          class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <div class="form-group">
+        <label class="form-label" for="end-date">Tanggal Selesai</label>
+        <input id="end-date" class="form-input" type="date" formControlName="end_date" />
       </div>
 
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Alasan</label>
-        <textarea formControlName="reason" rows="4" placeholder="Jelaskan alasan cuti Anda..."
-          class="w-full rounded border border-gray-300 px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+      <div class="form-group">
+        <label class="form-label" for="reason">Alasan</label>
+        <textarea id="reason" class="form-input" formControlName="reason" rows="4"
+                  placeholder="Jelaskan alasan cuti Anda…"></textarea>
       </div>
 
-      <button type="submit" [disabled]="form.invalid || submitting()"
-        class="w-full rounded bg-blue-600 px-4 py-2.5 text-white font-semibold disabled:opacity-50 hover:bg-blue-700 transition-colors">
-        @if (submitting()) {
-          <span>Mengirim...</span>
-        } @else {
-          <span>Kirim Permohonan</span>
-        }
+      <button type="submit" class="btn-primary submit-btn" [disabled]="form.invalid || submitting()">
+        {{ submitting() ? 'Mengirim…' : 'Kirim Permohonan' }}
       </button>
     </form>
   </div>
 
   @if (message()) {
-    @if (isError()) {
-      <p class="rounded bg-red-50 border-l-4 border-red-500 p-3 text-red-700 text-sm">{{ message() }}</p>
-    } @else {
-      <p class="rounded bg-green-50 border-l-4 border-green-500 p-3 text-green-700 text-sm">{{ message() }}</p>
-    }
+    <p class="notice" [class.is-danger]="isError()" [class.is-ok]="!isError()">{{ message() }}</p>
   }
-</section>
+</div>

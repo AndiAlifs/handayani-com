@@ -28,22 +28,120 @@
     <h1>{{ p.name }}</h1>
     <p class="instructor">{{ 'STUDENT_PAGE.INSTRUCTOR' | translate }}: {{ p.instructor_name }}</p>
 
+    <!-- Quota and which meeting is next, together: the student asked to see
+         "pertemuan keberapa" next to how much quota is left. -->
     <p class="quota">
       <strong>{{ hours(p.remaining_quota_hours) }}</strong>
       {{ 'STUDENT_PAGE.OF' | translate }} {{ hours(p.total_quota_hours) }} {{ 'STUDENT_PAGE.HOURS' | translate }}
     </p>
+    <p class="meeting-badge">
+      <strong>{{ 'STUDENT_PAGE.NEXT_MEETING' | translate: { n: p.meeting_number } }}</strong>
+    </p>
 
+    <!-- An open session takes priority over offering to start another. -->
+    <div class="session-live" *ngIf="p.active_session as a">
+      <h2>{{ 'STUDENT_PAGE.SESSION_RUNNING' | translate }}</h2>
+      <p>{{ 'STUDENT_PAGE.MEETING' | translate: { n: a.meeting_number } }} ·
+         {{ a.check_in_time | date: 'dd/MM/yyyy HH:mm' }}</p>
+      <p class="hint">{{ 'STUDENT_PAGE.SESSION_RUNNING_HINT' | translate }}</p>
+    </div>
+
+    <div class="start-session" *ngIf="!p.active_session">
+      <button type="button" class="primary" (click)="startSession()"
+              [disabled]="starting() || !p.can_start_session">
+        {{ (starting() ? 'STUDENT_PAGE.STARTING' : 'STUDENT_PAGE.START_SESSION') | translate }}
+      </button>
+      <p class="hint">{{ 'STUDENT_PAGE.START_SESSION_HINT' | translate }}</p>
+      <p class="err" *ngIf="error() && error() !== 'load_failed' && error() !== 'not_found'">
+        {{ error() === 'start_failed' ? ('STUDENT_PAGE.START_FAILED' | translate) : error() }}
+      </p>
+    </div>
+
+    <!-- Next lesson, with what will be taught. This is the "materi sebelum
+         mulai sesi" surface: it exists before any session does. -->
     <div class="next" *ngIf="p.next_lesson as n">
       <h2>{{ 'STUDENT_PAGE.NEXT_LESSON' | translate }}</h2>
       <p>{{ n.scheduled_date }} · {{ n.start_time }}–{{ n.end_time }}</p>
+
+      <div class="material" *ngIf="n.material as m">
+        <p class="material-title">{{ 'STUDENT_PAGE.MATERIAL' | translate }}: <strong>{{ m.title }}</strong></p>
+        <p class="material-desc" *ngIf="m.description">{{ m.description }}</p>
+        <ul class="files" *ngIf="m.files.length">
+          <li *ngFor="let f of m.files">
+            <a [href]="fileUrl(f.id)" target="_blank" rel="noopener">{{ f.original_name }}</a>
+          </li>
+        </ul>
+      </div>
+      <!-- Personalized courses have no curriculum item, only the
+           instructor's free-text plan. -->
+      <p class="material-note" *ngIf="!n.material && n.material_note">
+        {{ 'STUDENT_PAGE.MATERIAL' | translate }}: {{ n.material_note }}
+      </p>
     </div>
+
+    <!-- "Preread sisa": optional read-ahead through what is still to come. -->
+    <details class="preread" *ngIf="p.upcoming_materials.length">
+      <summary>{{ 'STUDENT_PAGE.PREREAD' | translate }} ({{ p.upcoming_materials.length }})</summary>
+      <ul class="preread-list">
+        <li *ngFor="let m of p.upcoming_materials">
+          <span class="preread-title">{{ m.sort_order }}. {{ m.title }}</span>
+          <span class="preread-desc" *ngIf="m.description">{{ m.description }}</span>
+          <ul class="files" *ngIf="m.files.length">
+            <li *ngFor="let f of m.files">
+              <a [href]="fileUrl(f.id)" target="_blank" rel="noopener">{{ f.original_name }}</a>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </details>
 
     <details class="history" *ngIf="p.sessions.length">
       <summary>{{ 'STUDENT_PAGE.HISTORY' | translate }} ({{ p.sessions.length }})</summary>
       <ul>
         <li *ngFor="let s of p.sessions">
-          <span class="session-line">{{ s.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ hours(s.deducted_hours) }} {{ 'STUDENT_PAGE.HOURS' | translate }}</span>
+          <span class="session-line">
+            <span class="meeting-no" *ngIf="s.meeting_number">
+              {{ 'STUDENT_PAGE.MEETING' | translate: { n: s.meeting_number } }} ·
+            </span>
+            {{ s.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ hours(s.deducted_hours) }} {{ 'STUDENT_PAGE.HOURS' | translate }}
+          </span>
+
+          <span class="note" *ngIf="s.material">{{ 'STUDENT_PAGE.MATERIAL' | translate }}: {{ s.material.title }}</span>
+          <span class="note" *ngIf="!s.material && s.material_note">{{ 'STUDENT_PAGE.MATERIAL' | translate }}: {{ s.material_note }}</span>
+
+          <!-- The instructor's feedback to the student (note 8). -->
           <span class="note" *ngIf="s.notes">{{ 'STUDENT_PAGE.NOTE' | translate }}: {{ s.notes }}</span>
+
+          <!-- The student's feedback about the session (note 7). -->
+          <span class="note rated" *ngIf="s.feedback as f">
+            {{ 'STUDENT_PAGE.YOUR_RATING' | translate }}: {{ f.rating }}/5<span *ngIf="f.comment"> — {{ f.comment }}</span>
+          </span>
+
+          <button type="button" class="rate-btn" *ngIf="canRate(s) && ratingFor() !== s.id"
+                  (click)="openRating(s.id)">
+            {{ 'STUDENT_PAGE.RATE_SESSION' | translate }}
+          </button>
+
+          <div class="rating-form" *ngIf="ratingFor() === s.id">
+            <div class="stars" role="group" [attr.aria-label]="'STUDENT_PAGE.RATE_SESSION' | translate">
+              <button type="button" *ngFor="let n of stars"
+                      class="star" [class.on]="rating >= n"
+                      [attr.aria-label]="n + '/5'"
+                      (click)="rating = n">★</button>
+            </div>
+            <textarea rows="3" [(ngModel)]="ratingComment"
+                      [placeholder]="'STUDENT_PAGE.RATING_PLACEHOLDER' | translate"
+                      [attr.aria-label]="'STUDENT_PAGE.RATING_PLACEHOLDER' | translate"></textarea>
+            <div class="rating-actions">
+              <button type="button" class="primary" (click)="submitRating(s.id)"
+                      [disabled]="rating < 1 || submittingRating()">
+                {{ 'STUDENT_PAGE.SEND_RATING' | translate }}
+              </button>
+              <button type="button" (click)="closeRating()">{{ 'STUDENT_PAGE.CANCEL' | translate }}</button>
+            </div>
+            <p class="err" *ngIf="ratingError() === 'already_rated'">{{ 'STUDENT_PAGE.ALREADY_RATED' | translate }}</p>
+            <p class="err" *ngIf="ratingError() === 'rating_failed'">{{ 'STUDENT_PAGE.RATING_FAILED' | translate }}</p>
+          </div>
         </li>
       </ul>
     </details>

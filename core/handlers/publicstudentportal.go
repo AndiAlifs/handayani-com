@@ -1,0 +1,373 @@
+package handlers
+
+// The student's own write surface: opening a session, rating a finished one,
+// and reading pre-read files.
+//
+// Every handler here is gated by the same signed unlock cookie the page itself
+// uses, and every one of them re-derives the student from the URL token rather
+// than trusting an id in the body. A cookie proves WHO the reader is; it does
+// not decide WHAT they may touch.
+//
+// Split out of publicstudent.go, which already owns the gate, the limiter and
+// the page payload, to keep either file readable.
+
+import (
+	"net/http"
+	"time"
+
+	"handayani-core/database"
+	"handayani-core/models"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm/clause"
+)
+
+// ==================== CURRICULUM HELPERS ====================
+
+// studentCurriculum loads the ordered, active curriculum for a student's
+// course. Returns nothing when the student has no course, or the course has no
+// curriculum — the personalized courses (driving, the children's class), where
+// the instructor's per-lesson note is the material instead.
+func studentCurriculum(student models.Student) []models.CourseMaterial {
+	if student.CourseID == nil {
+		return nil
+	}
+	var materials []models.CourseMaterial
+	database.DB.Preload("Files").
+		Where("course_id = ? AND is_active = ?", *student.CourseID, true).
+		Order("sort_order ASC").Find(&materials)
+	return materials
+}
+
+func toPublicMaterial(m models.CourseMaterial) publicMaterial {
+	files := make([]publicMaterialFile, 0, len(m.Files))
+	for _, f := range m.Files {
+		files = append(files, publicMaterialFile{
+			ID:           f.ID,
+			OriginalName: f.OriginalName,
+			MimeType:     f.MimeType,
+			SizeBytes:    f.SizeBytes,
+		})
+	}
+	return publicMaterial{
+		ID:          m.ID,
+		SortOrder:   m.SortOrder,
+		Title:       m.Title,
+		Description: m.Description,
+		Files:       files,
+	}
+}
+
+func toPublicMaterialPtr(m *models.CourseMaterial) *publicMaterial {
+	if m == nil {
+		return nil
+	}
+	out := toPublicMaterial(*m)
+	return &out
+}
+
+func toPublicMaterials(materials []models.CourseMaterial) []publicMaterial {
+	out := make([]publicMaterial, 0, len(materials))
+	for _, m := range materials {
+		out = append(out, toPublicMaterial(m))
+	}
+	return out
+}
+
+// findPublicMaterial looks an id up within the student's OWN curriculum, so a
+// session or plan pointing at another course's material renders as nothing
+// rather than leaking it.
+func findPublicMaterial(curriculum []models.CourseMaterial, id uint) *publicMaterial {
+	for i := range curriculum {
+		if curriculum[i].ID == id {
+			return toPublicMaterialPtr(&curriculum[i])
+		}
+	}
+	return nil
+}
+
+// feedbackBySession indexes the student's own ratings by session id.
+func feedbackBySession(sessions []models.StudentSession) map[uint]models.SessionFeedback {
+	out := map[uint]models.SessionFeedback{}
+	if len(sessions) == 0 {
+		return out
+	}
+	ids := make([]uint, 0, len(sessions))
+	for _, s := range sessions {
+		ids = append(ids, s.ID)
+	}
+	var rows []models.SessionFeedback
+	database.DB.Where("student_session_id IN ?", ids).Find(&rows)
+	for _, r := range rows {
+		out[r.StudentSessionID] = r
+	}
+	return out
+}
+
+// unlockedStudent resolves the token and enforces the gate, answering the
+// request itself on failure. Every write below starts here.
+func unlockedStudent(c *gin.Context) (models.Student, bool) {
+	token := c.Param("token")
+	student, ok := findStudentByToken(token)
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman tidak ditemukan"})
+		return student, false
+	}
+	if !isUnlocked(c, token) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Sesi Anda berakhir, buka ulang halaman"})
+		return student, false
+	}
+	return student, true
+}
+
+// ==================== STUDENT-OPENED SESSION ====================
+
+// PublicStudentStartSession lets a student open their own session (release note
+// 2, "mandiri dari siswa sendiri").
+//
+// NO QUOTA MOVES HERE. Check-out is what deducts, and check-out stays
+// instructor-only — a student can record that a lesson began, never what it
+// cost them.
+func PublicStudentStartSession(c *gin.Context) {
+	student, ok := unlockedStudent(c)
+	if !ok {
+		return
+	}
+
+	var openCount int64
+	database.DB.Model(&models.StudentSession{}).
+		Where("student_id = ? AND check_out_time IS NULL", student.ID).
+		Count(&openCount)
+	if err := CanStudentOpenSession(student.IsActive, student.RemainingQuotaHours, openCount > 0); err != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
+
+	var closedCount int64
+	database.DB.Model(&models.StudentSession{}).
+		Where("student_id = ? AND check_out_time IS NOT NULL", student.ID).
+		Count(&closedCount)
+	meeting := NextMeetingNumber(int(closedCount))
+
+	session := models.StudentSession{
+		StudentID: student.ID,
+		// Attributed to the assigned instructor: they are who is expected to
+		// turn up. If a substitute actually teaches, EndStudentSession's claim
+		// path rewrites this to whoever closes it.
+		InstructorID:         student.InstructorID,
+		AssignedInstructorID: &student.InstructorID,
+		CheckInTime:          time.Now(),
+		MeetingNumber:        meeting,
+		Source:               "student",
+	}
+	applyPlannedMaterial(&session, student, meeting)
+
+	if err := database.DB.Create(&session).Error; err != nil {
+		// The assigned instructor is already teaching someone else. That is a
+		// real, explainable state, not a server fault — say so in words the
+		// student can act on.
+		if isDuplicateKey(err, "uniq_open_session_per_instructor") {
+			c.JSON(http.StatusConflict, gin.H{
+				"error": "Instruktur Anda sedang mengajar murid lain. Coba lagi sebentar lagi"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memulai sesi"})
+		return
+	}
+
+	// Close out today's plan, mirroring StartStudentSession.
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	database.DB.Model(&models.LearningPlan{}).
+		Where("student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
+			student.ID, today, today.AddDate(0, 0, 1), "planned").
+		Update("status", "completed")
+
+	c.JSON(http.StatusCreated, buildPublicStudentPage(student))
+}
+
+// applyPlannedMaterial copies what was planned onto a session at check-in, so
+// history records what was actually taught even if the plan is edited later.
+//
+// Shared by the student-opened and instructor-opened paths so the two cannot
+// disagree about which material a meeting carried.
+func applyPlannedMaterial(session *models.StudentSession, student models.Student, meeting int) {
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+
+	var plan models.LearningPlan
+	if err := database.DB.Where(
+		"student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
+		student.ID, today, today.AddDate(0, 0, 1), "planned").
+		Order("start_time ASC").First(&plan).Error; err == nil {
+		session.MaterialID = plan.MaterialID
+		session.MaterialNote = plan.MaterialNote
+	}
+
+	// No explicit choice on the plan: fall back to the curriculum position.
+	// Leaves both empty for a personalized course with no note, which is a
+	// legitimate state, not an error.
+	if session.MaterialID == nil {
+		if m := SelectMaterialForMeeting(studentCurriculum(student), meeting); m != nil {
+			session.MaterialID = &m.ID
+		}
+	}
+}
+
+// ==================== FEEDBACK ====================
+
+type studentFeedbackInput struct {
+	Rating  int    `json:"rating"`
+	Comment string `json:"comment"`
+}
+
+// PublicStudentSubmitFeedback records the student's 1-5 rating and comments for
+// one finished session (release note 7).
+//
+// Submit-once: a repeat is a 409, not a silent overwrite, so a rating cannot be
+// revised after the instructor has already seen it.
+func PublicStudentSubmitFeedback(c *gin.Context) {
+	student, ok := unlockedStudent(c)
+	if !ok {
+		return
+	}
+
+	var in studentFeedbackInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih penilaian 1 sampai 5"})
+		return
+	}
+	if err := ValidateRating(in.Rating); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Scoped to THIS student: the session id comes from the client, so it is
+	// never trusted on its own.
+	var session models.StudentSession
+	if err := database.DB.Where("id = ? AND student_id = ?", c.Param("id"), student.ID).
+		First(&session).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi tidak ditemukan"})
+		return
+	}
+	if session.CheckOutTime == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Sesi ini belum selesai"})
+		return
+	}
+
+	feedback := models.SessionFeedback{
+		StudentSessionID: session.ID,
+		StudentID:        student.ID,
+		Rating:           in.Rating,
+		Comment:          in.Comment,
+	}
+	// The unique index on student_session_id is the authority; a pre-check
+	// would race two rapid submissions past each other.
+	if err := database.DB.Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&feedback).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan penilaian"})
+		return
+	}
+	if feedback.ID == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah menilai sesi ini"})
+		return
+	}
+
+	c.JSON(http.StatusCreated, buildPublicStudentPage(student))
+}
+
+// ==================== PRE-READ FILES ====================
+
+// PublicStudentMaterialFile streams a pre-read file to a gated student.
+//
+// The unlock cookie establishes WHO is reading; this handler establishes WHAT
+// they may read, by requiring the file's material to belong to the student's
+// own course. Without that second check a student could walk file ids straight
+// into another course's material.
+func PublicStudentMaterialFile(c *gin.Context) {
+	student, ok := unlockedStudent(c)
+	if !ok {
+		return
+	}
+	if student.CourseID == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan"})
+		return
+	}
+
+	file, ok := findMaterialFile(c.Param("id"))
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan"})
+		return
+	}
+
+	var material models.CourseMaterial
+	if err := database.DB.First(&material, file.MaterialID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan"})
+		return
+	}
+	// Same generic 404 as a missing file, so this cannot be used to probe which
+	// file ids exist in other courses.
+	if material.CourseID != *student.CourseID || !material.IsActive {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan"})
+		return
+	}
+
+	streamMaterialFile(c, file)
+}
+
+// ==================== STAFF-SIDE FEEDBACK READ ====================
+
+// feedbackRow is one rating as staff see it: attributed, with the student and
+// session it belongs to.
+type feedbackRow struct {
+	ID            uint    `json:"id"`
+	SessionID     uint    `json:"session_id"`
+	StudentID     uint    `json:"student_id"`
+	StudentName   string  `json:"student_name"`
+	InstructorID  uint    `json:"instructor_id"`
+	MeetingNumber int     `json:"meeting_number"`
+	Rating        int     `json:"rating"`
+	Comment       string  `json:"comment"`
+	CreatedAt     string  `json:"created_at"`
+	DeductedHours float64 `json:"deducted_hours"`
+}
+
+// ListSessionFeedback returns student ratings. Managers see all of them;
+// instructors see only their own sessions' — attributed either way, which is
+// the agreed visibility model.
+func ListSessionFeedback(c *gin.Context) {
+	role, _ := c.Get("role")
+	userID := c.MustGet("userID").(uint)
+
+	query := database.DB.Table("session_feedback AS f").
+		Select(`f.id, f.student_session_id AS session_id, f.student_id, f.rating,
+			f.comment, f.created_at, s.instructor_id, s.meeting_number,
+			s.deducted_hours, st.name AS student_name`).
+		Joins("JOIN student_sessions s ON s.id = f.student_session_id").
+		Joins("JOIN students st ON st.id = f.student_id").
+		Order("f.created_at DESC").
+		Limit(200)
+
+	if role != "manager" {
+		query = query.Where("s.instructor_id = ?", userID)
+	}
+
+	rows := make([]feedbackRow, 0)
+	if err := query.Scan(&rows).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil penilaian"})
+		return
+	}
+
+	// Average over what the caller can actually see, so an instructor's figure
+	// matches the rows beneath it.
+	total := 0
+	for _, r := range rows {
+		total += r.Rating
+	}
+	average := 0.0
+	if len(rows) > 0 {
+		average = roundTo2(float64(total) / float64(len(rows)))
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": rows, "average": average, "count": len(rows)})
+}

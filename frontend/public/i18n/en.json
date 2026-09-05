@@ -44,7 +44,24 @@
     "STALE_NOTICE": "Data from your last visit — you're offline.",
     "TOO_MANY_ATTEMPTS": "Too many attempts. Try again in an hour.",
     "WRONG_NUMBER": "Number doesn't match. Try again.",
-    "NOT_FOUND": "This link is no longer valid. Please contact the office for a new one."
+    "NOT_FOUND": "This link is no longer valid. Please contact the office for a new one.",
+    "NEXT_MEETING": "Meeting {{n}}",
+    "MEETING": "Meeting {{n}}",
+    "MATERIAL": "Material",
+    "PREREAD": "Upcoming materials (pre-read)",
+    "START_SESSION": "Start session",
+    "STARTING": "Starting…",
+    "START_SESSION_HINT": "Tap when the lesson begins, then show your QR to the instructor. The instructor closes the session.",
+    "START_FAILED": "Could not start the session. Please try again.",
+    "SESSION_RUNNING": "Session in progress",
+    "SESSION_RUNNING_HINT": "Your instructor will close the session when it ends.",
+    "RATE_SESSION": "Rate this session",
+    "RATING_PLACEHOLDER": "Comments, criticism and suggestions (optional)",
+    "SEND_RATING": "Send rating",
+    "CANCEL": "Cancel",
+    "YOUR_RATING": "Your rating",
+    "ALREADY_RATED": "You have already rated this session.",
+    "RATING_FAILED": "Could not send your rating. Please try again."
   },
   "SESI_MURID": {
     "SCAN": "Scan student QR",
@@ -74,6 +91,8 @@
       "STUDENT_INACTIVE": "Student is no longer active.",
       "QUOTA_EXHAUSTED": "Student has no quota left.",
       "INSTRUCTOR_HAS_ACTIVE_SESSION": "You still have an open session. Finish it first."
-    }
+    },
+    "MEETING": "Meeting {{n}}",
+    "MATERIAL": "Today's material"
   }
 }

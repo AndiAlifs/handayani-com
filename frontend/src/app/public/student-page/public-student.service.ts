@@ -3,17 +3,55 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
+export interface StudentPageMaterialFile {
+  id: number;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+}
+
+/** A curriculum item. Absent entirely for personalized courses. */
+export interface StudentPageMaterial {
+  id: number;
+  sort_order: number;
+  title: string;
+  description: string;
+  files: StudentPageMaterialFile[];
+}
+
+export interface StudentPageFeedback {
+  rating: number;
+  comment: string;
+}
+
 export interface StudentPageSession {
+  id: number;
+  meeting_number: number;
   check_in_time: string;
   check_out_time: string;
   deducted_hours: number;
+  /** The instructor's note — the student-visible side of note 8. */
   notes?: string;
+  material: StudentPageMaterial | null;
+  material_note: string;
+  /** Non-null once the student has rated this session; the form hides. */
+  feedback: StudentPageFeedback | null;
 }
 
 export interface StudentPageNextLesson {
   scheduled_date: string;
   start_time: string;
   end_time: string;
+  /** What will be taught, known BEFORE the lesson so it can be pre-read. */
+  material: StudentPageMaterial | null;
+  material_note: string;
+}
+
+export interface StudentPageActiveSession {
+  id: number;
+  meeting_number: number;
+  check_in_time: string;
+  source: 'instructor' | 'student';
 }
 
 export interface StudentPage {
@@ -25,6 +63,12 @@ export interface StudentPage {
   is_active: boolean;
   next_lesson: StudentPageNextLesson | null;
   sessions: StudentPageSession[];
+  /** Which meeting the NEXT session will be. */
+  meeting_number: number;
+  /** Read-ahead list ("preread sisa") — materials past the next meeting. */
+  upcoming_materials: StudentPageMaterial[];
+  active_session: StudentPageActiveSession | null;
+  can_start_session: boolean;
 }
 
 export interface StudentPageGated {
@@ -90,5 +134,38 @@ export class PublicStudentService {
 
   qrUrl(token: string): string {
     return `${this.base}/${token}/qr.png`;
+  }
+
+  /**
+   * Opens a session the student starts themselves (release note 2). No quota
+   * moves here — check-out stays instructor-only — so the response is just the
+   * refreshed page.
+   */
+  startSession(token: string): Observable<StudentPage> {
+    return this.http.post<StudentPage>(
+      `${this.base}/${token}/session/start`, {}, { withCredentials: true },
+    );
+  }
+
+  /** Rates one finished session. Submit-once; a repeat returns 409. */
+  submitFeedback(
+    token: string, sessionId: number, rating: number, comment: string,
+  ): Observable<StudentPage> {
+    return this.http.post<StudentPage>(
+      `${this.base}/${token}/sessions/${sessionId}/feedback`,
+      { rating, comment },
+      { withCredentials: true },
+    );
+  }
+
+  /**
+   * URL of a pre-read file. Gated server-side by the unlock cookie AND by the
+   * file's material belonging to this student's course, so this is safe to put
+   * straight in an href — but the link needs credentials, which a plain
+   * navigation only sends same-origin. In production the SPA and the API share
+   * one origin (PUBLIC_BASE_URL), which is exactly why that is required.
+   */
+  materialFileUrl(token: string, fileId: number): string {
+    return `${this.base}/${token}/material-files/${fileId}`;
   }
 }

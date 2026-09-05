@@ -13,3 +13,10 @@
   color: var(--color-text-muted, #8a8a8a);
   font-weight: 600;
 }
+
+.form-hint {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}

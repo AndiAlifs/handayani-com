@@ -27,6 +27,17 @@ type Student struct {
 	MeetingPoint        string  `json:"meeting_point"`
 	IsActive            bool    `gorm:"default:true" json:"is_active"`
 
+	// CourseID resolves which curriculum and pre-read files apply. Soft FK —
+	// courses.id belongs to backend/schema.sql, so there is no DB constraint
+	// (same idiom as WhatsAppContact.StudentCrmID). Nullable so AutoMigrate can
+	// add it to a populated table, and because a student may have no course:
+	// that simply means no curriculum and no pre-read.
+	//
+	// One course per student is deliberate: this row holds a single quota pair
+	// and auto-archives at zero, so one student row = one package.
+	// Re-enrollment means a new row. See the design spec §3.4.
+	CourseID *uint `gorm:"index" json:"course_id"`
+
 	// PublicToken keys the student's public page URL (/s/<token>). Nullable and
 	// json:"-" on purpose: nullable so AutoMigrate can add a uniqueIndex to a
 	// populated table (MySQL allows many NULLs in a unique index, but not many
@@ -57,6 +68,25 @@ type StudentSession struct {
 	// there is no boolean to fall out of sync, and it stays correct after the
 	// student is later reassigned.
 	AssignedInstructorID *uint `json:"assigned_instructor_id"`
+
+	// MeetingNumber is the 1-based ordinal of this session for this student,
+	// assigned at check-in and PERSISTED. Deriving it at read time would
+	// silently renumber a student's whole history the moment a manager
+	// corrects or force-closes one old session — including the "Pertemuan
+	// ke-3" they already screenshotted.
+	MeetingNumber int `gorm:"default:0" json:"meeting_number"`
+
+	// Material planned for this session, copied from the LearningPlan at
+	// check-in so history records what was actually taught even if the plan is
+	// edited afterwards. MaterialNote carries the personalized plan for
+	// courses that have no curriculum.
+	MaterialID   *uint  `json:"material_id"`
+	MaterialNote string `gorm:"type:varchar(500)" json:"material_note"`
+
+	// Source is who opened the session. A 'student' session is one the learner
+	// started from their own page; only an instructor can ever close one,
+	// because check-out is what moves quota.
+	Source string `gorm:"type:enum('instructor','student');default:'instructor'" json:"source"`
 }
 
 // LearningPlan is the schedule created by an instructor.
@@ -70,4 +100,11 @@ type LearningPlan struct {
 	EndTime       string    `json:"end_time"`
 	Status        string    `gorm:"type:enum('planned','completed','cancelled');default:'planned'" json:"status"`
 	ReminderSent  bool      `gorm:"default:false" json:"reminder_sent"`
+
+	// What will be taught, set BEFORE the lesson so the student can pre-read.
+	// The plan is the only entity that exists ahead of check-in, which is why
+	// the material hangs here and not only on StudentSession.
+	// MaterialNote is the free-text plan for courses with no curriculum.
+	MaterialID   *uint  `json:"material_id"`
+	MaterialNote string `gorm:"type:varchar(500)" json:"material_note"`
 }

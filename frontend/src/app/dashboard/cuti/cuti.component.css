@@ -1,1 +1,29 @@
-/* Cuti component styles — layout handled by Tailwind utility classes */
+/* Shell + form vocabulary is global — see styles.css. */
+
+.leave-card {
+  padding: 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  max-width: 34rem;
+}
+
+.leave-card textarea.form-input {
+  resize: vertical;
+  font-family: inherit;
+}
+
+.submit-btn {
+  width: 100%;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border-left: 3px solid currentColor;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  font-size: 0.9rem;
+  max-width: 34rem;
+}
+
+.notice.is-ok     { color: var(--color-accent-green, #1f7a3d); }
+.notice.is-danger { color: var(--color-danger, #b3261e); }

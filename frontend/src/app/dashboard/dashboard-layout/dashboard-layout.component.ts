@@ -29,6 +29,7 @@ export class DashboardLayoutComponent {
     { label: 'Mekanisme SIM', icon: 'sim', route: '/dashboard/mekanisme', roles: ['manager'] },
     { label: 'CRM Siswa', icon: 'crm', route: '/dashboard/crm', roles: ['manager'] },
     { label: 'Murid', icon: 'students', route: '/dashboard/murid', roles: ['manager'] },
+    { label: 'Materi Kursus', icon: 'materials', route: '/dashboard/materi', roles: ['manager'] },
     { label: 'Sesi Pelatihan', icon: 'sessions', route: '/dashboard/sesi', roles: ['manager', 'instructor'] },
     { label: 'Sesi Murid (Scan QR)', icon: 'scan', route: '/dashboard/sesi-murid', roles: ['manager', 'instructor'] },
     { label: 'WhatsApp', icon: 'whatsapp', route: '/dashboard/whatsapp', roles: ['manager'] },

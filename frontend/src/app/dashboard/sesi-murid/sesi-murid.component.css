@@ -102,3 +102,94 @@ button:disabled {
 .picker li {
   padding: 0.2rem 0;
 }
+
+.meeting-no {
+  margin: 0.2rem 0 0.6rem;
+}
+
+/* The topic, before the session opens — the instructor should read this
+   without hunting for it. */
+.material-box {
+  margin: 0.6rem 0 0.9rem;
+  padding: 0.7rem 0.85rem;
+  border-left: 3px solid #1565c0;
+  background: rgba(21, 101, 192, 0.06);
+  border-radius: 0 0.4rem 0.4rem 0;
+}
+
+.material-box h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.7;
+}
+
+.material-box p {
+  margin: 0.15rem 0;
+}
+
+.material-desc,
+.material-note {
+  font-size: 0.88rem;
+  opacity: 0.85;
+}
+
+/* These were used in the template but defined nowhere — the session-notes
+   history and the post-session confirmation rendered unstyled. Found by
+   `npm run audit:css`. */
+.material-title {
+  font-size: 0.95rem;
+}
+
+.riwayat {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.riwayat h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.riwayat ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.riwayat li {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  font-size: 0.88rem;
+}
+
+.riwayat li:last-child {
+  border-bottom: 0;
+}
+
+/* The instructor's own note on a past session. */
+.note {
+  display: block;
+  font-size: 0.82rem;
+  opacity: 0.75;
+  margin-top: 0.1rem;
+}
+
+.done {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.saved {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--color-accent-green, #1f7a3d);
+  color: var(--color-accent-green, #1f7a3d);
+  font-weight: 600;
+}

@@ -44,7 +44,24 @@
     "STALE_NOTICE": "Data dari kunjungan terakhir Anda — tidak ada koneksi.",
     "TOO_MANY_ATTEMPTS": "Terlalu banyak percobaan. Coba lagi dalam satu jam.",
     "WRONG_NUMBER": "Nomor tidak cocok. Coba lagi.",
-    "NOT_FOUND": "Tautan ini sudah tidak berlaku. Silakan hubungi kantor untuk mendapatkan tautan baru."
+    "NOT_FOUND": "Tautan ini sudah tidak berlaku. Silakan hubungi kantor untuk mendapatkan tautan baru.",
+    "NEXT_MEETING": "Pertemuan ke-{{n}}",
+    "MEETING": "Pertemuan ke-{{n}}",
+    "MATERIAL": "Materi",
+    "PREREAD": "Materi berikutnya (pre-read)",
+    "START_SESSION": "Mulai sesi",
+    "STARTING": "Memulai…",
+    "START_SESSION_HINT": "Tekan saat sesi dimulai, lalu tunjukkan QR ke instruktur. Instruktur yang menutup sesi.",
+    "START_FAILED": "Gagal memulai sesi. Coba lagi.",
+    "SESSION_RUNNING": "Sesi sedang berlangsung",
+    "SESSION_RUNNING_HINT": "Instruktur akan menutup sesi setelah selesai.",
+    "RATE_SESSION": "Beri penilaian",
+    "RATING_PLACEHOLDER": "Komentar, kritik, dan saran (opsional)",
+    "SEND_RATING": "Kirim penilaian",
+    "CANCEL": "Batal",
+    "YOUR_RATING": "Penilaian Anda",
+    "ALREADY_RATED": "Anda sudah menilai sesi ini.",
+    "RATING_FAILED": "Gagal mengirim penilaian. Coba lagi."
   },
   "SESI_MURID": {
     "SCAN": "Scan QR Murid",
@@ -74,6 +91,8 @@
       "STUDENT_INACTIVE": "Murid sudah tidak aktif.",
       "QUOTA_EXHAUSTED": "Kuota murid sudah habis.",
       "INSTRUCTOR_HAS_ACTIVE_SESSION": "Anda masih memiliki sesi aktif. Selesaikan terlebih dahulu."
-    }
+    },
+    "MEETING": "Pertemuan ke-{{n}}",
+    "MATERIAL": "Materi hari ini"
   }
 }

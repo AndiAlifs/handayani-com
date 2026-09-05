@@ -1,1 +1,10 @@
-/* Riwayat Cuti component styles — layout handled by Tailwind utility classes */
+/* Shell + table vocabulary is global — see styles.css. */
+
+/* The reason is free text and the only column that should wrap. */
+.reason-cell {
+  max-width: 24rem;
+  min-width: 14rem;
+  white-space: normal;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
