@@ -112,6 +112,10 @@ export class MuridComponent implements OnInit {
       gender: 'male',
       total_quota_hours: 24,
       instructor_id: this.instructors()[0]?.id,
+      // Explicitly null, not left undefined: the template's placeholder option
+      // is [ngValue]="null", and undefined matches no option at all — which
+      // rendered the course select blank instead of "Tanpa kursus".
+      course_id: null,
     };
     this.isModalOpen = true;
   }

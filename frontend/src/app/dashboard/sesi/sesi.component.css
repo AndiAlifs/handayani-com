@@ -296,3 +296,27 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Leftover Tailwind spacing utilities and semantic hooks that were never
+   defined. Tailwind is not a dependency of this app. Found by
+   `npm run audit:css`. */
+.session-section { display: block; }
+.session-section.mt-4 { margin-top: 1.5rem; }
+.form-group.mt-3 { margin-top: 1rem; }
+
+.card-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.card-actions.mt-auto { margin-top: auto; }
+
+.ai-icon { margin-right: 0.25rem; }
+
+/* Pairs with .form-input on a <textarea>; the base class has no resize rule. */
+.textarea {
+  resize: vertical;
+  font-family: inherit;
+  min-height: 6rem;
+}

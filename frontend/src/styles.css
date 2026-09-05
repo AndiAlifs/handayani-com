@@ -716,3 +716,29 @@ img {
   }
   .form-grid { grid-template-columns: 1fr; }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Phantom classes that were never defined.
+
+   .glass-card appeared in 11 templates and .header-actions in 6, but neither
+   existed in any stylesheet — so the card surface behind every data table and
+   the layout of every page-header action group silently did nothing. Found by
+   `npm run audit:css`; keep them here, not in a component.
+   ───────────────────────────────────────────────────────────────────────── */
+.glass-card {
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06));
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+/* Login screen's in-flight state. */
+.loading {
+  opacity: 0.7;
+  pointer-events: none;
+}

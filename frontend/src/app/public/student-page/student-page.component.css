@@ -299,3 +299,10 @@ button.primary:disabled {
   background: transparent;
   border: 1px solid rgba(0, 0, 0, 0.2);
 }
+
+/* Used in the history list but never defined — the date/hours line had no
+   block context, so the note below it ran on the same line. Found by
+   `npm run audit:css`. */
+.session-line {
+  display: block;
+}
