@@ -43,7 +43,7 @@
   content: '';
   position: absolute;
   top: 0;
-  left: 48px; /* Center with the number */
+  left: 24px; /* Centered on the 50px number (centre ≈ 25px), 2px line */
   width: 2px;
   height: 100%;
   background: var(--color-border);
@@ -166,7 +166,8 @@
     padding: 2rem;
   }
   .mechanism-timeline::before {
-    left: 24px;
+    /* Mobile number is 40px, absolutely placed at left:1.5rem → centre ≈ 44px. */
+    left: 43px;
   }
   .timeline-item {
     flex-direction: column;

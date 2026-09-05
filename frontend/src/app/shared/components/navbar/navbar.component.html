@@ -1,4 +1,4 @@
-<nav class="hero-nav">
+<nav class="hero-nav" [class.scrolled]="isScrolled()">
   <div class="container nav-inner">
     <div class="nav-brand">
       <img src="/LogoHandayani.png" alt="YPA Handayani" class="brand-icon-img">
@@ -30,6 +30,7 @@
         }
       </button>
 
+      <a routerLink="/murid" class="nav-link nav-link-murid">{{ 'NAVBAR.STUDENT_AREA' | translate }}</a>
       <a routerLink="/login" class="nav-link nav-link-login">{{ 'NAVBAR.LOGIN_ADMIN' | translate }}</a>
       <a href="/#contact" class="nav-link nav-link-cta">{{ 'NAVBAR.CONTACT' | translate }}</a>
     </div>
@@ -45,6 +46,7 @@
         <a href="/#courses" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.COURSES' | translate }}</a>
         <a href="/#instructors" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.INSTRUCTORS' | translate }}</a>
         <a href="/#sim-mechanism" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.SIM_A' | translate }}</a>
+        <a routerLink="/murid" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.STUDENT_AREA' | translate }}</a>
         <a routerLink="/login" class="mobile-nav-link mobile-nav-link-login" (click)="toggleMobileMenu()">{{ 'NAVBAR.LOGIN_ADMIN' | translate }}</a>
         <a href="/#contact" class="mobile-nav-link mobile-nav-link-cta" (click)="toggleMobileMenu()">{{ 'NAVBAR.CONTACT' | translate }}</a>
         

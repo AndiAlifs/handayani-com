@@ -2,13 +2,15 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ApiService } from '../../core/services/api.service';
 import { Course } from '../../core/models/course.model';
+import { IconComponent, IconName } from '../../shared/components/icon/icon.component';
+import { RevealDirective } from '../../shared/directives/reveal.directive';
 
 @Component({
   selector: 'app-course-pricing',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent, RevealDirective],
   templateUrl: './course-pricing.component.html',
-  styleUrl: './course-pricing.component.css'
+  styleUrl: './course-pricing.component.css',
 })
 export class CoursePricingComponent implements OnInit {
   courses: Course[] = [];
@@ -18,15 +20,15 @@ export class CoursePricingComponent implements OnInit {
   constructor(private api: ApiService) {}
 
   ngOnInit(): void {
-    this.api.getCourses().subscribe(courses => {
+    this.api.getCourses().subscribe((courses) => {
       this.courses = courses;
-      this.categories = [...new Set(courses.map(c => c.category))];
+      this.categories = [...new Set(courses.map((c) => c.category))];
       this.activeCategory = this.categories[0] || '';
     });
   }
 
   get filteredCourses(): Course[] {
-    return this.courses.filter(c => c.category === this.activeCategory);
+    return this.courses.filter((c) => c.category === this.activeCategory);
   }
 
   setCategory(cat: string): void {
@@ -34,18 +36,35 @@ export class CoursePricingComponent implements OnInit {
   }
 
   formatPrice(price: number): string {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(price);
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      minimumFractionDigits: 0,
+    }).format(price);
   }
 
-  getCategoryIcon(cat: string): string {
-    const icons: Record<string, string> = {
-      'Mengemudi': '🚗',
-      'Menjahit': '🧵',
-      'Komputer': '💻',
-      'Bahasa Inggris': '🇬🇧',
-      'Bahasa Mandarin': '🇨🇳'
+  /** SVG icon key for a category (replaces the previous emoji map). */
+  getCategoryIcon(cat: string): IconName {
+    const icons: Record<string, IconName> = {
+      Mengemudi: 'car',
+      Menjahit: 'scissors',
+      Komputer: 'laptop',
+      'Bahasa Inggris': 'languages',
+      'Bahasa Mandarin': 'languages',
     };
-    return icons[cat] || '📚';
+    return icons[cat] ?? 'book';
+  }
+
+  /** Short, truthful benefit line shown on each card. */
+  getCategoryHighlight(cat: string): string {
+    const map: Record<string, string> = {
+      Mengemudi: 'Bebas ujian SIM · bimbingan sampai bisa',
+      Menjahit: 'Sertifikat kompetensi · alat disediakan',
+      Komputer: 'Praktik langsung · materi terarah',
+      'Bahasa Inggris': 'Pengajar berpengalaman · kelas kecil',
+      'Bahasa Mandarin': 'Pengajar berpengalaman · kelas kecil',
+    };
+    return map[cat] ?? 'Instruktur berpengalaman & bersertifikat';
   }
 
   getCourseImage(course: Course): string {

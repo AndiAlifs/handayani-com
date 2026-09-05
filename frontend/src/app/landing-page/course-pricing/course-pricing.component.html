@@ -1,56 +1,73 @@
 <div class="container">
-  <h2 class="section-title">Program <span class="accent-text">Kursus</span> Kami</h2>
-  <p class="section-subtitle">Pilih program kursus yang sesuai dengan kebutuhan dan target pembelajaran Anda.</p>
+  <div class="courses-head" appReveal>
+    <span class="eyebrow">Program Kursus</span>
+    <h2 class="section-title">Pilih jalur <span class="accent-text">keahlian</span> Anda</h2>
+    <p class="section-subtitle">Pilih program kursus yang sesuai dengan kebutuhan dan target pembelajaran Anda.</p>
+  </div>
 
-  <div class="category-tabs" role="tablist">
+  <div class="category-tabs" role="tablist" appReveal>
     @for (cat of categories; track cat) {
       <button
         class="category-tab"
         [class.active]="cat === activeCategory"
         (click)="setCategory(cat)"
         [attr.id]="'tab-' + cat"
+        [attr.aria-selected]="cat === activeCategory"
         role="tab">
-        <span class="tab-icon">{{ getCategoryIcon(cat) }}</span>
+        <span class="tab-icon"><app-icon [name]="getCategoryIcon(cat)" [size]="18"></app-icon></span>
         <span class="tab-label">{{ cat }}</span>
       </button>
     }
   </div>
 
   <div class="course-grid">
-    @for (course of filteredCourses; track course.id) {
-      <div class="clean-card course-card">
-        <div class="card-image-wrapper">
+    @for (course of filteredCourses; track course.id; let i = $index) {
+      <div class="course-card" appReveal [revealDelay]="i * 90">
+        <div class="card-media">
           <img [src]="getCourseImage(course)" [alt]="course.specifics" class="card-image" loading="lazy">
+          <span class="card-icon-chip">
+            <app-icon [name]="getCategoryIcon(course.category)" [size]="20"></app-icon>
+          </span>
+          @if (i === 0) {
+            <span class="card-ribbon">Populer</span>
+          }
         </div>
-        <div class="card-header">
+
+        <div class="card-body">
           <span class="card-badge">{{ course.programType }}</span>
-          <span class="card-icon">{{ getCategoryIcon(course.category) }}</span>
-        </div>
-        <h3 class="card-title">{{ course.specifics }}</h3>
-        <div class="card-detail">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          <span>{{ course.duration }}</span>
-        </div>
-        
-        <div class="card-pricing">
-          <div class="price-main">
-            <span class="price-label">Biaya Kursus</span>
-            <span class="price-value">{{ formatPrice(course.price) }}</span>
+          <h3 class="card-title">{{ course.specifics }}</h3>
+
+          <div class="card-detail">
+            <app-icon name="clock" [size]="15"></app-icon>
+            <span>{{ course.duration }}</span>
           </div>
-          <div class="price-reg">
-            <span class="price-label">Pendaftaran</span>
-            <span class="price-value-small">{{ formatPrice(course.registrationFee) }}</span>
+
+          <div class="card-highlight">
+            <app-icon name="shield-check" [size]="15"></app-icon>
+            <span>{{ getCategoryHighlight(course.category) }}</span>
           </div>
+
+          @if (course.remarks) {
+            <p class="card-remarks">{{ course.remarks }}</p>
+          }
+
+          <div class="card-pricing">
+            <div class="price-main">
+              <span class="price-label">Biaya kursus</span>
+              <span class="price-value tnum">{{ formatPrice(course.price) }}</span>
+            </div>
+            <div class="price-reg">
+              <span class="price-label">Pendaftaran</span>
+              <span class="price-value-small tnum">{{ formatPrice(course.registrationFee) }}</span>
+            </div>
+          </div>
+
+          <a href="https://wa.me/6282191927620?text=Halo, saya tertarik dengan kursus {{ course.specifics }}"
+             target="_blank" rel="noopener" class="btn-cta card-cta" [attr.id]="'cta-course-' + course.id">
+            <app-icon name="whatsapp" [size]="18"></app-icon>
+            Daftar Sekarang
+          </a>
         </div>
-        
-        @if (course.remarks) {
-          <p class="card-remarks">{{ course.remarks }}</p>
-        }
-        
-        <a href="https://wa.me/6282191927620?text=Halo, saya tertarik dengan kursus {{ course.specifics }}"
-           target="_blank" rel="noopener" class="btn-primary card-cta" [attr.id]="'cta-course-' + course.id">
-           Daftar Sekarang
-        </a>
       </div>
     }
   </div>

@@ -1,23 +1,26 @@
 <div class="container">
-  <h2 class="section-title">Mekanisme <span class="accent-text">SIM A & C</span></h2>
-  <p class="section-subtitle">Langkah-langkah dan persyaratan pembuatan SIM A dan SIM C secara resmi.</p>
+  <div class="sim-head" appReveal>
+    <span class="eyebrow">Mekanisme resmi</span>
+    <h2 class="section-title">Cara membuat <span class="accent-text">SIM A &amp; C</span></h2>
+    <p class="section-subtitle">Langkah-langkah dan persyaratan pembuatan SIM A dan SIM C secara resmi.</p>
+  </div>
 
-  <div class="highlight-box clean-card">
-    <div class="highlight-icon">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-        <polyline points="22 4 12 14.01 9 11.01"></polyline>
-      </svg>
-    </div>
-    <div class="highlight-content">
-      <h3 class="highlight-title">Bebas Ujian Teori & Praktik!</h3>
-      <p class="highlight-desc">Sertifikat dari YPA Handayani Kendari bertindak sebagai <em>underlying</em> (syarat pengganti). Anda <strong>tidak perlu lagi</strong> mengikuti Ujian Teori dan Ujian Praktik SIM di Satpas.</p>
+  <div class="guarantee-band" appReveal>
+    <span class="guarantee-badge">
+      <app-icon name="shield-check" [size]="26"></app-icon>
+    </span>
+    <div class="guarantee-content">
+      <h3 class="guarantee-title">Bebas Ujian Teori &amp; Praktik!</h3>
+      <p class="guarantee-desc">
+        Sertifikat dari YPA Handayani Kendari bertindak sebagai <em>underlying</em> (syarat pengganti).
+        Anda <strong>tidak perlu lagi</strong> mengikuti Ujian Teori dan Ujian Praktik SIM di Satpas.
+      </p>
     </div>
   </div>
 
   <div class="mechanism-timeline">
     @for (mech of mechanisms; track mech.id; let i = $index) {
-      <div class="timeline-item clean-card" [attr.id]="'mech-' + mech.id">
+      <div class="timeline-item" [attr.id]="'mech-' + mech.id" appReveal [revealDelay]="i * 80">
         <div class="timeline-connector">
           <div class="timeline-number">{{ i + 1 }}</div>
         </div>
@@ -33,7 +36,8 @@
               <span class="detail-cost" [class.free]="mech.cost === 0">{{ formatPrice(mech.cost) }}</span>
             </div>
             @if (mech.notes) {
-              <div class="detail-item note">
+              <div class="detail-note">
+                <app-icon name="sparkles" [size]="14"></app-icon>
                 <span>{{ mech.notes }}</span>
               </div>
             }
@@ -43,9 +47,11 @@
     }
   </div>
 
-  <div class="total-cost clean-card">
-    <div class="total-label">Estimasi Total Biaya</div>
-    <div class="total-value">{{ formatPrice(totalCost) }}</div>
-    <div class="total-note">*Biaya dapat berubah sesuai dengan kebijakan instansi terkait.</div>
+  <div class="total-cost" appReveal>
+    <div class="total-inner">
+      <span class="total-label">Estimasi total biaya</span>
+      <div class="total-value tnum">{{ formatPrice(totalCost) }}</div>
+      <div class="total-note">*Biaya dapat berubah sesuai dengan kebijakan instansi terkait.</div>
+    </div>
   </div>
 </div>

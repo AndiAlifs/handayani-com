@@ -2,11 +2,13 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ApiService } from '../../core/services/api.service';
 import { Mechanism } from '../../core/models/mechanism.model';
+import { IconComponent } from '../../shared/components/icon/icon.component';
+import { RevealDirective } from '../../shared/directives/reveal.directive';
 
 @Component({
   selector: 'app-sim-mechanism',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent, RevealDirective],
   templateUrl: './sim-mechanism.component.html',
   styleUrl: './sim-mechanism.component.css'
 })

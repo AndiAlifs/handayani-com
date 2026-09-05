@@ -1,69 +1,91 @@
 <section class="hero">
-  <div class="hero-bg-blobs">
-    <div class="bg-pattern-dots"></div>
-    <div class="blob blob-1"></div>
-    <div class="blob blob-2"></div>
-    <div class="blob blob-3"></div>
-    <!-- Ornaments -->
-    <div class="ornament ornament-circle"></div>
-    <div class="ornament ornament-dots"></div>
-    <div class="ornament ornament-plus"></div>
+  <div class="hero-bg" aria-hidden="true">
+    <div class="hero-wash"></div>
+    <div class="hero-ring"></div>
+    <div class="hero-dots"></div>
   </div>
+
   <app-navbar></app-navbar>
 
   <div class="hero-wrapper container">
     <div class="hero-content">
-      <div class="hero-badge">Pusat Pelatihan Terpercaya di Kendari</div>
-      <h1 class="hero-title">
-        Belajar Nyetir sepaket dengan <span class="accent-text">SIM A/B</span>, tanpa ujian
-      </h1>
-      <p class="hero-subtitle">
-        Kursus mengemudi dengan instruktur profesional dan fasilitas memadai. Tersedia juga program komputer, bahasa, dan menjahit.
-      </p>
-      <div class="hero-actions">
-        <a href="#courses" class="btn-primary">Lihat Program Kursus</a>
-        <a href="https://wa.me/6282191927620" target="_blank" rel="noopener" class="btn-secondary">Konsultasi via WhatsApp</a>
-      </div>
+      <span class="hero-eyebrow" appReveal>
+        <app-icon name="shield-check" [size]="15"></app-icon>
+        Pusat Pelatihan Terpercaya di Kendari
+      </span>
 
-      <a href="#sim-mechanism" class="hero-guarantee">
+      <h1 class="hero-title" appReveal [revealDelay]="80">
+        Belajar nyetir, langsung dapat <span class="accent-text">SIM A/B</span> — tanpa ujian
+      </h1>
+
+      <p class="hero-subtitle" appReveal [revealDelay]="150">
+        Instruktur bersertifikat, mobil nyaman, dan jadwal fleksibel. Tersedia juga program komputer, bahasa, dan menjahit.
+      </p>
+
+      <a href="#sim-mechanism" class="hero-guarantee" appReveal [revealDelay]="210">
         <span class="guarantee-check">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <app-icon name="shield-check" [size]="18"></app-icon>
         </span>
         <span class="guarantee-text">
-          <strong>Bebas Ujian Teori &amp; Praktik</strong> di Satpas — sertifikat Handayani jadi syarat pengganti resmi
+          <strong>Bebas Ujian Teori &amp; Praktik</strong>
+          Sertifikat Handayani jadi syarat pengganti resmi di Satpas
         </span>
       </a>
 
-      <div class="hero-stats">
-        <div class="stat-item">
-          <span class="stat-number">500+</span>
-          <span class="stat-label">Alumni Sukses</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item">
-          <span class="stat-number">6</span>
-          <span class="stat-label">Program Pilihan</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item">
-          <span class="stat-number">10+</span>
-          <span class="stat-label">Instruktur Ahli</span>
-        </div>
+      <div class="hero-actions" appReveal [revealDelay]="270">
+        <a href="#courses" class="btn-cta">
+          Lihat Program Kursus
+          <app-icon name="arrow-right" [size]="18"></app-icon>
+        </a>
+        <a href="https://wa.me/6282191927620" target="_blank" rel="noopener" class="btn-outline-light">
+          <app-icon name="whatsapp" [size]="18"></app-icon>
+          Konsultasi via WhatsApp
+        </a>
+      </div>
+
+      <div class="hero-stats" #statsRef appReveal [revealDelay]="330">
+        @for (stat of stats; track stat.label; let i = $index; let last = $last) {
+          <div class="stat-item">
+            <span class="stat-number tnum">{{ counts()[i] }}{{ stat.suffix }}</span>
+            <span class="stat-label">{{ stat.label }}</span>
+          </div>
+          @if (!last) {
+            <span class="stat-divider"></span>
+          }
+        }
       </div>
     </div>
 
-    <div class="hero-images">
-      <div class="hero-img-grid">
-        <div class="hero-img img-main">
-          <img src="/Handayani_1.png" alt="Aktivitas YPA Handayani">
+    <div class="hero-media" appReveal [revealDelay]="180">
+      <div class="hero-collage">
+        <div class="ph ph-main">
+          <img src="/Handayani_1.png" alt="Aktivitas belajar mengemudi di YPA Handayani" />
         </div>
-        <div class="hero-img img-sub1">
-          <img src="/Handayani_2.png" alt="Instruktur YPA Handayani">
+        <div class="ph ph-sub1">
+          <img src="/Handayani_2.png" alt="Instruktur YPA Handayani" />
         </div>
-        <div class="hero-img img-sub2">
-          <img src="/Handayani_3.png" alt="Fasilitas YPA Handayani">
+        <div class="ph ph-sub2">
+          <img src="/Handayani_3.png" alt="Fasilitas mobil latihan YPA Handayani" />
+        </div>
+        <div class="hero-medal">
+          <span class="medal-icon">
+            <app-icon name="award" [size]="20"></app-icon>
+          </span>
+          <span class="medal-text">
+            <strong>Resmi &amp; Legal</strong>
+            Sertifikat diakui Satpas
+          </span>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div class="hero-trust">
+    <div class="container hero-trust-inner">
+      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> Mobil ber-AC &amp; terawat</span>
+      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> Instruktur sabar &amp; bersertifikat</span>
+      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> Jadwal fleksibel</span>
+      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> Bimbingan sampai bisa</span>
     </div>
   </div>
 </section>
