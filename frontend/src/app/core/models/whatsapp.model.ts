@@ -24,7 +24,34 @@ export interface WhatsAppMessage {
   createdAt: string;
   /** Why a send failed, straight from WAHA. Present on failed rows only. */
   errorDetail?: string | null;
+
+  /** Who the other party is, resolved server-side when the row was written. */
+  contactType?: WhatsAppContactType | null;
+  contactName?: string | null;
+  contactId?: number | null;
 }
+
+/**
+ * Who a message was sent to or received from. A staff match reports their role,
+ * so an instructor and a manager are distinguishable; 'lead' is a CRM prospect,
+ * and 'unknown' means the number matched nobody on record.
+ */
+export type WhatsAppContactType =
+  | 'student' | 'instructor' | 'manager' | 'employee' | 'lead' | 'unknown';
+
+export const CONTACT_TYPES: readonly WhatsAppContactType[] = [
+  'student', 'instructor', 'manager', 'employee', 'lead', 'unknown',
+] as const;
+
+/** Indonesian labels for the recipient column and filter. */
+export const CONTACT_TYPE_LABELS: Record<WhatsAppContactType, string> = {
+  student: 'Murid',
+  instructor: 'Instruktur',
+  manager: 'Manajer',
+  employee: 'Pegawai',
+  lead: 'Prospek',
+  unknown: 'Tidak dikenal',
+};
 
 export type WhatsAppMessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 export type WhatsAppMessageDirection = 'inbound' | 'outbound';
@@ -35,11 +62,12 @@ export interface WhatsAppMessageFilter {
   direction: '' | WhatsAppMessageDirection;
   status: '' | WhatsAppMessageStatus;
   context: string;
+  contactType: '' | WhatsAppContactType;
   q: string;
 }
 
 export const EMPTY_MESSAGE_FILTER: WhatsAppMessageFilter = {
-  phone: '', direction: '', status: '', context: '', q: ''
+  phone: '', direction: '', status: '', context: '', contactType: '', q: ''
 };
 
 /** One frame off the dashboard event stream. */
@@ -90,5 +118,9 @@ export function normalizePhoneQuery(s: string): string {
 
 /** Known message contexts, for the filter dropdown. */
 export const MESSAGE_CONTEXTS = [
-  'manual', 'chatbot', 'reminder', 'payslip', 'notification', 'upsell'
+  // 'welcome' and 'student_link' are the automated student messages: the
+  // registration greeting and a re-sent page link. Separate so a genuine new
+  // student is distinguishable from someone who just lost their link.
+  'manual', 'chatbot', 'welcome', 'student_link',
+  'reminder', 'payslip', 'notification', 'upsell',
 ] as const;

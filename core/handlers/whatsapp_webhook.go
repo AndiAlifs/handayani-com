@@ -82,11 +82,15 @@ func WAWebhook(c *gin.Context) {
 		// Phase 1: log inbound only. Chatbot orchestration is Phase 3.
 		// Dedup is enforced by the unique index on waha_message_id.
 		msgID := p.ID
+		// Identify the sender with the same resolver the outbound path uses, so
+		// a conversation reads as a name rather than a bare number in the log.
+		who := ResolveContact(p.From)
 		rec := models.WhatsAppMessageLog{
 			Direction: "inbound", ChatID: p.From, MessageType: "text",
 			PhoneNumber: strings.TrimSuffix(p.From, "@c.us"),
 			Content:     p.Body, Status: "delivered", Context: "chatbot",
 			WahaMessageID: &msgID,
+			ContactType:   who.Type, ContactName: who.Name, ContactID: who.ID,
 		}
 		if database.DB.Create(&rec).Error == nil {
 			publishWAMessage(rec)

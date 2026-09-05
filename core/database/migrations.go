@@ -185,6 +185,94 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		name: "backfill whats_app_message_logs contact identity",
+		run: func(db *gorm.DB) error {
+			// Messages logged before contact_type existed carry only a phone
+			// number, so the log reads as a wall of digits. Resolve them the
+			// same way ResolveContact does — students, then staff (role as the
+			// type), then CRM leads — matching both stored phone formats.
+			if !hasColumn(db, "whats_app_message_logs", "contact_type") {
+				return nil // AutoMigrate has not added the column yet
+			}
+
+			// 'unknown' is a CANDIDATE, not a final answer. Two reasons: a
+			// number messaged before that person was registered resolves once
+			// they are, and — the case that bit here — a step that fails for an
+			// unrelated reason (a wrong column name, a table not yet loaded)
+			// must not permanently seal rows it never actually examined.
+			const unresolved = `(contact_type IS NULL OR contact_type = '' OR contact_type = 'unknown')`
+
+			var pending int64
+			if err := db.Raw(`SELECT COUNT(*) FROM whats_app_message_logs WHERE ` +
+				unresolved).Scan(&pending).Error; err != nil {
+				return err
+			}
+			if pending == 0 {
+				return nil
+			}
+
+			// phone_number is stored bare; students/users may hold either
+			// "62…" or the local "0…" form, so match on both.
+			steps := []struct{ label, sql string }{
+				{"students", `UPDATE whats_app_message_logs l
+					JOIN students s
+					  ON s.whats_app = l.phone_number
+					  OR s.whats_app = CONCAT('0', SUBSTRING(l.phone_number, 3))
+					  OR CONCAT('62', SUBSTRING(s.whats_app, 2)) = l.phone_number
+					SET l.contact_type = 'student', l.contact_name = s.name, l.contact_id = s.id
+					WHERE ` + unresolved + ` AND l.phone_number <> '' AND s.whats_app <> ''`},
+				// Column is whats_app, GORM's mapping of User.WhatsApp — the
+				// json tag "whatsapp" is NOT a column and matched nothing.
+				{"users", `UPDATE whats_app_message_logs l
+					JOIN users u
+					  ON u.whats_app = l.phone_number
+					  OR u.whats_app = CONCAT('0', SUBSTRING(l.phone_number, 3))
+					  OR CONCAT('62', SUBSTRING(u.whats_app, 2)) = l.phone_number
+					SET l.contact_type = u.role,
+					    l.contact_name = IF(u.full_name = '' OR u.full_name IS NULL, u.username, u.full_name),
+					    l.contact_id = u.id
+					WHERE ` + unresolved + ` AND l.phone_number <> '' AND u.whats_app <> ''`},
+				{"students_crm", `UPDATE whats_app_message_logs l
+					JOIN students_crm c
+					  ON c.phone = l.phone_number
+					  OR c.phone = CONCAT('0', SUBSTRING(l.phone_number, 3))
+					  OR CONCAT('62', SUBSTRING(c.phone, 2)) = l.phone_number
+					SET l.contact_type = 'lead', l.contact_name = c.name, l.contact_id = c.id
+					WHERE ` + unresolved + ` AND l.phone_number <> '' AND c.phone <> ''`},
+			}
+
+			allRan := true
+			var resolved int64
+			for _, step := range steps {
+				res := db.Exec(step.sql)
+				if res.Error != nil {
+					// students_crm lives in backend/schema.sql and may be absent
+					// on a partially loaded database, so one step failing must
+					// not abort the rest.
+					allRan = false
+					log.Printf("Migration: contact backfill against %s skipped: %v", step.label, res.Error)
+					continue
+				}
+				resolved += res.RowsAffected
+			}
+
+			// Only seal the leftovers once every step actually ran. Sealing
+			// after a failure is what previously marked rows 'unknown' that no
+			// query had looked at.
+			if allRan {
+				if err := db.Exec(`UPDATE whats_app_message_logs
+					SET contact_type = 'unknown'
+					WHERE contact_type IS NULL OR contact_type = ''`).Error; err != nil {
+					return err
+				}
+			}
+			if resolved > 0 {
+				log.Printf("Migration: named %d of %d unresolved logged message(s)", resolved, pending)
+			}
+			return nil
+		},
+	},
 }
 
 func isMySQL(db *gorm.DB) bool {

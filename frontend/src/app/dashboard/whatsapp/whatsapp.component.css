@@ -212,3 +212,33 @@
 
 .wa-ok { color: var(--color-accent-green, #1f7a3d); font-size: 0.85rem; }
 .wa-err { color: var(--color-danger, #b3261e); font-size: 0.85rem; }
+
+/* Recipient / sender column */
+.wa-contact {
+  white-space: nowrap;
+}
+
+.wa-contact-name {
+  display: block;
+  font-weight: 600;
+}
+
+/* Role badge. Colour distinguishes audience at a glance — a message to an
+   instructor should not look like one to a student. */
+.wa-role {
+  display: inline-block;
+  margin-top: 0.1rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-full, 100px);
+  border: 1px solid currentColor;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.wa-role.student    { color: #1f7a3d; }
+.wa-role.instructor { color: #1565c0; }
+.wa-role.manager    { color: #6b21a8; }
+.wa-role.employee   { color: #9a6700; }
+.wa-role.lead       { color: var(--color-text-muted, #8a8a8a); }

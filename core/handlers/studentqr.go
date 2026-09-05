@@ -52,9 +52,6 @@ func AssignStudentTokens(student *models.Student) error {
 // truth and the link is re-sendable, so failing registration over a WhatsApp
 // hiccup would be worse than a missing message.
 func SendStudentLink(student models.Student) error {
-	if WA() == nil {
-		return nil
-	}
 	if student.PublicToken == nil || student.WhatsApp == "" {
 		return nil
 	}
@@ -62,7 +59,9 @@ func SendStudentLink(student models.Student) error {
 		StudentPageURL(*student.PublicToken) +
 		"\n\nBuka halaman ini dan tunjukkan QR-nya ke instruktur setiap sesi. " +
 		"Simpan tangkapan layar QR agar tetap bisa dipakai tanpa internet."
-	_, err := WA().SendText(student.WhatsApp+"@c.us", text)
+	// Through SendAndLog, so a resent link appears in the message log with the
+	// student's name attached like every other message.
+	_, err := SendAndLog(student.WhatsApp+"@c.us", text, ContextStudentLink, &student.ID)
 	return err
 }
 
@@ -101,9 +100,6 @@ func WelcomeTemplate() string {
 // is the source of truth and the link is re-sendable, so losing a WhatsApp must
 // never fail registration.
 func SendStudentWelcome(student models.Student) error {
-	if WA() == nil {
-		return nil
-	}
 	if student.PublicToken == nil || student.WhatsApp == "" {
 		return nil
 	}
@@ -131,7 +127,8 @@ func SendStudentWelcome(student models.Student) error {
 		}
 	}
 
-	_, err := WA().SendText(student.WhatsApp+"@c.us", RenderWelcomeTemplate(WelcomeTemplate(), vars))
+	_, err := SendAndLog(student.WhatsApp+"@c.us",
+		RenderWelcomeTemplate(WelcomeTemplate(), vars), ContextWelcome, &student.ID)
 	return err
 }
 

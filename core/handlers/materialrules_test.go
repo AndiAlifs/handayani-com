@@ -3,6 +3,7 @@ package handlers
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"handayani-core/models"
 )
@@ -186,5 +187,28 @@ func TestSanitizeHeaderFilename(t *testing.T) {
 	// Never empty: the header needs some filename.
 	if got := sanitizeHeaderFilename(`"""`); got != "materi" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestTruncateErrorDetailFitsTheColumn(t *testing.T) {
+	// A short message is untouched.
+	if got := truncateErrorDetail("boom"); got != "boom" {
+		t.Fatalf("got %q", got)
+	}
+	// WAHA answers a failed send with a multi-kilobyte Puppeteer stack trace.
+	// Left whole, MySQL rejects the entire UPDATE and the row stays "pending",
+	// so the failure never becomes visible.
+	long := strings.Repeat("x", 5000)
+	got := truncateErrorDetail(long)
+	if len([]rune(got)) > errorDetailLimit {
+		t.Fatalf("truncated to %d runes, column holds %d", len([]rune(got)), errorDetailLimit)
+	}
+	if !strings.HasSuffix(got, "…") {
+		t.Fatalf("truncation should be marked, got tail %q", got[len(got)-8:])
+	}
+	// Multi-byte input must not be cut mid-rune.
+	multi := strings.Repeat("é", 5000)
+	if !utf8.ValidString(truncateErrorDetail(multi)) {
+		t.Fatal("truncation produced invalid UTF-8")
 	}
 }

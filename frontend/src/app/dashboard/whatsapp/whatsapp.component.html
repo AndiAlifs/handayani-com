@@ -149,7 +149,7 @@
 
     <div class="wa-filters">
       <input class="wa-input" type="search" [(ngModel)]="filter.phone" (ngModelChange)="onFilterTyped()"
-             placeholder="Cari nomor…" aria-label="Cari nomor" />
+             placeholder="Cari nama atau nomor…" aria-label="Cari nama atau nomor" />
       <input class="wa-input grow" type="search" [(ngModel)]="filter.q" (ngModelChange)="onFilterTyped()"
              placeholder="Cari isi pesan…" aria-label="Cari isi pesan" />
       <select class="wa-input" [(ngModel)]="filter.direction" (ngModelChange)="onFilterPicked()" aria-label="Arah">
@@ -169,6 +169,11 @@
         <option value="">Semua konteks</option>
         @for (ctx of contexts; track ctx) { <option [value]="ctx">{{ ctx }}</option> }
       </select>
+      <select class="wa-input" [(ngModel)]="filter.contactType" (ngModelChange)="onFilterPicked()"
+              aria-label="Penerima">
+        <option value="">Semua penerima</option>
+        @for (t of contactTypes; track t) { <option [value]="t">{{ contactLabel(t) }}</option> }
+      </select>
     </div>
 
     @if (hiddenNew > 0) {
@@ -182,13 +187,23 @@
     } @else {
       <table class="wa-table">
         <thead>
-          <tr><th>Arah</th><th>Nomor</th><th>Isi</th><th>Status</th><th>Konteks</th><th>Waktu</th></tr>
+          <tr><th>Arah</th><th>Penerima / Pengirim</th><th>Nomor</th><th>Isi</th><th>Status</th><th>Konteks</th><th>Waktu</th></tr>
         </thead>
         <tbody>
           @for (m of messages; track m.id) {
             <tr [class.has-error]="!!m.errorDetail" (click)="toggleError(m)"
                 [title]="m.errorDetail ? 'Klik untuk melihat penyebab kegagalan' : ''">
               <td>{{ m.direction === 'outbound' ? '↗' : '↘' }}</td>
+              <td class="wa-contact">
+                @if (m.contactName) {
+                  <span class="wa-contact-name">{{ m.contactName }}</span>
+                }
+                @if (m.contactType && m.contactType !== 'unknown') {
+                  <span class="wa-role" [ngClass]="m.contactType">{{ contactLabel(m.contactType) }}</span>
+                } @else if (!m.contactName) {
+                  <span class="wa-muted">Tidak dikenal</span>
+                }
+              </td>
               <td>{{ m.phoneNumber }}</td>
               <td class="wa-content">{{ m.content }}</td>
               <td><span class="wa-pill" [ngClass]="m.status">{{ m.status }}</span></td>
@@ -197,7 +212,7 @@
             </tr>
             @if (expandedId === m.id && m.errorDetail) {
               <tr class="wa-errrow">
-                <td colspan="6"><code>{{ m.errorDetail }}</code></td>
+                <td colspan="7"><code>{{ m.errorDetail }}</code></td>
               </tr>
             }
           }

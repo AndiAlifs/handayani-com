@@ -81,26 +81,10 @@ func SendTestMessage(c *gin.Context) {
 	}
 	phone := waha.NormalizePhone(req.Phone)
 	chatID := phone + "@c.us"
-	logRec := models.WhatsAppMessageLog{
-		Direction: "outbound", ChatID: chatID, PhoneNumber: phone,
-		MessageType: "text", Content: req.Text, Status: "pending", Context: "manual",
-	}
-	database.DB.Create(&logRec)
-
-	res, err := WA().SendText(chatID, req.Text)
+	rec, err := SendAndLog(chatID, req.Text, ContextManual, nil)
 	if err != nil {
-		msg := err.Error()
-		database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "failed", "error_detail": &msg})
-		logRec.Status = "failed"
-		logRec.ErrorDetail = &msg
-		publishWAMessage(logRec)
-		c.JSON(http.StatusBadGateway, gin.H{"error": "send failed", "id": logRec.ID})
+		c.JSON(http.StatusBadGateway, gin.H{"error": "send failed", "id": rec.ID})
 		return
 	}
-	id := res.MessageID()
-	logRec.Status = "sent"
-	logRec.WahaMessageID = &id
-	database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "sent", "waha_message_id": &id})
-	publishWAMessage(logRec)
-	c.JSON(http.StatusOK, logRec)
+	c.JSON(http.StatusOK, rec)
 }

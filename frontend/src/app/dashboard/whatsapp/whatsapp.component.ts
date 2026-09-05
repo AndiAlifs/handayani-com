@@ -16,6 +16,9 @@ import {
   WhatsAppMessageFilter,
   EMPTY_MESSAGE_FILTER,
   MESSAGE_CONTEXTS,
+  CONTACT_TYPES,
+  CONTACT_TYPE_LABELS,
+  WhatsAppContactType,
   normalizePhoneQuery
 } from '../../core/models/whatsapp.model';
 
@@ -41,6 +44,13 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   // Message log: filters, paging, and the live-but-hidden counter.
   filter: WhatsAppMessageFilter = { ...EMPTY_MESSAGE_FILTER };
   readonly contexts = MESSAGE_CONTEXTS;
+  readonly contactTypes = CONTACT_TYPES;
+
+  /** Indonesian label for a contact type; the raw value is an English enum. */
+  contactLabel(type: WhatsAppContactType | string | null | undefined): string {
+    if (!type) return '';
+    return CONTACT_TYPE_LABELS[type as WhatsAppContactType] ?? type;
+  }
   hiddenNew = 0;
   hasMore = false;
   loadingMore = false;

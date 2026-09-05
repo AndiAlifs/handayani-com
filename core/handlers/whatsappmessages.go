@@ -27,9 +27,12 @@ type messageFilter struct {
 	Direction string // inbound|outbound, or "" for both
 	Status    string // pending|sent|delivered|read|failed, or ""
 	Context   string // manual|chatbot|reminder|..., or ""
-	Query     string // free text over the message body
-	Limit     int
-	Before    uint // cursor: return rows with a lower id than this
+	// ContactType is student|instructor|manager|employee|lead|unknown, or ""
+	// for any — answers "show me only what went to instructors".
+	ContactType string
+	Query       string // free text over the message body
+	Limit       int
+	Before      uint // cursor: return rows with a lower id than this
 }
 
 var (
@@ -77,6 +80,11 @@ func parseMessageFilter(get func(string) string) messageFilter {
 	if ctx := strings.TrimSpace(get("context")); len(ctx) > 0 && len(ctx) <= 16 {
 		f.Context = ctx
 	}
+	// Same reasoning as context: the set grows with roles, so cap the length
+	// rather than whitelisting and silently dropping a new type.
+	if ct := strings.ToLower(strings.TrimSpace(get("contactType"))); len(ct) > 0 && len(ct) <= 12 {
+		f.ContactType = ct
+	}
 	if n, err := strconv.Atoi(get("limit")); err == nil && n > 0 {
 		f.Limit = n
 	}
@@ -94,7 +102,13 @@ func GetMessageLog(c *gin.Context) {
 
 	q := database.DB.Model(&models.WhatsAppMessageLog{})
 	if f.Phone != "" {
-		q = q.Where("phone_number LIKE ?", "%"+f.Phone+"%")
+		// Matches a name too, so the one search box finds "Aulia" as readily
+		// as "62812…". The field is labelled for both in the UI.
+		like := "%" + f.Phone + "%"
+		q = q.Where("phone_number LIKE ? OR contact_name LIKE ?", like, like)
+	}
+	if f.ContactType != "" {
+		q = q.Where("contact_type = ?", f.ContactType)
 	}
 	if f.Direction != "" {
 		q = q.Where("direction = ?", f.Direction)

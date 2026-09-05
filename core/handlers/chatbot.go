@@ -9,8 +9,6 @@ import (
 	"log"
 	"strings"
 
-	"handayani-core/database"
-	"handayani-core/models"
 	"handayani-core/whatsapp"
 )
 
@@ -47,29 +45,8 @@ func replyToChatbotMessage(p whatsapp.MessagePayload) {
 		log.Printf("[chatbot] reply to %s cited %v", p.From, citations)
 	}
 
-	logRec := models.WhatsAppMessageLog{
-		Direction:   "outbound",
-		ChatID:      p.From,
-		PhoneNumber: strings.TrimSuffix(p.From, "@c.us"),
-		MessageType: "text",
-		Content:     text,
-		Status:      "pending",
-		Context:     "chatbot",
-	}
-	database.DB.Create(&logRec)
-
-	res, err := WA().SendText(p.From, text)
-	if err != nil {
-		msg := err.Error()
-		database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "failed", "error_detail": &msg})
-		logRec.Status = "failed"
-		logRec.ErrorDetail = &msg
-		publishWAMessage(logRec)
+	if _, err := SendAndLog(p.From, text, ContextChatbot, nil); err != nil {
+		log.Printf("[chatbot] reply to %s failed: %v", p.From, err)
 		return
 	}
-	id := res.MessageID()
-	database.DB.Model(&logRec).Updates(map[string]interface{}{"status": "sent", "waha_message_id": &id})
-	logRec.Status = "sent"
-	logRec.WahaMessageID = &id
-	publishWAMessage(logRec)
 }

@@ -18,3 +18,25 @@ func TestNormalizeWhatsApp(t *testing.T) {
 		}
 	}
 }
+
+func TestDigitsOnlyStripsChatIDSuffix(t *testing.T) {
+	for in, want := range map[string]string{
+		"6281234567890@c.us": "6281234567890",
+		"6281234567890":      "6281234567890",
+		"0812-3456-7890":     "081234567890", // punctuation stripped
+		"(0812) 3456 7890":   "081234567890",
+	} {
+		if got := digitsOnly(in); got != want {
+			t.Errorf("digitsOnly(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// The @lid form carries no dialable number, so there is nothing to resolve
+	// against and the caller must fall back to "unknown" rather than matching
+	// an arbitrary row.
+	if got := digitsOnly("204668277932079@lid"); got != "204668277932079" {
+		t.Errorf("an @lid id should still yield its digits, got %q", got)
+	}
+	if got := digitsOnly("@c.us"); got != "" {
+		t.Errorf("a suffix with no number should yield empty, got %q", got)
+	}
+}

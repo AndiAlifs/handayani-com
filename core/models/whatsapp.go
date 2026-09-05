@@ -27,12 +27,27 @@ type WhatsAppMessageLog struct {
 	Content       string    `gorm:"type:text" json:"content"`
 	MediaURL      *string   `gorm:"size:512" json:"mediaUrl"`
 	WahaMessageID *string   `gorm:"uniqueIndex;size:128" json:"wahaMessageId"`
-	Status        string    `gorm:"size:12;index" json:"status"`  // pending|sent|delivered|read|failed
+	Status        string    `gorm:"size:12;index" json:"status"` // pending|sent|delivered|read|failed
 	ErrorDetail   *string   `gorm:"size:512" json:"errorDetail"`
-	Context       string    `gorm:"size:16;index" json:"context"` // chatbot|reminder|payslip|notification|manual|upsell
+	Context       string    `gorm:"size:16;index" json:"context"` // chatbot|reminder|payslip|notification|manual|upsell|welcome|student_link
 	ContextRefID  *uint     `json:"contextRefId"`
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
+
+	// Who the other party is, resolved from the phone number at write time and
+	// STORED rather than joined on read. Three reasons: the phone formats
+	// differ across students (62…/0…), users and students_crm so a join is
+	// fragile; a log is an audit trail and should record who the message
+	// reached at the time, not whoever owns that number now; and it lets an
+	// inbound sender be identified with the same code.
+	//
+	// ContactType is student|instructor|manager|employee|lead|unknown — the
+	// role for a staff match, so "sent to an instructor" is answerable.
+	ContactType string `gorm:"size:12;index" json:"contactType"`
+	ContactName string `gorm:"size:255" json:"contactName"`
+	// ContactID is the id within whichever table matched; meaningless without
+	// ContactType, hence no association.
+	ContactID *uint `json:"contactId"`
 }
 
 // ChatbotConversation holds per-contact AI conversation state.
@@ -41,7 +56,7 @@ type ChatbotConversation struct {
 	ChatID        string    `gorm:"uniqueIndex;size:64" json:"chatId"`
 	PhoneNumber   string    `gorm:"size:24" json:"phoneNumber"`
 	StudentName   *string   `gorm:"size:255" json:"studentName"`
-	StudentCrmID  *uint     `json:"studentCrmId"` // soft FK → students_crm (cross-DB-owned; no hard constraint)
+	StudentCrmID  *uint     `json:"studentCrmId"`                // soft FK → students_crm (cross-DB-owned; no hard constraint)
 	Status        string    `gorm:"size:12;index" json:"status"` // active|expired|escalated
 	MessageCount  int       `json:"messageCount"`
 	LastMessageAt time.Time `gorm:"index" json:"lastMessageAt"`
