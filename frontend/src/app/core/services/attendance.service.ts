@@ -112,4 +112,43 @@ export class AttendanceService {
   insEndSession(d: { session_id?: number; student_id?: number; notes?: string; custom_check_in_time?: string; custom_check_out_time?: string }): Observable<any> { return this.http.post(this.ins('/session/end'), d); }
   insActiveSession(): Observable<any> { return this.http.get(this.ins('/session/active')); }
   insGetQuotaPresets(): Observable<any> { return this.http.get(this.ins('/quota-presets')); }
+
+  // ── Curriculum, pre-read files & session feedback ──────────────────────
+  // Reads live on the plain /api group (any authenticated staff) because
+  // ManagerMiddleware and InstructorMiddleware each admit exactly one role.
+  listMaterials(courseId?: number): Observable<any> {
+    const q = courseId ? `?course_id=${courseId}` : '';
+    return this.http.get(`${this.base}/api/materials${q}`);
+  }
+  createMaterial(d: { course_id: number; title: string; description?: string; sort_order?: number }): Observable<any> {
+    return this.http.post(this.adm('/materials'), d);
+  }
+  updateMaterial(id: number, d: { title: string; description?: string; sort_order?: number; is_active?: boolean }): Observable<any> {
+    return this.http.put(this.adm(`/materials/${id}`), d);
+  }
+  deleteMaterial(id: number): Observable<any> {
+    return this.http.delete(this.adm(`/materials/${id}`));
+  }
+  /** Multipart — deliberately no Content-Type header, the browser must set the
+   *  multipart boundary itself. */
+  uploadMaterialFile(materialId: number, file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post(this.adm(`/materials/${materialId}/files`), form);
+  }
+  deleteMaterialFile(id: number): Observable<any> {
+    return this.http.delete(this.adm(`/material-files/${id}`));
+  }
+  materialFileUrl(id: number): string {
+    return `${this.base}/api/material-files/${id}`;
+  }
+  getSessionFeedback(): Observable<any> {
+    return this.http.get(`${this.base}/api/session-feedback`);
+  }
+  getWelcomeTemplate(): Observable<any> {
+    return this.http.get(this.adm('/settings/welcome-template'));
+  }
+  updateWelcomeTemplate(template: string): Observable<any> {
+    return this.http.put(this.adm('/settings/welcome-template'), { template });
+  }
 }

@@ -40,6 +40,8 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
   /** The selected student's recorded sessions (instructor-side riwayat). */
   riwayat = signal<any[]>([]);
   doneStudent = signal<{ id: number; name: string } | null>(null);
+  /** In-flight guard for endSession — see the comment there. */
+  ending = signal(false);
   private timer?: number;
 
   ngOnInit() {
@@ -55,12 +57,7 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
       },
       error: () => {},
     });
-    // Populates the third-fallback picker. Failure is silent: the scan and
-    // manual-code paths do not depend on it.
-    this.api.insGetStudents('true').subscribe({
-      next: (r: any) => this.students.set(r?.data ?? []),
-      error: () => {},
-    });
+    this.refreshStudents();
   }
 
   ngOnDestroy() {
@@ -176,6 +173,11 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * Populates the third-fallback picker, and refreshes it after a session so
+   * the listed quotas reflect the deduction. Failure is silent: the scan and
+   * manual-code paths do not depend on it.
+   */
   private refreshStudents() {
     this.api.insGetStudents('true').subscribe({
       next: (r: any) => this.students.set(r?.data ?? []),
@@ -219,11 +221,20 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
   }
 
   endSession() {
+    // Guard the double tap. Unlike /session/start, which the
+    // uniq_open_session_per_instructor index protects server-side, two
+    // in-flight /session/end requests would each deduct the student's quota
+    // for the same lesson. The backend now rejects the second with a 409, but
+    // not sending it at all is what keeps the instructor from seeing an error
+    // for something they did nothing wrong in.
+    if (this.ending()) return;
+    this.ending.set(true);
     const a = this.active();
     const studentId = a?.student_id ?? a?.student?.id;
     const studentName = a?.student?.name ?? '';
     this.api.insEndSession({ notes: this.notes }).subscribe({
       next: () => {
+        this.ending.set(false);
         this.notes = '';
         if (this.timer) clearInterval(this.timer);
         this.active.set(null);
@@ -234,7 +245,10 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
         this.refreshStudents();
         this.view.set('done');
       },
-      error: (e) => this.error.set(this.requestErrorMessage(e, 'SESI_MURID.END_FAILED')),
+      error: (e) => {
+        this.ending.set(false);
+        this.error.set(this.requestErrorMessage(e, 'SESI_MURID.END_FAILED'));
+      },
     });
   }
 

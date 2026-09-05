@@ -67,6 +67,14 @@ export const routes: Routes = [
         canActivate: [roleGuard],
         data: { roles: ['manager'] },
         loadComponent: () => import('./dashboard/murid/murid.component').then(m => m.MuridComponent)
+      },
+      {
+        // Curriculum + pre-read files per course. sort_order is the meeting
+        // number, so this screen is what makes "Pertemuan ke-N" meaningful.
+        path: 'materi',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/materi/materi.component').then(m => m.MateriComponent)
       }
     ]
   },

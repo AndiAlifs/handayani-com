@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
-  PublicStudentService, StudentPage, StudentPageGated, StudentPageResponse, isGated,
+  PublicStudentService, StudentPage, StudentPageGated, StudentPageResponse,
+  StudentPageSession, isGated,
 } from './public-student.service';
 import { formatHours } from '../../core/utils/format-hours';
 
@@ -39,7 +40,80 @@ export class StudentPageComponent implements OnInit {
   last4 = '';
   unlocking = signal(false);
 
+  /** In-flight guard: opening a session twice would be two real records. */
+  starting = signal(false);
+  /** Which session's rating form is open, and its current values. */
+  ratingFor = signal<number | null>(null);
+  rating = 0;
+  ratingComment = '';
+  submittingRating = signal(false);
+  ratingError = signal('');
+
   qrUrl = computed(() => this.api.qrUrl(this.token));
+
+  /** The 1-5 scale, for the star row. */
+  readonly stars = [1, 2, 3, 4, 5];
+
+  fileUrl(fileId: number): string {
+    return this.api.materialFileUrl(this.token, fileId);
+  }
+
+  /** Sessions the student could still rate — finished, and not yet rated. */
+  canRate(s: StudentPageSession): boolean {
+    return !!s.check_out_time && !s.feedback;
+  }
+
+  openRating(sessionId: number) {
+    this.ratingFor.set(sessionId);
+    this.rating = 0;
+    this.ratingComment = '';
+    this.ratingError.set('');
+  }
+
+  closeRating() {
+    this.ratingFor.set(null);
+  }
+
+  submitRating(sessionId: number) {
+    if (this.rating < 1 || this.submittingRating()) return;
+    this.submittingRating.set(true);
+    this.ratingError.set('');
+    this.api.submitFeedback(this.token, sessionId, this.rating, this.ratingComment.trim()).subscribe({
+      next: (p) => {
+        this.submittingRating.set(false);
+        this.ratingFor.set(null);
+        this.applyPage(p);
+      },
+      error: (e) => {
+        this.submittingRating.set(false);
+        // 409 means it was already rated — most likely a double submit, so
+        // reload rather than leaving the form open on stale state.
+        this.ratingError.set(e?.status === 409 ? 'already_rated' : 'rating_failed');
+      },
+    });
+  }
+
+  /**
+   * Opens the student's own session. The server re-checks everything; the
+   * button state only avoids offering an action that is known to fail.
+   */
+  startSession() {
+    if (this.starting()) return;
+    this.starting.set(true);
+    this.error.set('');
+    this.api.startSession(this.token).subscribe({
+      next: (p) => {
+        this.starting.set(false);
+        this.applyPage(p);
+      },
+      error: (e) => {
+        this.starting.set(false);
+        // The server's message is specific and actionable ("instruktur sedang
+        // mengajar murid lain"), so show it rather than a generic string.
+        this.error.set(e?.error?.error || 'start_failed');
+      },
+    });
+  }
 
   /** Indonesian writes decimals with a comma, so "6.5 jam" read wrong. */
   hours(value: number | null | undefined): string {

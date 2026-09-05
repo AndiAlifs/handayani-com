@@ -122,3 +122,180 @@ button {
 button:disabled {
   opacity: 0.5;
 }
+
+/* ── Meeting number, session controls, materials, rating ────────────────── */
+
+.meeting-badge {
+  margin: 0.15rem 0 0.9rem;
+  font-size: 0.95rem;
+}
+
+.session-live,
+.start-session {
+  margin: 1rem 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0.6rem;
+}
+
+.session-live h2 {
+  margin: 0 0 0.35rem;
+}
+
+button.primary {
+  padding: 0.7rem 1.2rem;
+  font-size: 1rem;
+  border-radius: 0.35rem;
+  border: 0;
+  background: #1565c0;
+  color: #fff;
+  cursor: pointer;
+  width: 100%;
+}
+
+button.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.material {
+  margin-top: 0.6rem;
+}
+
+.material-title,
+.material-note {
+  margin: 0.35rem 0 0.15rem;
+  font-size: 0.92rem;
+}
+
+.material-desc,
+.preread-desc {
+  display: block;
+  font-size: 0.85rem;
+  opacity: 0.8;
+  margin: 0.1rem 0 0.3rem;
+}
+
+/* Pre-read attachments. Big tap targets — this is read on a phone. */
+.files {
+  list-style: none;
+  padding: 0;
+  margin: 0.3rem 0 0;
+}
+
+.files li {
+  margin: 0.25rem 0;
+}
+
+.files a {
+  display: inline-block;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #1565c0;
+  border-radius: 0.35rem;
+  color: #1565c0;
+  text-decoration: none;
+  font-size: 0.86rem;
+  word-break: break-word;
+}
+
+.preread {
+  margin-top: 1rem;
+}
+
+.preread-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.preread-list > li {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.preread-list > li:last-child {
+  border-bottom: 0;
+}
+
+.preread-title {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.meeting-no {
+  font-weight: 600;
+}
+
+.history .note.rated {
+  color: #1f7a3d;
+}
+
+.rate-btn {
+  margin-top: 0.4rem;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.82rem;
+  border-radius: 0.3rem;
+  border: 1px solid #1565c0;
+  background: transparent;
+  color: #1565c0;
+  cursor: pointer;
+}
+
+.rating-form {
+  margin-top: 0.5rem;
+  padding: 0.6rem;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 0.5rem;
+}
+
+.stars {
+  display: flex;
+  gap: 0.15rem;
+  margin-bottom: 0.4rem;
+}
+
+/* Stars are buttons, not radio inputs: one tap, thumb-sized, and it still
+   works with a screen reader thanks to the per-star aria-label. */
+.star {
+  background: none;
+  border: 0;
+  font-size: 1.9rem;
+  line-height: 1;
+  padding: 0 0.1rem;
+  cursor: pointer;
+  color: rgba(0, 0, 0, 0.22);
+}
+
+.star.on {
+  color: #f0a500;
+}
+
+.rating-form textarea {
+  width: 100%;
+  font-size: 0.95rem;
+  padding: 0.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 0.35rem;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.rating-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.rating-actions button {
+  flex: 1;
+  padding: 0.55rem 0.8rem;
+  font-size: 0.9rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+
+.rating-actions button:not(.primary) {
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}

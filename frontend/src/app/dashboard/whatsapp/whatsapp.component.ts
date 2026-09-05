@@ -5,6 +5,7 @@ import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
+import { AttendanceService } from '../../core/services/attendance.service';
 import { WhatsAppEventsService } from '../../core/services/whatsapp-events.service';
 import {
   WhatsAppStatus,
@@ -43,6 +44,15 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   hiddenNew = 0;
   hasMore = false;
   loadingMore = false;
+
+  // ── New-student welcome template ───────────────────────────────────────
+  // Editable rather than hardcoded: it names a person and a course and will be
+  // reworded, and a redeploy per edit is not a reasonable price for that.
+  welcomeTemplate = '';
+  welcomePlaceholders: string[] = [];
+  welcomeSaving = false;
+  welcomeMsg = '';
+  welcomeErr = '';
   expandedId: number | null = null;
   private readonly pageSize = 50;
   private filterChanges = new Subject<void>();
@@ -65,10 +75,12 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   constructor(
     private api: ApiService,
     private sanitizer: DomSanitizer,
-    private eventsService: WhatsAppEventsService
+    private eventsService: WhatsAppEventsService,
+    private attendance: AttendanceService
   ) {}
 
   ngOnInit() {
+    this.loadWelcomeTemplate();
     this.loadStatus();
     this.loadMessages();
     this.loadConfig();
@@ -357,5 +369,35 @@ export class WhatsappComponent implements OnInit, OnDestroy {
       case 'STARTING': return { label: '🟡 Memulai…', cls: 'warn' };
       default: return { label: '🔴 Terputus', cls: 'down' };
     }
+  }
+
+  private loadWelcomeTemplate(): void {
+    this.attendance.getWelcomeTemplate().subscribe({
+      next: (r: any) => {
+        this.welcomeTemplate = r?.setting_value ?? '';
+        this.welcomePlaceholders = r?.placeholders ?? [];
+      },
+      error: () => (this.welcomeErr = 'Gagal memuat template sambutan.'),
+    });
+  }
+
+  saveWelcomeTemplate(): void {
+    if (this.welcomeSaving) return;
+    this.welcomeSaving = true;
+    this.welcomeMsg = '';
+    this.welcomeErr = '';
+    this.attendance.updateWelcomeTemplate(this.welcomeTemplate).subscribe({
+      next: (r: any) => {
+        this.welcomeSaving = false;
+        // The server substitutes the default for a blank save, so take back
+        // what it actually stored rather than what was typed.
+        this.welcomeTemplate = r?.setting_value ?? this.welcomeTemplate;
+        this.welcomeMsg = 'Template disimpan.';
+      },
+      error: (e: any) => {
+        this.welcomeSaving = false;
+        this.welcomeErr = e?.error?.error || 'Gagal menyimpan template.';
+      },
+    });
   }
 }

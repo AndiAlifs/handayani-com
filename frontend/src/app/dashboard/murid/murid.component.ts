@@ -2,6 +2,8 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AttendanceService } from '../../core/services/attendance.service';
+import { ApiService } from '../../core/services/api.service';
+import { Course } from '../../core/models/course.model';
 
 interface StudentRow {
   id: number;
@@ -12,6 +14,9 @@ interface StudentRow {
   is_active: boolean;
   gender: string;
   meeting_point?: string;
+  /** Drives which curriculum and pre-read files the student sees. Optional: a
+   *  personalized course simply has no curriculum authored against it. */
+  course_id?: number | null;
   instructor?: { id: number; full_name?: string; username?: string };
 }
 
@@ -35,19 +40,35 @@ interface InstructorOpt {
 })
 export class MuridComponent implements OnInit {
   private api = inject(AttendanceService);
+  private content = inject(ApiService);
 
   students = signal<StudentRow[]>([]);
   instructors = signal<InstructorOpt[]>([]);
+  courses = signal<Course[]>([]);
   loading = signal(true);
   isModalOpen = false;
   saving = signal(false);
   error = signal('');
+  /** Page-level load failure. Distinct from error(), which is the modal's. */
+  loadError = signal('');
 
   formData: any = {};
 
   ngOnInit() {
     this.loadInstructors();
     this.loadStudents();
+    // ApiService falls back to bundled mock courses when the gateway is down,
+    // which is the intended graceful-degradation behaviour for content reads.
+    this.content.getCourses().subscribe(list => this.courses.set(list ?? []));
+  }
+
+  courseLabel(c: Course): string {
+    return [c.category, c.specifics].filter(Boolean).join(' — ');
+  }
+
+  courseName(s: StudentRow): string {
+    const found = this.courses().find(c => c.id === s.course_id);
+    return found ? this.courseLabel(found) : '—';
   }
 
   private loadStudents() {
@@ -61,10 +82,23 @@ export class MuridComponent implements OnInit {
     });
   }
 
+  /**
+   * "Tambah Murid" is disabled while the instructor list is empty, so a silent
+   * failure here left the manager staring at the screen's only action greyed
+   * out with no way to tell a failed request from a genuinely empty roster.
+   * Both cases now say which one it is.
+   */
   private loadInstructors() {
     this.api.getAdminInstructors().subscribe({
-      next: (r: any) => this.instructors.set(r?.data ?? []),
-      error: () => {},
+      next: (r: any) => {
+        const list = r?.data ?? [];
+        this.instructors.set(list);
+        this.loadError.set(
+          list.length ? '' : 'Belum ada instruktur. Tambahkan instruktur dulu sebelum menambah murid.',
+        );
+      },
+      error: () =>
+        this.loadError.set('Gagal memuat daftar instruktur. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -96,6 +130,9 @@ export class MuridComponent implements OnInit {
       whatsapp: this.formData.whatsapp,
       gender: this.formData.gender,
       meeting_point: this.formData.meeting_point || '',
+      // null, not 0 or undefined: the column is nullable and "no course" is a
+      // legitimate state for a personalized programme.
+      course_id: this.formData.course_id ? Number(this.formData.course_id) : null,
     };
     this.api.createStudent(payload).subscribe({
       next: () => {
