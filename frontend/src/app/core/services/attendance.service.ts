@@ -145,10 +145,16 @@ export class AttendanceService {
   getSessionFeedback(): Observable<any> {
     return this.http.get(`${this.base}/api/session-feedback`);
   }
-  getWelcomeTemplate(): Observable<any> {
-    return this.http.get(this.adm('/settings/welcome-template'));
+  // ── Notification catalogue ─────────────────────────────────────────────
+  // Replaces the one-off welcome-template endpoints: every message the system
+  // can send now lives in one place with one editor.
+  listNotifications(): Observable<any> {
+    return this.http.get(this.adm('/notifications'));
   }
-  updateWelcomeTemplate(template: string): Observable<any> {
-    return this.http.put(this.adm('/settings/welcome-template'), { template });
+  updateNotification(
+    type: string,
+    d: { enabled?: boolean; templateText?: string; leadTimeMinutes?: number },
+  ): Observable<any> {
+    return this.http.put(this.adm(`/notifications/${type}`), d);
   }
 }

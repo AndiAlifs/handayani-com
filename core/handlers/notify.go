@@ -1,0 +1,379 @@
+package handlers
+
+// Sending the catalogue's notifications.
+//
+// Every sender here is best-effort and non-fatal: a lesson must still close, a
+// rating must still save, and a student must still be created when WhatsApp is
+// down. Failures land in the message log via SendAndLog rather than surfacing
+// to the caller, which is exactly what that log is for.
+//
+// Nothing sends unless its catalogue entry is enabled, so a fresh install is
+// silent until a manager turns each one on deliberately.
+
+import (
+	"fmt"
+	"log"
+	"strings"
+	"time"
+
+	"handayani-core/database"
+	"handayani-core/models"
+
+	qrcode "github.com/skip2/go-qrcode"
+)
+
+// notifyVars are the substitutions available to a template. Every field maps
+// to one placeholder; the catalogue decides which are offered per kind.
+type notifyVars map[string]string
+
+// renderTemplate substitutes {tokens}. Unknown tokens are left alone — a typo
+// should cost one odd-looking word, not the whole message. Save-time
+// validation is what actually keeps them out.
+func renderTemplate(tmpl string, vars notifyVars) string {
+	if len(vars) == 0 {
+		return tmpl
+	}
+	pairs := make([]string, 0, len(vars)*2)
+	for k, v := range vars {
+		pairs = append(pairs, k, v)
+	}
+	return strings.NewReplacer(pairs...).Replace(tmpl)
+}
+
+// notify renders and sends one notification if its kind is enabled.
+//
+// Returns quietly when disabled or when the recipient has no number — both are
+// ordinary states, not errors worth logging.
+func notify(notifyType, phone string, refID *uint, vars notifyVars) {
+	s, ok := notificationSetting(notifyType)
+	if !ok || !s.Enabled || strings.TrimSpace(phone) == "" {
+		return
+	}
+	chatID := normalizeWhatsApp(phone) + "@c.us"
+	if _, err := SendAndLog(chatID, renderTemplate(s.TemplateText, vars), notifyType, refID); err != nil {
+		log.Printf("[notify] %s to %s failed: %v", notifyType, phone, err)
+	}
+}
+
+// notifyWithQR is notify for the two kinds that carry the student's QR as an
+// image. Falls back to a text-only send if the QR cannot be produced, because
+// a welcome without a picture beats no welcome at all.
+func notifyWithQR(notifyType string, student models.Student, refID *uint, vars notifyVars) {
+	s, ok := notificationSetting(notifyType)
+	if !ok || !s.Enabled || strings.TrimSpace(student.WhatsApp) == "" {
+		return
+	}
+	chatID := normalizeWhatsApp(student.WhatsApp) + "@c.us"
+	caption := renderTemplate(s.TemplateText, vars)
+
+	if student.QRCode != nil && *student.QRCode != "" {
+		// Same encoding as the /qr.png endpoint: the bare code, not a URL —
+		// fewer modules scan faster off a phone screen held at an angle.
+		if png, err := qrcode.Encode(*student.QRCode, qrcode.Medium, 512); err == nil {
+			if _, err := SendImageAndLog(chatID, caption, "qr-"+*student.QRCode+".png",
+				"image/png", png, notifyType, refID); err != nil {
+				log.Printf("[notify] %s image to %s failed: %v", notifyType, student.WhatsApp, err)
+			}
+			return
+		}
+	}
+	if _, err := SendAndLog(chatID, caption, notifyType, refID); err != nil {
+		log.Printf("[notify] %s to %s failed: %v", notifyType, student.WhatsApp, err)
+	}
+}
+
+// ==================== VARIABLE BUILDERS ====================
+
+// staffContact loads a user's display name and WhatsApp number.
+//
+// The column is whats_app — GORM's snake_case mapping of User.WhatsApp, whose
+// json tag "whatsapp" is NOT a column name. Selecting the json tag makes the
+// query error and the caller silently send nothing, which is exactly how the
+// instructor notifications first shipped broken. One helper so the column is
+// written once.
+func staffContact(id uint) (name, phone string, ok bool) {
+	var u models.User
+	if err := database.DB.Select("full_name, username, whats_app").
+		Where("id = ?", id).First(&u).Error; err != nil {
+		return "", "", false
+	}
+	name = u.FullName
+	if name == "" {
+		name = u.Username
+	}
+	return name, u.WhatsApp, true
+}
+
+// instructorName resolves a display name for a user id, falling back to the
+// username so a message never addresses an empty string.
+func instructorName(id uint) string {
+	name, _, _ := staffContact(id)
+	return name
+}
+
+// courseName renders a student's course, or "" when they have none — which is
+// a legitimate state for the personalised programmes.
+func courseName(student models.Student) string {
+	if student.CourseID == nil {
+		return ""
+	}
+	var course models.Course
+	if err := database.DB.First(&course, *student.CourseID).Error; err != nil {
+		return ""
+	}
+	return strings.TrimSpace(course.Category + " " + course.Specifics)
+}
+
+// hoursText formats an hour count the way Indonesian writes decimals.
+func hoursText(h float64) string {
+	return strings.Replace(fmt.Sprintf("%.2f", h), ".", ",", 1)
+}
+
+// studentVars builds the substitutions every student-facing template shares.
+func studentVars(student models.Student) notifyVars {
+	link := ""
+	if student.PublicToken != nil {
+		link = StudentPageURL(*student.PublicToken)
+	}
+	return notifyVars{
+		"{nama}":       student.Name,
+		"{instruktur}": instructorName(student.InstructorID),
+		"{kursus}":     courseName(student),
+		"{link}":       link,
+		"{sisa_kuota}": hoursText(student.RemainingQuotaHours),
+	}
+}
+
+// withSession adds the per-session substitutions.
+func withSession(vars notifyVars, session models.StudentSession) notifyVars {
+	vars["{pertemuan}"] = fmt.Sprintf("%d", session.MeetingNumber)
+	vars["{tanggal}"] = session.CheckInTime.Format("02/01/2006")
+	vars["{jam}"] = session.CheckInTime.Format("15:04")
+	vars["{materi}"] = sessionMaterialText(session)
+	return vars
+}
+
+// sessionMaterialText renders what a session taught: the curriculum item's
+// title when there is one, else the instructor's free-text note.
+func sessionMaterialText(session models.StudentSession) string {
+	if session.MaterialID != nil {
+		var m models.CourseMaterial
+		if err := database.DB.Select("title").First(&m, *session.MaterialID).Error; err == nil {
+			return m.Title
+		}
+	}
+	if session.MaterialNote != "" {
+		return session.MaterialNote
+	}
+	return "-"
+}
+
+// ==================== EVENT SENDERS ====================
+
+// NotifyStudentWelcome greets a newly registered student, QR included.
+func NotifyStudentWelcome(student models.Student) {
+	notifyWithQR(NotifyWelcome, student, &student.ID, studentVars(student))
+}
+
+// NotifyStudentLinkResend re-sends the page link and QR.
+func NotifyStudentLinkResend(student models.Student) {
+	notifyWithQR(NotifyStudentLink, student, &student.ID, studentVars(student))
+}
+
+// NotifySessionOpened confirms to the student that their lesson has started.
+func NotifySessionOpened(student models.Student, session models.StudentSession) {
+	notify(NotifySessionStarted, student.WhatsApp, &session.ID,
+		withSession(studentVars(student), session))
+}
+
+// NotifySessionClosed sends the post-lesson summary, the rating request, and a
+// quota warning when the balance has fallen below the configured threshold.
+//
+// student must be the state AFTER the deduction, so {sisa_kuota} is what the
+// student actually has left rather than what they had before the lesson.
+func NotifySessionClosed(student models.Student, session models.StudentSession) {
+	vars := withSession(studentVars(student), session)
+	notify(NotifySessionDone, student.WhatsApp, &session.ID, vars)
+	notify(NotifyFeedbackRequest, student.WhatsApp, &session.ID, vars)
+
+	// quota_low reuses LeadTimeMinutes as an hours threshold (labelled as such
+	// in the UI). Only fires on the crossing: comparing the balance before and
+	// after means a student is warned once, not after every lesson.
+	if s, ok := notificationSetting(NotifyQuotaLow); ok && s.Enabled {
+		threshold := float64(s.LeadTimeMinutes)
+		before := student.RemainingQuotaHours + session.DeductedHours
+		if student.RemainingQuotaHours <= threshold && before > threshold {
+			notify(NotifyQuotaLow, student.WhatsApp, &session.ID, vars)
+		}
+	}
+}
+
+// NotifyFeedbackToInstructor tells an instructor a student rated their session.
+func NotifyFeedbackToInstructor(session models.StudentSession, student models.Student, rating int, comment string) {
+	name, phone, ok := staffContact(session.InstructorID)
+	if !ok {
+		return
+	}
+	if comment == "" {
+		comment = "(tanpa komentar)"
+	}
+	notify(NotifyFeedbackReceived, phone, &session.ID, notifyVars{
+		"{instruktur}": name,
+		"{murid}":      student.Name,
+		"{rating}":     fmt.Sprintf("%d", rating),
+		"{komentar}":   comment,
+		"{pertemuan}":  fmt.Sprintf("%d", session.MeetingNumber),
+	})
+}
+
+// ==================== SCHEDULED SENDERS ====================
+
+// sendSessionReminders messages students whose lesson starts within the
+// configured lead time and has not been reminded yet.
+//
+// reminder_sent on the plan is the idempotency guard: the dispatcher ticks
+// every minute, and without it a student inside the window would be reminded
+// once a minute until the lesson began.
+func sendSessionReminders(now time.Time) {
+	s, ok := notificationSetting(NotifySessionReminder)
+	if !ok || !s.Enabled {
+		return
+	}
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	var plans []models.LearningPlan
+	if err := database.DB.Preload("Student").
+		Where("status = ? AND reminder_sent = ? AND scheduled_date >= ? AND scheduled_date < ?",
+			"planned", false, today, today.AddDate(0, 0, 1)).
+		Find(&plans).Error; err != nil {
+		return
+	}
+
+	lead := time.Duration(s.LeadTimeMinutes) * time.Minute
+	for _, plan := range plans {
+		start, err := planStartTime(plan, now.Location())
+		if err != nil {
+			continue
+		}
+		// Inside the window and not yet past. A lesson already under way is
+		// not worth a "starting soon".
+		if start.Sub(now) > lead || start.Before(now) {
+			continue
+		}
+		vars := studentVars(plan.Student)
+		vars["{tanggal}"] = start.Format("02/01/2006")
+		vars["{jam}"] = start.Format("15:04")
+		vars["{materi}"] = planMaterialText(plan)
+		vars["{pertemuan}"] = ""
+
+		// Marked before sending, so a send that fails or a process that dies
+		// mid-flight cannot produce a reminder loop. The message log records
+		// what actually went out.
+		if database.DB.Model(&models.LearningPlan{}).
+			Where("id = ? AND reminder_sent = ?", plan.ID, false).
+			Update("reminder_sent", true).RowsAffected == 0 {
+			continue // another tick claimed it
+		}
+		notify(NotifySessionReminder, plan.Student.WhatsApp, &plan.ID, vars)
+	}
+}
+
+// planMaterialText renders what a scheduled lesson will teach.
+func planMaterialText(plan models.LearningPlan) string {
+	if plan.MaterialID != nil {
+		var m models.CourseMaterial
+		if err := database.DB.Select("title").First(&m, *plan.MaterialID).Error; err == nil {
+			return m.Title
+		}
+	}
+	if plan.MaterialNote != "" {
+		return plan.MaterialNote
+	}
+	return "-"
+}
+
+// planStartTime combines a plan's date with its "HH:MM" start.
+func planStartTime(plan models.LearningPlan, loc *time.Location) (time.Time, error) {
+	t, err := time.Parse("15:04", plan.StartTime)
+	if err != nil {
+		return time.Time{}, err
+	}
+	d := plan.ScheduledDate
+	return time.Date(d.Year(), d.Month(), d.Day(), t.Hour(), t.Minute(), 0, 0, loc), nil
+}
+
+// sendDailySchedules gives each instructor their day, once, at the configured
+// minute past midnight.
+func sendDailySchedules(now time.Time) {
+	s, ok := notificationSetting(NotifyDailySchedule)
+	if !ok || !s.Enabled {
+		return
+	}
+	// LeadTimeMinutes is minutes past midnight for this kind. Fire in the
+	// single minute that matches, since the dispatcher ticks every minute.
+	if now.Hour()*60+now.Minute() != s.LeadTimeMinutes {
+		return
+	}
+
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	var plans []models.LearningPlan
+	if err := database.DB.Preload("Student").
+		Where("status = ? AND scheduled_date >= ? AND scheduled_date < ?",
+			"planned", today, today.AddDate(0, 0, 1)).
+		Order("start_time ASC").Find(&plans).Error; err != nil {
+		return
+	}
+
+	byInstructor := map[uint][]models.LearningPlan{}
+	for _, p := range plans {
+		byInstructor[p.InstructorID] = append(byInstructor[p.InstructorID], p)
+	}
+	for instructorID, list := range byInstructor {
+		name, phone, ok := staffContact(instructorID)
+		if !ok {
+			continue
+		}
+		lines := make([]string, 0, len(list))
+		for _, p := range list {
+			lines = append(lines, fmt.Sprintf("• %s–%s %s", p.StartTime, p.EndTime, p.Student.Name))
+		}
+		id := instructorID
+		notify(NotifyDailySchedule, phone, &id, notifyVars{
+			"{instruktur}":   name,
+			"{tanggal}":      now.Format("02/01/2006"),
+			"{jumlah_murid}": fmt.Sprintf("%d", len(list)),
+			"{jadwal}":       strings.Join(lines, "\n"),
+		})
+	}
+}
+
+// StartNotificationDispatcher runs the time-driven notifications.
+//
+// A one-minute tick rather than a cron library: the two schedule kinds are
+// "within N minutes of a lesson" and "at one time of day", both of which a
+// minute tick expresses directly, and it adds no dependency. Idempotency lives
+// in the senders (reminder_sent, the exact-minute match), not here, so a
+// restart mid-day neither repeats nor skips.
+func StartNotificationDispatcher() {
+	go func() {
+		// Align to the next minute so the daily send lands on its configured
+		// minute rather than drifting by however long boot took.
+		time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
+		tick := time.NewTicker(time.Minute)
+		defer tick.Stop()
+		for now := range tick.C {
+			runDispatch(now)
+		}
+	}()
+}
+
+// runDispatch is one pass. Separate so a panic in one sender cannot take the
+// dispatcher goroutine down with it.
+func runDispatch(now time.Time) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[notify] dispatcher recovered: %v", r)
+		}
+	}()
+	sendSessionReminders(now)
+	sendDailySchedules(now)
+}

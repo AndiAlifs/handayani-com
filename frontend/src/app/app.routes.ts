@@ -77,6 +77,14 @@ export const routes: Routes = [
         loadComponent: () => import('./dashboard/materi/materi.component').then(m => m.MateriComponent)
       },
 
+      {
+        // Every WhatsApp message the system can send: wording, on/off, timing.
+        path: 'notifikasi',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/notifikasi/notifikasi.component').then(m => m.NotifikasiComponent)
+      },
+
       // ── Self-service: every signed-in role, no roleGuard ─────────────────
       // These four call the my-* endpoints on the plain authenticated /api
       // group, so they belong to the person looking at them whatever their

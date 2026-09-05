@@ -46,90 +46,26 @@ func AssignStudentTokens(student *models.Student) error {
 	return nil
 }
 
-// SendStudentLink delivers the page link over WhatsApp.
-//
-// Callers must treat a failure as non-fatal: the student row is the source of
-// truth and the link is re-sendable, so failing registration over a WhatsApp
-// hiccup would be worse than a missing message.
+// SendStudentLink and SendStudentWelcome now delegate to the notification
+// catalogue (handlers/notifications.go), which owns the wording, the on/off
+// switch and the QR attachment. They stay as named functions because the
+// admin handlers read as intent this way, and because delivery must remain
+// non-fatal: the student row is the source of truth and the link is
+// re-sendable, so a WhatsApp hiccup must never fail registration.
 func SendStudentLink(student models.Student) error {
 	if student.PublicToken == nil || student.WhatsApp == "" {
 		return nil
 	}
-	text := "Halo " + student.Name + "! Ini halaman belajar Anda di YPA Handayani:\n" +
-		StudentPageURL(*student.PublicToken) +
-		"\n\nBuka halaman ini dan tunjukkan QR-nya ke instruktur setiap sesi. " +
-		"Simpan tangkapan layar QR agar tetap bisa dipakai tanpa internet."
-	// Through SendAndLog, so a resent link appears in the message log with the
-	// student's name attached like every other message.
-	_, err := SendAndLog(student.WhatsApp+"@c.us", text, ContextStudentLink, &student.ID)
-	return err
+	NotifyStudentLinkResend(student)
+	return nil
 }
 
-// DefaultWelcomeTemplate is what a fresh install sends until a manager edits it
-// at /dashboard/pengaturan. Indonesian, the product's default language.
-const DefaultWelcomeTemplate = `Selamat datang siswa baru {nama} di YPA Handayani Kendari pada kursus {kursus}.
-Saya {instruktur}, yang akan membantu Anda selama program kursus.
-
-Melalui akun ini Anda akan menerima notifikasi seperti pengingat jadwal kelas, catatan dari instruktur, dan informasi lainnya yang dapat Anda tanyakan.
-
-Halaman belajar Anda:
-{link}
-
-Tunjukkan QR di halaman itu ke instruktur setiap sesi, dan simpan tangkapan layarnya agar tetap bisa dipakai tanpa internet.
-
-Semoga sukses selama pembelajaran. Jika ada yang ingin ditanyakan, hubungi saya ya.`
-
-// WelcomeTemplate returns the manager-authored template, or the default.
-func WelcomeTemplate() string {
-	var setting models.SystemSettings
-	if err := database.DB.Where("setting_key = ?", models.SettingWhatsAppWelcomeTemplate).
-		First(&setting).Error; err != nil || strings.TrimSpace(setting.SettingValue) == "" {
-		return DefaultWelcomeTemplate
-	}
-	return setting.SettingValue
-}
-
-// SendStudentWelcome greets a newly registered student over WhatsApp and hands
-// them their page link in the same message.
-//
-// One message, not two: the welcome carries {link} itself, because two
-// WhatsApps back to back on signup reads as spam. Resends keep using the terse
-// SendStudentLink text — a resend means "I lost the link", not "greet me again".
-//
-// Failure is non-fatal for the caller, matching SendStudentLink: the student row
-// is the source of truth and the link is re-sendable, so losing a WhatsApp must
-// never fail registration.
 func SendStudentWelcome(student models.Student) error {
 	if student.PublicToken == nil || student.WhatsApp == "" {
 		return nil
 	}
-
-	vars := WelcomeVars{
-		Nama: student.Name,
-		Link: StudentPageURL(*student.PublicToken),
-	}
-
-	var instructor models.User
-	if err := database.DB.Select("full_name, username").
-		Where("id = ?", student.InstructorID).First(&instructor).Error; err == nil {
-		vars.Instruktur = instructor.FullName
-		if vars.Instruktur == "" {
-			vars.Instruktur = instructor.Username
-		}
-	}
-
-	// Course is optional — a student may have none, and the personalized
-	// courses still have a name. Left empty rather than guessed.
-	if student.CourseID != nil {
-		var course models.Course
-		if err := database.DB.First(&course, *student.CourseID).Error; err == nil {
-			vars.Kursus = strings.TrimSpace(course.Category + " " + course.Specifics)
-		}
-	}
-
-	_, err := SendAndLog(student.WhatsApp+"@c.us",
-		RenderWelcomeTemplate(WelcomeTemplate(), vars), ContextWelcome, &student.ID)
-	return err
+	NotifyStudentWelcome(student)
+	return nil
 }
 
 type studentLinkResponse struct {

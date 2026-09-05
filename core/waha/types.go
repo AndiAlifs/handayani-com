@@ -24,6 +24,23 @@ type SendTextReq struct {
 	Session string `json:"session"`
 }
 
+// sendFile is WAHA's inline file payload: base64 bytes plus the metadata it
+// needs to present them. Used instead of a URL so the gateway never has to be
+// publicly reachable for WAHA to fetch from.
+type sendFile struct {
+	MimeType string `json:"mimetype"`
+	FileName string `json:"filename"`
+	Data     string `json:"data"` // base64, no data: prefix
+}
+
+// SendImageReq is the body for POST /api/sendImage.
+type SendImageReq struct {
+	ChatID  string   `json:"chatId"`
+	File    sendFile `json:"file"`
+	Caption string   `json:"caption"`
+	Session string   `json:"session"`
+}
+
 // SendResult tolerates both WEBJS/WPP (id._serialized) and NOWEB/GOWS (key.id)
 // response shapes — WAHA does not normalize this across engines.
 type SendResult struct {

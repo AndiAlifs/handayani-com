@@ -497,6 +497,7 @@ img {
 .status-pill.is-ok      { color: #1f7a3d; }
 .status-pill.is-warn    { color: #9a6700; }
 .status-pill.is-danger  { color: #b3261e; }
+.status-pill.is-info    { color: #1565c0; }
 .status-pill.is-muted   { color: var(--color-text-muted); }
 
 .text-right { text-align: right; }

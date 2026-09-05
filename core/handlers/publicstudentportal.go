@@ -183,6 +183,7 @@ func PublicStudentStartSession(c *gin.Context) {
 			student.ID, today, today.AddDate(0, 0, 1), "planned").
 		Update("status", "completed")
 
+	NotifySessionOpened(student, session)
 	c.JSON(http.StatusCreated, buildPublicStudentPage(student))
 }
 
@@ -277,6 +278,8 @@ func PublicStudentSubmitFeedback(c *gin.Context) {
 		return
 	}
 
+	// Tell the instructor their student rated the lesson.
+	NotifyFeedbackToInstructor(session, student, in.Rating, in.Comment)
 	c.JSON(http.StatusCreated, buildPublicStudentPage(student))
 }
 

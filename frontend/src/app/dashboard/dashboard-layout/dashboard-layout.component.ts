@@ -48,6 +48,7 @@ export class DashboardLayoutComponent {
     { label: 'Sesi Murid (Scan QR)', icon: 'scan', route: '/dashboard/sesi-murid', roles: ['manager', 'instructor'], section: 'Operasional' },
     { label: 'Kehadiran Tim', icon: 'team', route: '/dashboard/kehadiran-tim', roles: ['manager'], section: 'Operasional' },
     { label: 'WhatsApp', icon: 'whatsapp', route: '/dashboard/whatsapp', roles: ['manager'], section: 'Operasional' },
+    { label: 'Notifikasi', icon: 'bell', route: '/dashboard/notifikasi', roles: ['manager'], section: 'Operasional' },
 
     // No roles: self-service, so every signed-in person gets these.
     { label: 'Absensi', icon: 'clock', route: '/dashboard/absensi', section: 'Kehadiran Saya' },

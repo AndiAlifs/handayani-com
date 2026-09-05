@@ -65,6 +65,11 @@ func main() {
 	// Seed database with initial data
 	seed.RunAll()
 
+	// Time-driven notifications (session reminders, the instructors' daily
+	// schedule). Every kind is off until a manager enables it, so this is
+	// silent on a fresh install.
+	handlers.StartNotificationDispatcher()
+
 	// DDL AutoMigrate cannot express: generated columns, expression-unique
 	// indexes, backfills. Ordered and idempotent.
 	//
@@ -153,8 +158,11 @@ func main() {
 			admin.PUT("/settings/minimum-work-hours", handlers.UpdateMinimumWorkHours)
 			admin.GET("/settings/quota-presets", handlers.GetQuotaPresetsSetting)
 			admin.PUT("/settings/quota-presets", handlers.UpdateQuotaPresets)
-			admin.GET("/settings/welcome-template", handlers.GetWhatsAppWelcomeTemplate)
-			admin.PUT("/settings/welcome-template", handlers.UpdateWhatsAppWelcomeTemplate)
+			// Notification catalogue: every message the system can send, its
+			// wording, and its on/off switch. Replaces the one-off
+			// welcome-template endpoints.
+			admin.GET("/notifications", handlers.ListNotifications)
+			admin.PUT("/notifications/:type", handlers.UpdateNotification)
 
 			// Curriculum + pre-read files. Writes are manager-only; the read
 			// lives on the shared /api/materials below because instructors

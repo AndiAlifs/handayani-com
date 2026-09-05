@@ -236,6 +236,8 @@ func StartStudentSession(c *gin.Context) {
 		Update("status", "completed")
 
 	database.DB.Preload("Student").First(&session, session.ID)
+	// Best-effort: the lesson is open whether or not WhatsApp is reachable.
+	NotifySessionOpened(student, session)
 	c.JSON(http.StatusCreated, gin.H{"message": "Sesi murid dimulai", "data": session})
 }
 
@@ -388,6 +390,12 @@ func EndStudentSession(c *gin.Context) {
 	}
 
 	database.DB.Preload("Student").First(&session, session.ID)
+	// Re-read the student so {sisa_kuota} is the balance AFTER the deduction —
+	// the number they actually have left, not what they had before the lesson.
+	var settled models.Student
+	if database.DB.First(&settled, session.StudentID).Error == nil {
+		NotifySessionClosed(settled, session)
+	}
 	c.JSON(http.StatusOK, gin.H{"message": "Sesi murid selesai", "data": session})
 }
 

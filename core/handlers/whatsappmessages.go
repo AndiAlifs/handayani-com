@@ -39,6 +39,10 @@ type messageFilter struct {
 	Before      uint // cursor: return rows with a lower id than this
 }
 
+// messageContextLimit mirrors the size:32 on WhatsAppMessageLog.Context, so a
+// filter value that could not have been stored is never sent to the database.
+const messageContextLimit = 32
+
 var (
 	messageDirections = map[string]bool{"inbound": true, "outbound": true}
 	messageStatuses   = map[string]bool{
@@ -82,7 +86,7 @@ func parseMessageFilter(get func(string) string) messageFilter {
 	}
 	// Context is not whitelisted — the set grows as notification types ship —
 	// but it is length-capped to match the column.
-	if ctx := strings.TrimSpace(get("context")); len(ctx) > 0 && len(ctx) <= 16 {
+	if ctx := strings.TrimSpace(get("context")); len(ctx) > 0 && len(ctx) <= messageContextLimit {
 		f.Context = ctx
 	}
 	// Same reasoning as context: the set grows with roles, so cap the length

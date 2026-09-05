@@ -19,20 +19,25 @@ type WhatsAppSession struct {
 // WhatsAppMessageLog is the outbound/inbound message audit trail. wahaMessageId
 // is uniquely indexed for webhook dedup + ack correlation.
 type WhatsAppMessageLog struct {
-	ID            uint      `gorm:"primaryKey" json:"id"`
-	Direction     string    `gorm:"size:8;index" json:"direction"` // outbound|inbound
-	ChatID        string    `gorm:"size:64;index" json:"chatId"`   // 628xxx@c.us
-	PhoneNumber   string    `gorm:"size:24" json:"phoneNumber"`
-	MessageType   string    `gorm:"size:16" json:"messageType"` // text|image|file|voice|...
-	Content       string    `gorm:"type:text" json:"content"`
-	MediaURL      *string   `gorm:"size:512" json:"mediaUrl"`
-	WahaMessageID *string   `gorm:"uniqueIndex;size:128" json:"wahaMessageId"`
-	Status        string    `gorm:"size:12;index" json:"status"` // pending|sent|delivered|read|failed
-	ErrorDetail   *string   `gorm:"size:512" json:"errorDetail"`
-	Context       string    `gorm:"size:16;index" json:"context"` // chatbot|reminder|payslip|notification|manual|upsell|welcome|student_link
-	ContextRefID  *uint     `json:"contextRefId"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	ID            uint    `gorm:"primaryKey" json:"id"`
+	Direction     string  `gorm:"size:8;index" json:"direction"` // outbound|inbound
+	ChatID        string  `gorm:"size:64;index" json:"chatId"`   // 628xxx@c.us
+	PhoneNumber   string  `gorm:"size:24" json:"phoneNumber"`
+	MessageType   string  `gorm:"size:16" json:"messageType"` // text|image|file|voice|...
+	Content       string  `gorm:"type:text" json:"content"`
+	MediaURL      *string `gorm:"size:512" json:"mediaUrl"`
+	WahaMessageID *string `gorm:"uniqueIndex;size:128" json:"wahaMessageId"`
+	Status        string  `gorm:"size:12;index" json:"status"` // pending|sent|delivered|read|failed
+	ErrorDetail   *string `gorm:"size:512" json:"errorDetail"`
+	// size:32, not 16: notification types double as the context, and
+	// "feedback_received" is 17 characters — at 16 the INSERT failed with
+	// "Data too long" and the message vanished from the log entirely, while the
+	// send itself had already gone out. TestCatalogFitsMessageLogContext keeps
+	// the catalogue inside this width.
+	Context      string    `gorm:"size:32;index" json:"context"`
+	ContextRefID *uint     `json:"contextRefId"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 
 	// Who the other party is, resolved from the phone number at write time and
 	// STORED rather than joined on read. Three reasons: the phone formats

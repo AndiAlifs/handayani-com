@@ -2,6 +2,7 @@ package waha
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,6 +153,24 @@ func (c *Client) GetQR() ([]byte, string, error) {
 		ct = "image/png"
 	}
 	return b, ct, err
+}
+
+// SendImage posts an image with a caption. The bytes travel inline as base64
+// rather than as a URL: WAHA would have to reach the gateway to fetch a URL,
+// and the gateway is not necessarily routable from wherever WAHA runs.
+func (c *Client) SendImage(chatID, caption, filename, mimeType string, data []byte) (*SendResult, error) {
+	var res SendResult
+	err := c.do(http.MethodPost, "/api/sendImage", SendImageReq{
+		ChatID:  chatID,
+		Caption: caption,
+		Session: c.Session,
+		File: sendFile{
+			MimeType: mimeType,
+			FileName: filename,
+			Data:     base64.StdEncoding.EncodeToString(data),
+		},
+	}, &res)
+	return &res, err
 }
 
 func (c *Client) SendText(chatID, text string) (*SendResult, error) {

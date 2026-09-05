@@ -1,0 +1,111 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Notifikasi WhatsApp</h1>
+      <p class="page-subtitle">
+        Semua pesan otomatis yang dikirim sistem ke murid dan instruktur.
+        Setiap jenis dimulai dalam keadaan nonaktif — aktifkan hanya yang Anda inginkan.
+        Semua pengiriman tercatat di riwayat pesan WhatsApp.
+      </p>
+    </div>
+  </header>
+
+  @if (error()) {
+    <p class="form-error">{{ error() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="text-muted">Memuat…</p>
+  }
+
+  <div class="notif-list">
+    @for (item of items(); track item.type) {
+      <section class="notif-card glass-card" [class.is-on]="item.enabled">
+        <div class="notif-head">
+          <div class="notif-title">
+            <h2>{{ item.label }}</h2>
+            <div class="notif-badges">
+              <span class="status-pill" [class.is-ok]="item.audience === 'student'"
+                    [class.is-info]="item.audience === 'instructor'">
+                {{ audienceLabel(item.audience) }}
+              </span>
+              <span class="status-pill is-muted">{{ triggerLabel(item.trigger) }}</span>
+              @if (item.sendsQr) {
+                <span class="status-pill is-warn">+ QR</span>
+              }
+            </div>
+          </div>
+
+          <!-- Saved on the spot: a switch that needs a separate Save is a
+               switch people leave in the wrong position. -->
+          <label class="switch" [attr.aria-label]="'Aktifkan ' + item.label">
+            <input type="checkbox" [checked]="item.enabled"
+                   [disabled]="saving() === item.type"
+                   (change)="toggle(item)" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <p class="notif-desc">{{ item.description }}</p>
+
+        @if (item.usesLeadTime) {
+          <p class="notif-meta">
+            {{ leadLabel(item) }}: <strong>{{ leadDisplay(item) }} {{ leadSuffix(item) }}</strong>
+          </p>
+        }
+
+        @if (savedType() === item.type) {
+          <p class="notif-saved">✓ Tersimpan</p>
+        }
+
+        @if (editing() !== item.type) {
+          <pre class="notif-preview">{{ item.templateText }}</pre>
+          <button type="button" class="btn-secondary" (click)="openEditor(item)">Ubah Pesan</button>
+        } @else {
+          <div class="notif-editor">
+            @if (item.usesLeadTime) {
+              <div class="form-group">
+                <label class="form-label" [attr.for]="'lead-' + item.type">{{ leadLabel(item) }}</label>
+                @if (isTimeField(item)) {
+                  <input [id]="'lead-' + item.type" class="form-input lead-input" type="time"
+                         [value]="timeValue()" (change)="onTimeChange($any($event.target).value)" />
+                } @else {
+                  <input [id]="'lead-' + item.type" class="form-input lead-input" type="number" min="0"
+                         [(ngModel)]="draftLead" [name]="'lead-' + item.type" />
+                }
+              </div>
+            }
+
+            <div class="form-group">
+              <label class="form-label" [attr.for]="'tmpl-' + item.type">Isi pesan</label>
+              <div class="placeholders">
+                <span>Sisipkan:</span>
+                @for (p of item.placeholders; track p) {
+                  <button type="button" class="chip" (click)="insertPlaceholder(p)">{{ p }}</button>
+                }
+              </div>
+              <textarea [id]="'tmpl-' + item.type" class="form-input" rows="9"
+                        [(ngModel)]="draftTemplate" [name]="'tmpl-' + item.type"></textarea>
+              <small class="form-hint">
+                Hanya placeholder di atas yang tersedia untuk jenis ini. Kosongkan untuk kembali ke teks bawaan.
+              </small>
+            </div>
+
+            <div class="editor-actions">
+              <button type="button" class="btn-secondary" (click)="closeEditor()">Batal</button>
+              <button type="button" class="btn-secondary" (click)="resetTemplate(item)">Teks Bawaan</button>
+              <button type="button" class="btn-primary" (click)="saveDraft(item)"
+                      [disabled]="saving() === item.type">
+                {{ saving() === item.type ? 'Menyimpan…' : 'Simpan' }}
+              </button>
+            </div>
+          </div>
+        }
+      </section>
+    }
+  </div>
+
+  @if (!loading() && !items().length) {
+    <p class="text-muted">Tidak ada jenis notifikasi yang terdaftar.</p>
+  }
+</div>

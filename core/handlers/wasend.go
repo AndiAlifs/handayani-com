@@ -143,22 +143,39 @@ func markFailed(rec *models.WhatsAppMessageLog, err error) {
 	publishWAMessage(*rec)
 }
 
-// SendAndLog sends text to chatID and records it, whatever the outcome.
-//
-// The log row is created BEFORE the send so a message that fails, or that
-// crashes the process mid-flight, still leaves a trace — a send that is
-// invisible when it breaks is worse than no log at all. Returns the final log
-// record so callers can surface its id.
-func SendAndLog(chatID, text, context string, refID *uint) (models.WhatsAppMessageLog, error) {
-	phone := strings.TrimSuffix(chatID, "@c.us")
-	who := ResolveContact(chatID)
+// SendImageAndLog sends an image with a caption and records it like any other
+// message, so a QR-bearing welcome is as visible in the log as a text one.
+// The caption is what gets logged as the content — the image bytes are not
+// worth storing twice, and the caption is what a human reads.
+func SendImageAndLog(chatID, caption, filename, mimeType string, data []byte,
+	context string, refID *uint) (models.WhatsAppMessageLog, error) {
+	rec := newOutboundLog(chatID, caption, context, refID)
+	rec.MessageType = "image"
+	database.DB.Create(&rec)
 
-	rec := models.WhatsAppMessageLog{
+	client := WA()
+	if client == nil {
+		markFailed(&rec, ErrWANotConfigured)
+		return rec, ErrWANotConfigured
+	}
+	res, err := client.SendImage(chatID, caption, filename, mimeType, data)
+	if err != nil {
+		markFailed(&rec, err)
+		return rec, err
+	}
+	markSent(&rec, res.MessageID())
+	return rec, nil
+}
+
+// newOutboundLog builds the pending row both senders start from.
+func newOutboundLog(chatID, content, context string, refID *uint) models.WhatsAppMessageLog {
+	who := ResolveContact(chatID)
+	return models.WhatsAppMessageLog{
 		Direction:    "outbound",
 		ChatID:       chatID,
-		PhoneNumber:  phone,
+		PhoneNumber:  strings.TrimSuffix(chatID, "@c.us"),
 		MessageType:  "text",
-		Content:      text,
+		Content:      content,
 		Status:       "pending",
 		Context:      context,
 		ContextRefID: refID,
@@ -166,6 +183,28 @@ func SendAndLog(chatID, text, context string, refID *uint) (models.WhatsAppMessa
 		ContactName:  who.Name,
 		ContactID:    who.ID,
 	}
+}
+
+// markSent records a successful send and publishes the row.
+func markSent(rec *models.WhatsAppMessageLog, wahaID string) {
+	updates := map[string]interface{}{"status": "sent"}
+	rec.Status = "sent"
+	if wahaID != "" {
+		updates["waha_message_id"] = &wahaID
+		rec.WahaMessageID = &wahaID
+	}
+	database.DB.Model(rec).Updates(updates)
+	publishWAMessage(*rec)
+}
+
+// SendAndLog sends text to chatID and records it, whatever the outcome.
+//
+// The log row is created BEFORE the send so a message that fails, or that
+// crashes the process mid-flight, still leaves a trace — a send that is
+// invisible when it breaks is worse than no log at all. Returns the final log
+// record so callers can surface its id.
+func SendAndLog(chatID, text, context string, refID *uint) (models.WhatsAppMessageLog, error) {
+	rec := newOutboundLog(chatID, text, context, refID)
 	database.DB.Create(&rec)
 
 	client := WA()
@@ -183,13 +222,6 @@ func SendAndLog(chatID, text, context string, refID *uint) (models.WhatsAppMessa
 		return rec, err
 	}
 
-	updates := map[string]interface{}{"status": "sent"}
-	rec.Status = "sent"
-	if id := res.MessageID(); id != "" {
-		updates["waha_message_id"] = &id
-		rec.WahaMessageID = &id
-	}
-	database.DB.Model(&rec).Updates(updates)
-	publishWAMessage(rec)
+	markSent(&rec, res.MessageID())
 	return rec, nil
 }

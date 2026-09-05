@@ -1,6 +1,9 @@
 package handlers
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNormalizePhoneQuery(t *testing.T) {
 	cases := []struct{ in, want string }{
@@ -84,9 +87,19 @@ func TestParseMessageFilterClampsLimit(t *testing.T) {
 }
 
 func TestParseMessageFilterRejectsOverlongContext(t *testing.T) {
-	f := parseMessageFilter(params(map[string]string{"context": "way-too-long-a-context-value"}))
+	// Derived from the limit rather than hardcoded: the column was widened
+	// from 16 to 32 to fit "feedback_received", which silently turned this
+	// test's old fixture into a perfectly valid value.
+	overlong := strings.Repeat("x", messageContextLimit+1)
+	f := parseMessageFilter(params(map[string]string{"context": overlong}))
 	if f.Context != "" {
-		t.Fatalf("context = %q", f.Context)
+		t.Fatalf("a %d-char context exceeds the %d-char column and must be dropped, got %q",
+			len(overlong), messageContextLimit, f.Context)
+	}
+	// Exactly at the limit is storable, so it must survive.
+	atLimit := strings.Repeat("x", messageContextLimit)
+	if got := parseMessageFilter(params(map[string]string{"context": atLimit})).Context; got != atLimit {
+		t.Fatalf("a context exactly at the limit should be kept, got %q", got)
 	}
 }
 

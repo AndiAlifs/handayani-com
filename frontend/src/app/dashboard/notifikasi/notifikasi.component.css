@@ -1,0 +1,175 @@
+/* Shell + form vocabulary is global — see styles.css. */
+
+.notif-list {
+  display: grid;
+  gap: 1rem;
+  /* Two columns on a wide screen, one on a laptop or phone. Cards, not a
+     table: each row carries a multi-line message body, which a table cell
+     cannot show without either truncating it or wrecking the row height. */
+  grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr));
+  align-items: start;
+}
+
+.notif-card {
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-left-width: 3px;
+  border-left-color: var(--color-border);
+  border-radius: var(--radius-lg);
+  transition: border-left-color var(--transition-fast);
+}
+
+/* The only strong colour on the card: at a glance, which ones are live. */
+.notif-card.is-on {
+  border-left-color: var(--color-accent-green, #1f7a3d);
+}
+
+.notif-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.notif-title h2 {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.notif-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.notif-desc {
+  margin: 0.6rem 0 0.4rem;
+  font-size: 0.87rem;
+  color: var(--color-text-secondary);
+}
+
+.notif-meta {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.notif-saved {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--color-accent-green, #1f7a3d);
+}
+
+/* The message itself, shown as written — whitespace matters in a WhatsApp
+   message, so line breaks are preserved rather than collapsed. */
+.notif-preview {
+  margin: 0 0 0.7rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--color-overlay-light);
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.83rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 11rem;
+  overflow-y: auto;
+}
+
+.notif-editor {
+  margin-top: 0.5rem;
+}
+
+.lead-input {
+  max-width: 12rem;
+}
+
+.placeholders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+/* Clickable tokens: typing "{sisa_kuota}" by hand is how you get a typo that
+   ships to a real person. */
+.chip {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full, 100px);
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--color-overlay-hover);
+  color: var(--color-text);
+}
+
+.editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* Toggle */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 2.6rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full, 100px);
+  background: var(--color-border-hover, #c7c7c7);
+  transition: background var(--transition-fast);
+}
+
+.slider::before {
+  content: '';
+  position: absolute;
+  height: 1.1rem;
+  width: 1.1rem;
+  left: 0.2rem;
+  bottom: 0.2rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--transition-fast);
+}
+
+.switch input:checked + .slider {
+  background: var(--color-accent-green, #1f7a3d);
+}
+
+.switch input:checked + .slider::before {
+  transform: translateX(1.1rem);
+}
+
+.switch input:disabled + .slider {
+  opacity: 0.5;
+}
+
+/* Keyboard users must see the focus the mouse never needs. */
+.switch input:focus-visible + .slider {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
