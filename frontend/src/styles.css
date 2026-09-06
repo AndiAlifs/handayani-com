@@ -709,6 +709,63 @@ img {
 
 .text-muted { color: var(--color-text-muted); font-size: 0.85rem; }
 
+/* Toggle switch. Global because two screens now use it (notification on/off
+   and the outbound-throttle pause) and component style encapsulation would
+   otherwise mean maintaining two copies of the same control. */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 2.6rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full, 100px);
+  background: var(--color-border-hover, #c7c7c7);
+  transition: background var(--transition-fast);
+}
+
+.slider::before {
+  content: '';
+  position: absolute;
+  height: 1.1rem;
+  width: 1.1rem;
+  left: 0.2rem;
+  bottom: 0.2rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--transition-fast);
+}
+
+.switch input:checked + .slider {
+  background: var(--color-accent-green, #1f7a3d);
+}
+
+.switch input:checked + .slider::before {
+  transform: translateX(1.1rem);
+}
+
+.switch input:disabled + .slider {
+  opacity: 0.5;
+}
+
+/* Keyboard users must see the focus the mouse never needs. */
+.switch input:focus-visible + .slider {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+
 @media (max-width: 640px) {
   .page-header {
     flex-direction: column;

@@ -43,8 +43,10 @@ func TestReplyToChatbotMessageSendsGroundedReply(t *testing.T) {
 	if logRec.Content != "Biaya kursus SIM A adalah Rp500.000." {
 		t.Errorf("content = %q", logRec.Content)
 	}
-	if logRec.Status != "sent" {
-		t.Errorf("status = %q, want sent", logRec.Status)
+	// Queued, not sent: the chatbot's job ends at handing the reply to the
+	// outbound queue, which then paces it under the rate policy.
+	if logRec.Status != statusQueued {
+		t.Errorf("status = %q, want %q", logRec.Status, statusQueued)
 	}
 	if logRec.Context != "chatbot" {
 		t.Errorf("context = %q, want chatbot", logRec.Context)
@@ -80,7 +82,8 @@ func TestReplyToChatbotMessageFallsBackWhenAIDown(t *testing.T) {
 	if logRec.Content != chatbotFallbackText {
 		t.Errorf("content = %q, want fallback", logRec.Content)
 	}
-	if logRec.Status != "sent" {
-		t.Errorf("status = %q, want sent (fallback still delivered)", logRec.Status)
+	if logRec.Status != statusQueued {
+		t.Errorf("status = %q, want %q (the fallback is still queued for delivery)",
+			logRec.Status, statusQueued)
 	}
 }

@@ -157,4 +157,35 @@ export class AttendanceService {
   ): Observable<any> {
     return this.http.put(this.adm(`/notifications/${type}`), d);
   }
+
+  // ── Outbound throttle (anti-ban) ───────────────────────────────────────
+  // WAHA drives an unofficial WhatsApp client, so sending too fast, too
+  // evenly or at 03:00 is what gets the number banned. These endpoints
+  // configure the queue every outgoing message passes through.
+  getSendPolicy(): Observable<any> {
+    return this.http.get(this.adm('/whatsapp/send-policy'));
+  }
+  updateSendPolicy(d: {
+    paused?: boolean;
+    maxPerMinute?: number;
+    maxPerHour?: number;
+    maxPerDay?: number;
+    minGapSeconds?: number;
+    jitterSeconds?: number;
+    maxPerContactPerDay?: number;
+    quietHoursEnabled?: boolean;
+    quietStartMinutes?: number;
+    quietEndMinutes?: number;
+  }): Observable<any> {
+    return this.http.put(this.adm('/whatsapp/send-policy'), d);
+  }
+  listOptOuts(): Observable<any> {
+    return this.http.get(this.adm('/whatsapp/opt-outs'));
+  }
+  createOptOut(d: { phone: string; note?: string }): Observable<any> {
+    return this.http.post(this.adm('/whatsapp/opt-outs'), d);
+  }
+  deleteOptOut(id: number): Observable<any> {
+    return this.http.delete(this.adm(`/whatsapp/opt-outs/${id}`));
+  }
 }

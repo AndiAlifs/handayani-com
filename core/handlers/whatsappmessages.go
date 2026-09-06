@@ -29,7 +29,7 @@ type messageFilter struct {
 	// "" — matching on Phone alone made a name search filter nothing at all.
 	Contact   string
 	Direction string // inbound|outbound, or "" for both
-	Status    string // pending|sent|delivered|read|failed, or ""
+	Status    string // queued|pending|sent|delivered|read|failed|blocked, or ""
 	Context   string // manual|chatbot|reminder|..., or ""
 	// ContactType is student|instructor|manager|employee|lead|unknown, or ""
 	// for any — answers "show me only what went to instructors".
@@ -45,8 +45,13 @@ const messageContextLimit = 32
 
 var (
 	messageDirections = map[string]bool{"inbound": true, "outbound": true}
-	messageStatuses   = map[string]bool{
-		"pending": true, "sent": true, "delivered": true, "read": true, "failed": true,
+	// "queued" and "blocked" are the queue's own states: waiting for the rate
+	// policy, and suppressed because the recipient opted out. Both must be
+	// filterable — a message that has not gone out yet is exactly what a
+	// manager comes to this screen to find.
+	messageStatuses = map[string]bool{
+		"queued": true, "pending": true, "sent": true, "delivered": true,
+		"read": true, "failed": true, "blocked": true,
 	}
 )
 

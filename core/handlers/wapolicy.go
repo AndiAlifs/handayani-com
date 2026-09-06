@@ -1,0 +1,250 @@
+package handlers
+
+// Manager endpoints for the outbound rate policy and the opt-out list.
+//
+// These are the UI side of the ban mitigation: the limits are useless if
+// nobody can see what they are currently doing, so the status payload reports
+// the live queue as well as the configured numbers. A manager who cannot tell
+// whether messages are held or lost will simply raise every limit.
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"handayani-core/database"
+	"handayani-core/models"
+	"handayani-core/waha"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm/clause"
+)
+
+// sendPolicyStatus is the policy plus what the throttle is doing right now.
+type sendPolicyStatus struct {
+	models.WhatsAppSendPolicy
+	// Defaults so the UI can offer "restore recommended" without hardcoding
+	// numbers that would then drift from the server's.
+	Defaults models.WhatsAppSendPolicy `json:"defaults"`
+
+	Queued      int64      `json:"queued"`
+	OldestQueue *time.Time `json:"oldestQueuedAt"`
+	SentMinute  int        `json:"sentLastMinute"`
+	SentHour    int        `json:"sentLastHour"`
+	SentToday   int        `json:"sentToday"`
+	FailedToday int64      `json:"failedToday"`
+	BlockedTodo int64      `json:"blockedToday"`
+	OptOutCount int64      `json:"optOutCount"`
+	// Hold is why nothing is leaving at this instant, or "" when clear. Shown
+	// verbatim so "quiet hours" is never mistaken for "broken".
+	Hold        string     `json:"hold"`
+	HoldUntil   *time.Time `json:"holdUntil"`
+	LastSentAt  *time.Time `json:"lastSentAt"`
+	QuietActive bool       `json:"quietHoursActive"`
+}
+
+// GetSendPolicy returns the policy and the live queue picture.
+func GetSendPolicy(c *gin.Context) {
+	now := time.Now()
+	p := loadSendPolicy()
+	w := globalSendWindow(now)
+
+	st := sendPolicyStatus{
+		WhatsAppSendPolicy: p,
+		Defaults:           defaultSendPolicy(),
+		SentMinute:         w.Minute,
+		SentHour:           w.Hour,
+		SentToday:          w.Day,
+		QuietActive:        inQuietHours(p, now),
+	}
+	if !w.LastSentAt.IsZero() {
+		t := w.LastSentAt
+		st.LastSentAt = &t
+	}
+
+	database.DB.Model(&models.WhatsAppMessageLog{}).
+		Where("direction = ? AND status = ?", "outbound", statusQueued).Count(&st.Queued)
+	database.DB.Model(&models.WhatsAppMessageLog{}).
+		Where("direction = ? AND status = ? AND created_at >= ?", "outbound", statusFailed, startOfDay(now)).
+		Count(&st.FailedToday)
+	database.DB.Model(&models.WhatsAppMessageLog{}).
+		Where("direction = ? AND status = ? AND created_at >= ?", "outbound", statusBlocked, startOfDay(now)).
+		Count(&st.BlockedTodo)
+	database.DB.Model(&models.WhatsAppOptOut{}).Count(&st.OptOutCount)
+
+	// Limit(1).Find rather than First, so an empty queue is not logged as an
+	// error on every poll of this endpoint.
+	var oldest []models.WhatsAppMessageLog
+	database.DB.Select("created_at").
+		Where("direction = ? AND status = ?", "outbound", statusQueued).
+		Order("created_at ASC").Limit(1).Find(&oldest)
+	if len(oldest) == 1 {
+		t := oldest[0].CreatedAt
+		st.OldestQueue = &t
+	}
+
+	// Evaluate with a contact count of zero: this reports the SHARED state, so
+	// a single capped contact does not read as a system-wide hold.
+	if v := evaluateSendPolicy(p, sendWindow{
+		LastSentAt: w.LastSentAt, Minute: w.Minute, Hour: w.Hour, Day: w.Day,
+	}, now, time.Duration(p.MinGapSeconds)*time.Second); !v.Send {
+		st.Hold = v.Reason
+		t := v.RetryAt
+		st.HoldUntil = &t
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": st})
+}
+
+type sendPolicyInput struct {
+	Paused              *bool `json:"paused"`
+	MaxPerMinute        *int  `json:"maxPerMinute"`
+	MaxPerHour          *int  `json:"maxPerHour"`
+	MaxPerDay           *int  `json:"maxPerDay"`
+	MinGapSeconds       *int  `json:"minGapSeconds"`
+	JitterSeconds       *int  `json:"jitterSeconds"`
+	MaxPerContactPerDay *int  `json:"maxPerContactPerDay"`
+	QuietHoursEnabled   *bool `json:"quietHoursEnabled"`
+	QuietStartMinutes   *int  `json:"quietStartMinutes"`
+	QuietEndMinutes     *int  `json:"quietEndMinutes"`
+}
+
+// UpdateSendPolicy saves the policy, validating before it can take effect.
+//
+// Patch semantics (every field a pointer) so the Pause switch can be flipped on
+// its own without the client having to round-trip every limit — and so it
+// cannot accidentally reset one it did not know about.
+func UpdateSendPolicy(c *gin.Context) {
+	var in sendPolicyInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid"})
+		return
+	}
+
+	p := loadSendPolicy()
+	p.ID = models.WhatsAppSendPolicyRowID
+
+	if in.Paused != nil {
+		p.Paused = *in.Paused
+	}
+	if in.MaxPerMinute != nil {
+		p.MaxPerMinute = *in.MaxPerMinute
+	}
+	if in.MaxPerHour != nil {
+		p.MaxPerHour = *in.MaxPerHour
+	}
+	if in.MaxPerDay != nil {
+		p.MaxPerDay = *in.MaxPerDay
+	}
+	if in.MinGapSeconds != nil {
+		p.MinGapSeconds = *in.MinGapSeconds
+	}
+	if in.JitterSeconds != nil {
+		p.JitterSeconds = *in.JitterSeconds
+	}
+	if in.MaxPerContactPerDay != nil {
+		p.MaxPerContactPerDay = *in.MaxPerContactPerDay
+	}
+	if in.QuietHoursEnabled != nil {
+		p.QuietHoursEnabled = *in.QuietHoursEnabled
+	}
+	if in.QuietStartMinutes != nil {
+		p.QuietStartMinutes = *in.QuietStartMinutes
+	}
+	if in.QuietEndMinutes != nil {
+		p.QuietEndMinutes = *in.QuietEndMinutes
+	}
+
+	if msg := validateSendPolicy(p); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
+	if err := database.DB.Save(&p).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan batas pengiriman"})
+		return
+	}
+
+	// Wake the worker so un-pausing or widening a limit takes effect now
+	// rather than at the end of whatever sleep it is in.
+	signalSender()
+	c.JSON(http.StatusOK, gin.H{"message": "Batas pengiriman disimpan", "data": p})
+}
+
+// ==================== OPT-OUT LIST ====================
+
+// ListOptOuts returns every unsubscribed number, newest first.
+func ListOptOuts(c *gin.Context) {
+	var rows []models.WhatsAppOptOut
+	database.DB.Order("created_at DESC").Limit(500).Find(&rows)
+	c.JSON(http.StatusOK, gin.H{"data": rows})
+}
+
+type optOutInput struct {
+	Phone string `json:"phone"`
+	Note  string `json:"note"`
+}
+
+// CreateOptOut adds a number by hand, for someone who asked to stop by phone or
+// in person rather than by replying STOP.
+func CreateOptOut(c *gin.Context) {
+	var in optOutInput
+	if err := c.ShouldBindJSON(&in); err != nil || strings.TrimSpace(in.Phone) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp wajib diisi"})
+		return
+	}
+	phone := waha.NormalizePhone(in.Phone)
+	if digitsOnly(phone) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp tidak valid"})
+		return
+	}
+	rec, err := recordOptOut(phone, "manual", strings.TrimSpace(in.Note))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Nomor ditambahkan ke daftar berhenti", "data": rec})
+}
+
+// DeleteOptOut subscribes a number back in.
+func DeleteOptOut(c *gin.Context) {
+	if err := database.DB.Delete(&models.WhatsAppOptOut{}, c.Param("id")).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Nomor dapat menerima notifikasi lagi"})
+}
+
+// recordOptOut adds or refreshes an opt-out, resolving who the number belongs
+// to so the list reads as names rather than digits.
+//
+// Idempotent: replying STOP twice must not fail, and an ON CONFLICT DO NOTHING
+// would leave a stale name on a re-used number, so the identity is re-resolved
+// and updated.
+func recordOptOut(phone, source, note string) (models.WhatsAppOptOut, error) {
+	digits := digitsOnly(phone)
+	who := ResolveContact(digits)
+	rec := models.WhatsAppOptOut{
+		PhoneNumber: digits,
+		ContactType: who.Type,
+		ContactName: who.Name,
+		Source:      source,
+		Note:        note,
+	}
+	err := database.DB.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "phone_number"}},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"contact_type", "contact_name", "source", "note",
+		}),
+	}).Create(&rec).Error
+	return rec, err
+}
+
+// clearOptOut removes an opt-out by phone number, for an opt-back-in keyword.
+func clearOptOut(phone string) {
+	digits := digitsOnly(phone)
+	if digits == "" {
+		return
+	}
+	database.DB.Where("phone_number IN ?", whatsAppLookupVariants(digits)).
+		Delete(&models.WhatsAppOptOut{})
+}

@@ -1,0 +1,220 @@
+<section class="policy-card glass-card" [class.is-paused]="status()?.paused">
+  <div class="policy-head">
+    <div>
+      <h2 class="policy-title">Batas Pengiriman WhatsApp</h2>
+      <p class="policy-why">
+        Nomor WhatsApp bisa diblokir Meta jika mengirim terlalu cepat, terlalu seragam,
+        atau di jam tidur. Semua pesan keluar — otomatis maupun manual — melewati antrean
+        ini dan dikirim satu per satu sesuai batas di bawah.
+      </p>
+    </div>
+
+    <!-- Saved immediately: during an incident nobody should have to find Save. -->
+    <div class="pause-control">
+      <span class="pause-label">{{ status()?.paused ? 'Dijeda' : 'Aktif' }}</span>
+      <label class="switch" aria-label="Jeda semua pengiriman">
+        <input type="checkbox" [checked]="!status()?.paused"
+               [disabled]="saving() || loading()" (change)="togglePause()" />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  @if (error()) {
+    <p class="form-error">{{ error() }}</p>
+  }
+  @if (saved()) {
+    <p class="policy-saved">✓ Tersimpan</p>
+  }
+
+  @if (loading()) {
+    <p class="text-muted">Memuat…</p>
+  }
+
+  <!-- A separate block, not an @else if: Angular's `as` alias is only bound on
+       an opening @if, so aliasing on the else branch leaves `s` undefined in
+       every nested block. -->
+  @if (!loading() && status(); as s) {
+    <!-- What the throttle is doing right now. Without this, a held message is
+         indistinguishable from a lost one. -->
+    <div class="stat-strip">
+      <div class="stat">
+        <span class="stat-value">{{ s.queued }}</span>
+        <span class="stat-label">Menunggu di antrean</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">{{ s.sentToday }}<small> / {{ s.maxPerDay }}</small></span>
+        <span class="stat-label">Terkirim hari ini</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">{{ s.sentLastHour }}<small> / {{ s.maxPerHour }}</small></span>
+        <span class="stat-label">Satu jam terakhir</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">{{ s.optOutCount }}</span>
+        <span class="stat-label">Berhenti berlangganan</span>
+      </div>
+      @if (s.blockedToday) {
+        <div class="stat">
+          <span class="stat-value">{{ s.blockedToday }}</span>
+          <span class="stat-label">Ditahan (berhenti)</span>
+        </div>
+      }
+      @if (s.failedToday) {
+        <div class="stat">
+          <span class="stat-value">{{ s.failedToday }}</span>
+          <span class="stat-label">Gagal hari ini</span>
+        </div>
+      }
+    </div>
+
+    <p class="policy-state">
+      Status:
+      @if (s.hold) {
+        <span class="status-pill" [class.is-danger]="s.hold === 'paused'"
+              [class.is-warn]="s.hold !== 'paused'">
+          {{ holdLabel(s.hold) }} {{ holdUntilText() }}
+        </span>
+        @if (s.queued) {
+          <small class="text-muted">— {{ s.queued }} pesan menunggu, tidak ada yang hilang.</small>
+        }
+      } @else {
+        <span class="status-pill is-ok">Mengirim normal</span>
+        <small class="text-muted">— sekitar {{ effectiveRate() }}</small>
+      }
+    </p>
+
+    <button type="button" class="btn-secondary" (click)="toggleExpanded()">
+      {{ expanded() ? 'Sembunyikan pengaturan' : 'Ubah batas & jam senyap' }}
+    </button>
+
+    @if (expanded() && draft) {
+      <div class="policy-editor">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="bk-per-menit">Maksimum per menit</label>
+            <input id="bk-per-menit" class="form-input" type="number" min="1" max="60"
+                   [(ngModel)]="draft.maxPerMinute" name="bk-per-menit" />
+            <small class="form-hint">Pengaman lonjakan. 4–6 aman.</small>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bk-per-jam">Maksimum per jam</label>
+            <input id="bk-per-jam" class="form-input" type="number" min="1" max="2000"
+                   [(ngModel)]="draft.maxPerHour" name="bk-per-jam" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bk-per-hari">Maksimum per hari</label>
+            <input id="bk-per-hari" class="form-input" type="number" min="1" max="20000"
+                   [(ngModel)]="draft.maxPerDay" name="bk-per-hari" />
+            <small class="form-hint">
+              Batas paling penting untuk nomor baru. Mulai 30–50/hari, naikkan pelan tiap minggu.
+            </small>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bk-kontak">Maksimum per kontak per hari</label>
+            <input id="bk-kontak" class="form-input" type="number" min="1" max="100"
+                   [(ngModel)]="draft.maxPerContactPerDay" name="bk-kontak" />
+            <small class="form-hint">Melindungi satu orang dari dikirimi berulang kali.</small>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bk-jeda">Jeda minimum antar pesan (detik)</label>
+            <input id="bk-jeda" class="form-input" type="number" min="0" max="600"
+                   [(ngModel)]="draft.minGapSeconds" name="bk-jeda" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bk-variasi">Variasi jeda (detik)</label>
+            <input id="bk-variasi" class="form-input" type="number" min="0" max="600"
+                   [(ngModel)]="draft.jitterSeconds" name="bk-variasi" />
+            <small class="form-hint">
+              Jeda acak 0–{{ draft.jitterSeconds }} detik ditambahkan. Jangan 0: pengiriman
+              berjarak sama persis justru paling mudah dikenali sebagai robot.
+            </small>
+          </div>
+
+          <div class="form-group full-width">
+            <label class="quiet-toggle">
+              <input type="checkbox" [(ngModel)]="draft.quietHoursEnabled" name="bk-senyap" />
+              <span>Jam senyap — tahan pesan di luar jam kerja</span>
+            </label>
+            <div class="quiet-times">
+              <label class="form-label" for="bk-senyap-mulai">Mulai</label>
+              <input id="bk-senyap-mulai" class="form-input time-input" type="time"
+                     [disabled]="!draft.quietHoursEnabled"
+                     [value]="quietTime('start')"
+                     (change)="onQuietTimeChange('start', $any($event.target).value)" />
+              <label class="form-label" for="bk-senyap-selesai">Selesai</label>
+              <input id="bk-senyap-selesai" class="form-input time-input" type="time"
+                     [disabled]="!draft.quietHoursEnabled"
+                     [value]="quietTime('end')"
+                     (change)="onQuietTimeChange('end', $any($event.target).value)" />
+            </div>
+            <small class="form-hint">
+              Pesan yang jatuh di jam senyap ditahan, bukan dibuang — dikirim otomatis
+              begitu jam senyap berakhir.
+            </small>
+          </div>
+        </div>
+
+        <div class="policy-actions">
+          <button type="button" class="btn-secondary" (click)="restoreDefaults()">
+            Nilai Anjuran
+          </button>
+          <button type="button" class="btn-primary" (click)="save()" [disabled]="saving()">
+            {{ saving() ? 'Menyimpan…' : 'Simpan Batas' }}
+          </button>
+        </div>
+      </div>
+    }
+
+    <!-- Opt-out list. Blocks and spam reports weigh far more than volume, so
+         the people who asked to stop are the ones who must never be messaged. -->
+    <div class="optout-block">
+      <h3 class="optout-title">Berhenti Berlangganan ({{ optOuts().length }})</h3>
+      <p class="form-hint">
+        Nomor yang membalas <strong>STOP</strong> atau <strong>BERHENTI</strong> masuk ke sini
+        otomatis dan tidak lagi menerima notifikasi. Balasan chat dan pesan manual dari admin
+        tetap terkirim. Mereka bisa kembali dengan membalas <strong>MULAI</strong>.
+      </p>
+
+      <div class="optout-add">
+        <input class="form-input" type="text" placeholder="08xx / 62xx — tambah manual"
+               [(ngModel)]="newOptOutPhone" name="bk-optout-phone" />
+        <button type="button" class="btn-secondary" (click)="addOptOut()"
+                [disabled]="saving() || !newOptOutPhone.trim()">Tambah</button>
+      </div>
+
+      @if (optOuts().length) {
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="name-col">Nama</th>
+                <th>Nomor</th>
+                <th>Sumber</th>
+                <th>Tanggal</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of optOuts(); track o.id) {
+                <tr>
+                  <td class="name-col">{{ contactLabel(o) }}</td>
+                  <td>{{ o.phoneNumber }}</td>
+                  <td><span class="status-pill is-muted">{{ sourceLabel(o.source) }}</span></td>
+                  <td>{{ o.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>
+                    <button type="button" class="btn-secondary" (click)="removeOptOut(o)">
+                      Aktifkan lagi
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="text-muted">Belum ada nomor yang berhenti berlangganan.</p>
+      }
+    </div>
+  }
+</section>

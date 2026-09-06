@@ -53,6 +53,100 @@ type WhatsAppMessageLog struct {
 	// ContactID is the id within whichever table matched; meaningless without
 	// ContactType, hence no association.
 	ContactID *uint `json:"contactId"`
+
+	// ── Outbound queue ────────────────────────────────────────────────────
+	// This table IS the send queue: a message is written here with status
+	// "queued" and a worker drains it under the rate policy. One table rather
+	// than a queue plus a log, because the log row has to exist either way and
+	// the existing message screen then shows the backlog for free.
+
+	// ScheduledAt is the earliest this may be sent. Deferral (quiet hours, a
+	// per-contact cap) moves it forward rather than dropping the message.
+	ScheduledAt *time.Time `gorm:"index" json:"scheduledAt"`
+	// SentAt is when WAHA actually accepted it, which is NOT CreatedAt once a
+	// queue exists. Every rate window counts on this column — counting on
+	// created_at would measure enqueue rate and let a backlog burst out at
+	// whatever speed it was written.
+	SentAt *time.Time `gorm:"index" json:"sentAt"`
+	// Attempts guards against a permanently poisoned row retrying forever.
+	Attempts int `json:"attempts"`
+
+	// Media for a queued image. The bytes must survive until the send, so
+	// they travel with the row; cleared once sent so the table does not grow
+	// into a blob store.
+	MediaFilename string  `gorm:"size:128" json:"mediaFilename"`
+	MediaMimeType string  `gorm:"size:64" json:"mediaMimeType"`
+	MediaPayload  *string `gorm:"type:mediumtext" json:"-"`
+}
+
+// WhatsAppSendPolicy is the single-row outbound throttle.
+//
+// WAHA drives an unofficial WhatsApp client, so the account can be banned for
+// looking automated: bursts, machine-perfect timing, messaging at 3am, and
+// above all messaging people who then block or report. None of that is
+// preventable by being careful at the call sites — there are five of them and
+// the dispatcher fires on a clock — so it is enforced in one place that every
+// send has to pass through.
+//
+// Defaults are deliberately timid. A number that has never sent automation
+// before should ramp up over weeks, and the cost of being too slow is a
+// message arriving late, while the cost of being too fast is losing the
+// number.
+type WhatsAppSendPolicy struct {
+	ID uint `gorm:"primaryKey" json:"id"`
+	// Paused is the kill switch: the queue keeps filling, nothing leaves.
+	// Deliberately not "disabled" — messages are held, not discarded, so
+	// pausing during an incident loses nothing.
+	Paused bool `json:"paused"`
+
+	// Burst ceilings over three sliding windows. The per-minute one stops a
+	// loop; the daily one is what actually keeps a young number alive.
+	MaxPerMinute int `json:"maxPerMinute"`
+	MaxPerHour   int `json:"maxPerHour"`
+	MaxPerDay    int `json:"maxPerDay"`
+
+	// Pacing between consecutive sends. The jitter matters as much as the gap:
+	// a message every 10.000s is a stronger automation signal than the volume
+	// itself, so the real gap is MinGapSeconds + rand(0, JitterSeconds).
+	MinGapSeconds int `json:"minGapSeconds"`
+	JitterSeconds int `json:"jitterSeconds"`
+
+	// MaxPerContactPerDay is the anti-annoyance cap, and the one that limits
+	// the damage of a bug: a runaway loop irritates one person a few times
+	// instead of earning a block from all of them.
+	MaxPerContactPerDay int `json:"maxPerContactPerDay"`
+
+	// Quiet hours, as minutes past midnight, wrapping midnight when start >
+	// end. Messages inside the window are held until it ends. Set both equal
+	// to disable.
+	QuietHoursEnabled bool `json:"quietHoursEnabled"`
+	QuietStartMinutes int  `json:"quietStartMinutes"`
+	QuietEndMinutes   int  `json:"quietEndMinutes"`
+
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// WhatsAppSendPolicyRowID is the fixed primary key of the one policy row.
+const WhatsAppSendPolicyRowID = 1
+
+// WhatsAppOptOut records a number that asked to stop receiving automation.
+//
+// Honouring this is the single most effective ban mitigation available: WhatsApp
+// weights blocks and spam reports far above volume, and someone who has asked
+// to be left alone and is messaged anyway is exactly who reports. It suppresses
+// automated notifications only — a reply to a message they just sent, and a
+// deliberate manual send by staff, still go out.
+type WhatsAppOptOut struct {
+	ID uint `gorm:"primaryKey" json:"id"`
+	// Digits only, normalised to 62… so the stored student/user formats all
+	// resolve to one key.
+	PhoneNumber string `gorm:"uniqueIndex;size:24" json:"phoneNumber"`
+	ContactType string `gorm:"size:12" json:"contactType"`
+	ContactName string `gorm:"size:255" json:"contactName"`
+	// Source is "keyword" (they replied STOP) or "manual" (staff added them).
+	Source    string    `gorm:"size:12" json:"source"`
+	Note      string    `gorm:"size:255" json:"note"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // ChatbotConversation holds per-contact AI conversation state.

@@ -15,6 +15,17 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
+
+	// Embeds the IANA timezone database in the binary so $TZ resolves to a
+	// real zone. Load-bearing, not a nicety: the runtime image is alpine with
+	// no tzdata, so without this time.Local is UTC whatever TZ says, and every
+	// wall-clock rule silently runs seven or eight hours off. Quiet hours set
+	// to 21:00-07:00 would hold messages from 04:00 to 14:00 local and release
+	// them overnight — the exact opposite of what was configured — and the
+	// instructors' 06:00 daily schedule would arrive at 13:00. Embedding
+	// rather than installing tzdata keeps the image build hermetic, the same
+	// reason the CA certs are copied from the build stage.
+	_ "time/tzdata"
 )
 
 func main() {
@@ -57,6 +68,8 @@ func main() {
 		&models.ChatbotConversation{},
 		&models.ChatbotMessage{},
 		&models.NotificationSchedule{},
+		&models.WhatsAppSendPolicy{},
+		&models.WhatsAppOptOut{},
 		&models.CourseMaterial{},
 		&models.MaterialFile{},
 		&models.SessionFeedback{},
@@ -69,6 +82,12 @@ func main() {
 	// schedule). Every kind is off until a manager enables it, so this is
 	// silent on a fresh install.
 	handlers.StartNotificationDispatcher()
+
+	// Outbound queue drainer. Every WhatsApp message is enqueued rather than
+	// sent inline, so this goroutine is what actually delivers them — under
+	// the rate limits, jitter and quiet hours that keep an unofficial WhatsApp
+	// account from being banned for looking automated.
+	handlers.StartWhatsAppSender()
 
 	// DDL AutoMigrate cannot express: generated columns, expression-unique
 	// indexes, backfills. Ordered and idempotent.
@@ -336,6 +355,13 @@ func main() {
 		wa.PUT("/config", handlers.UpdateWhatsAppConfig)
 		wa.DELETE("/config", handlers.ResetWhatsAppConfig)
 		wa.POST("/config/test", handlers.TestWhatsAppConfig)
+		// Outbound throttle: the limits, plus what the queue is doing now.
+		wa.GET("/send-policy", handlers.GetSendPolicy)
+		wa.PUT("/send-policy", handlers.UpdateSendPolicy)
+		// Numbers that asked to stop receiving automated messages.
+		wa.GET("/opt-outs", handlers.ListOptOuts)
+		wa.POST("/opt-outs", handlers.CreateOptOut)
+		wa.DELETE("/opt-outs/:id", handlers.DeleteOptOut)
 	}
 
 	// Front-door prefix aliases: the SPA calls /api/auth/* and /api/attendance/*,

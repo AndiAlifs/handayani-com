@@ -3,15 +3,24 @@ package handlers
 // The ONE way to send a WhatsApp message.
 //
 // Every send must go through SendAndLog. Before this existed, each call site
-// hand-rolled the same create-pending → send → update-status → publish dance,
+// hand-rolled the same create-pending / send / update-status / publish dance,
 // and the two automated student messages (link + welcome) simply skipped it —
 // so the message log silently omitted exactly the traffic nobody was watching.
 // Routing every send through one function is what makes "forgot to log"
 // impossible rather than merely discouraged.
+//
+// That single choke point is now also what makes rate limiting possible. These
+// two functions no longer talk to WAHA at all: they ENQUEUE, and waqueue.go's
+// worker drains the queue under the policy in wasendrules.go. Sending inline
+// could never be throttled, because the three messages a closing lesson emits
+// are emitted in one function call and a lesson cannot be made to wait 30
+// seconds to close.
 
 import (
+	"encoding/base64"
 	"errors"
 	"strings"
+	"time"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -138,45 +147,25 @@ func truncateErrorDetail(msg string) string {
 // markFailed records why a send failed, capped to fit, and publishes the row.
 func markFailed(rec *models.WhatsAppMessageLog, err error) {
 	msg := truncateErrorDetail(err.Error())
-	database.DB.Model(rec).Updates(map[string]interface{}{"status": "failed", "error_detail": &msg})
-	rec.Status, rec.ErrorDetail = "failed", &msg
+	database.DB.Model(rec).Updates(map[string]interface{}{"status": statusFailed, "error_detail": &msg})
+	rec.Status, rec.ErrorDetail = statusFailed, &msg
 	publishWAMessage(*rec)
 }
 
-// SendImageAndLog sends an image with a caption and records it like any other
-// message, so a QR-bearing welcome is as visible in the log as a text one.
-// The caption is what gets logged as the content — the image bytes are not
-// worth storing twice, and the caption is what a human reads.
-func SendImageAndLog(chatID, caption, filename, mimeType string, data []byte,
-	context string, refID *uint) (models.WhatsAppMessageLog, error) {
-	rec := newOutboundLog(chatID, caption, context, refID)
-	rec.MessageType = "image"
-	database.DB.Create(&rec)
-
-	client := WA()
-	if client == nil {
-		markFailed(&rec, ErrWANotConfigured)
-		return rec, ErrWANotConfigured
-	}
-	res, err := client.SendImage(chatID, caption, filename, mimeType, data)
-	if err != nil {
-		markFailed(&rec, err)
-		return rec, err
-	}
-	markSent(&rec, res.MessageID())
-	return rec, nil
-}
-
-// newOutboundLog builds the pending row both senders start from.
+// newOutboundLog builds the queued row both senders start from.
 func newOutboundLog(chatID, content, context string, refID *uint) models.WhatsAppMessageLog {
 	who := ResolveContact(chatID)
+	now := time.Now()
 	return models.WhatsAppMessageLog{
-		Direction:    "outbound",
-		ChatID:       chatID,
-		PhoneNumber:  strings.TrimSuffix(chatID, "@c.us"),
-		MessageType:  "text",
-		Content:      content,
-		Status:       "pending",
+		Direction:   "outbound",
+		ChatID:      chatID,
+		PhoneNumber: strings.TrimSuffix(chatID, "@c.us"),
+		MessageType: "text",
+		Content:     content,
+		// Queued, not pending: "pending" means handed to WAHA and awaiting an
+		// ack, which is a different state that the webhook still writes.
+		Status:       statusQueued,
+		ScheduledAt:  &now,
 		Context:      context,
 		ContextRefID: refID,
 		ContactType:  who.Type,
@@ -185,43 +174,85 @@ func newOutboundLog(chatID, content, context string, refID *uint) models.WhatsAp
 	}
 }
 
-// markSent records a successful send and publishes the row.
-func markSent(rec *models.WhatsAppMessageLog, wahaID string) {
-	updates := map[string]interface{}{"status": "sent"}
-	rec.Status = "sent"
-	if wahaID != "" {
-		updates["waha_message_id"] = &wahaID
-		rec.WahaMessageID = &wahaID
+// ErrOptedOut is returned when the recipient has asked to stop receiving
+// automated messages. Callers treat it like any other send failure; the log row
+// records the suppression so a message that was deliberately NOT sent is as
+// visible as one that was.
+var ErrOptedOut = errors.New("nomor ini telah berhenti berlangganan notifikasi")
+
+// honoursOptOut decides whether an opt-out suppresses this context.
+//
+// Automated traffic: yes. A manual send by staff and a chatbot reply: no. Both
+// exceptions are deliberate — someone who texted STOP and then asks a question
+// still wants an answer, and a human choosing to message one person is not the
+// automation the opt-out was about. Suppressing those would make the feature
+// look broken and push people to phone the office instead.
+func honoursOptOut(context string) bool {
+	switch context {
+	case ContextManual, ContextChatbot:
+		return false
 	}
-	database.DB.Model(rec).Updates(updates)
-	publishWAMessage(*rec)
+	return true
 }
 
-// SendAndLog sends text to chatID and records it, whatever the outcome.
+// isOptedOut reports whether a chat id belongs to an unsubscribed number.
+func isOptedOut(chatID string) bool {
+	digits := digitsOnly(chatID)
+	if digits == "" {
+		return false
+	}
+	var n int64
+	database.DB.Model(&models.WhatsAppOptOut{}).
+		Where("phone_number IN ?", whatsAppLookupVariants(digits)).Count(&n)
+	return n > 0
+}
+
+// enqueue writes the row and wakes the worker, or records it as blocked.
 //
-// The log row is created BEFORE the send so a message that fails, or that
-// crashes the process mid-flight, still leaves a trace — a send that is
-// invisible when it breaks is worse than no log at all. Returns the final log
-// record so callers can surface its id.
+// The row is created whatever the outcome, for the same reason the old inline
+// path created it before sending: a message that vanishes without a trace is
+// the failure this log exists to prevent, and "suppressed by opt-out" is
+// something a manager has to be able to see.
+func enqueue(rec *models.WhatsAppMessageLog) (models.WhatsAppMessageLog, error) {
+	if honoursOptOut(rec.Context) && isOptedOut(rec.ChatID) {
+		detail := truncateErrorDetail(ErrOptedOut.Error())
+		rec.Status, rec.ErrorDetail, rec.ScheduledAt = statusBlocked, &detail, nil
+		database.DB.Create(rec)
+		publishWAMessage(*rec)
+		return *rec, ErrOptedOut
+	}
+
+	if err := database.DB.Create(rec).Error; err != nil {
+		return *rec, err
+	}
+	publishWAMessage(*rec)
+	signalSender()
+	return *rec, nil
+}
+
+// SendAndLog queues text for chatID and records it.
+//
+// Returns nil error once the message is QUEUED, not once it is delivered — the
+// send happens later, on the worker, and its outcome lands on the same log row.
+// Callers that used to log a send failure here now see failures only in the
+// message log, which is where a manager looks anyway.
 func SendAndLog(chatID, text, context string, refID *uint) (models.WhatsAppMessageLog, error) {
 	rec := newOutboundLog(chatID, text, context, refID)
-	database.DB.Create(&rec)
+	return enqueue(&rec)
+}
 
-	client := WA()
-	if client == nil {
-		// WAHA unconfigured. Record it as failed rather than dropping the
-		// message silently — "nothing was sent and nobody knows" is the exact
-		// failure this log exists to prevent.
-		markFailed(&rec, ErrWANotConfigured)
-		return rec, ErrWANotConfigured
-	}
-
-	res, err := client.SendText(chatID, text)
-	if err != nil {
-		markFailed(&rec, err)
-		return rec, err
-	}
-
-	markSent(&rec, res.MessageID())
-	return rec, nil
+// SendImageAndLog queues an image with a caption, so a QR-bearing welcome is as
+// visible in the log as a text one.
+//
+// The caption is what gets logged as the content — the image bytes are not
+// worth storing twice, and the caption is what a human reads. The bytes do ride
+// along on the row until the send, since a queued message has to survive a
+// restart without regenerating anything.
+func SendImageAndLog(chatID, caption, filename, mimeType string, data []byte,
+	context string, refID *uint) (models.WhatsAppMessageLog, error) {
+	rec := newOutboundLog(chatID, caption, context, refID)
+	payload := base64.StdEncoding.EncodeToString(data)
+	rec.MessageType = "image"
+	rec.MediaFilename, rec.MediaMimeType, rec.MediaPayload = filename, mimeType, &payload
+	return enqueue(&rec)
 }

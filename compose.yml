@@ -66,6 +66,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:-super-secret-key-default}
       PORT: "8080"
       GIN_MODE: release
+      # Every wall-clock rule in the gateway runs in this zone: quiet hours for
+      # outbound WhatsApp, the instructors' daily schedule, the daily rate
+      # counters, and attendance day boundaries. Kendari is WITA (UTC+8).
+      # Without it the container is UTC and all of those fire eight hours off.
+      TZ: ${TZ:-Asia/Makassar}
       # Where the gateway reverse-proxies the AI endpoints (analyze + rag sync).
       AI_SERVICE_URL: http://ai:8081
       # Origin the student page link is composed from (/s/<token>). Locally the

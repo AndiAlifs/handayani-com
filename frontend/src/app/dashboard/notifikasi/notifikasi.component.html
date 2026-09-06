@@ -5,10 +5,16 @@
       <p class="page-subtitle">
         Semua pesan otomatis yang dikirim sistem ke murid dan instruktur.
         Setiap jenis dimulai dalam keadaan nonaktif — aktifkan hanya yang Anda inginkan.
-        Semua pengiriman tercatat di riwayat pesan WhatsApp.
+        Semua pengiriman tercatat di riwayat pesan WhatsApp dan melewati antrean
+        berbatas di bawah ini.
       </p>
     </div>
   </header>
+
+  <!-- The throttle comes FIRST: it governs every card below it, and a manager
+       enabling notifications needs to see the sending limits before deciding
+       how many to switch on. -->
+  <app-batas-kirim />
 
   @if (error()) {
     <p class="form-error">{{ error() }}</p>

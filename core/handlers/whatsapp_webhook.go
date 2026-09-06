@@ -95,6 +95,20 @@ func WAWebhook(c *gin.Context) {
 		if database.DB.Create(&rec).Error == nil {
 			publishWAMessage(rec)
 		}
+
+		// Opt-out keywords, handled here rather than in the chatbot so they
+		// work with the chatbot switched off: "STOP" has to mean stop whether
+		// or not anything is answering. Honouring it is the strongest ban
+		// mitigation available, since WhatsApp weights blocks and spam reports
+		// far above volume, and the people who report are the ones who asked
+		// to be left alone and were messaged anyway.
+		if optOut, optIn := classifyOptOutMessage(p.Body); optOut {
+			if _, err := recordOptOut(p.From, "keyword", strings.TrimSpace(p.Body)); err != nil {
+				log.Printf("[whatsapp] opt-out for %s failed: %v", p.From, err)
+			}
+		} else if optIn {
+			clearOptOut(p.From)
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

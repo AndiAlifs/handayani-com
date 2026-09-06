@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AttendanceService } from '../../core/services/attendance.service';
+import { BatasKirimComponent } from './batas-kirim/batas-kirim.component';
 
 export interface NotificationSetting {
   type: string;
@@ -34,7 +35,7 @@ export interface NotificationSetting {
 @Component({
   selector: 'app-notifikasi',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, BatasKirimComponent],
   templateUrl: './notifikasi.component.html',
   styleUrl: './notifikasi.component.css',
 })
