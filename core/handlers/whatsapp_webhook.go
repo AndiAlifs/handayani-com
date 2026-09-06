@@ -79,8 +79,6 @@ func WAWebhook(c *gin.Context) {
 		if p.FromMe { // ignore our own messages
 			break
 		}
-		// Phase 1: log inbound only. Chatbot orchestration is Phase 3.
-		// Dedup is enforced by the unique index on waha_message_id.
 		msgID := p.ID
 		// Identify the sender with the same resolver the outbound path uses, so
 		// a conversation reads as a name rather than a bare number in the log.
@@ -92,22 +90,43 @@ func WAWebhook(c *gin.Context) {
 			WahaMessageID: &msgID,
 			ContactType:   who.Type, ContactName: who.Name, ContactID: who.ID,
 		}
-		if database.DB.Create(&rec).Error == nil {
-			publishWAMessage(rec)
+		// The insert IS the dedup, via the unique index on waha_message_id. WAHA
+		// redelivers a webhook it did not get a 200 for, so acting on a message
+		// whose row already exists would answer the same question twice. Bailing
+		// out here makes everything below exactly-once for free.
+		if err := database.DB.Create(&rec).Error; err != nil {
+			break
 		}
+		publishWAMessage(rec)
 
-		// Opt-out keywords, handled here rather than in the chatbot so they
-		// work with the chatbot switched off: "STOP" has to mean stop whether
-		// or not anything is answering. Honouring it is the strongest ban
-		// mitigation available, since WhatsApp weights blocks and spam reports
-		// far above volume, and the people who report are the ones who asked
-		// to be left alone and were messaged anyway.
+		// Opt-out keywords come FIRST, before the assistant sees the message.
+		// Two reasons: "STOP" has to mean stop whether or not anything is
+		// answering, and running it through a model instead would reply with a
+		// cheerful answer about course prices to somebody who just asked to be
+		// left alone. Honouring this is the strongest ban mitigation available,
+		// since WhatsApp weights blocks and spam reports far above volume.
+		//
+		// The confirmation is sent on the chatbot context, which is exempt from
+		// the opt-out suppression — otherwise the acknowledgement that they have
+		// been unsubscribed would itself be blocked by the unsubscribe.
 		if optOut, optIn := classifyOptOutMessage(p.Body); optOut {
 			if _, err := recordOptOut(p.From, "keyword", strings.TrimSpace(p.Body)); err != nil {
 				log.Printf("[whatsapp] opt-out for %s failed: %v", p.From, err)
 			}
+			go sendKeywordAck(p.From, optOutAckText)
+			break
 		} else if optIn {
 			clearOptOut(p.From)
+			go sendKeywordAck(p.From, optInAckText)
+			break
+		}
+
+		// Auto-reply, off unless a manager has switched the assistant on AND
+		// configured a model. In a goroutine because a model call takes seconds
+		// and WAHA is waiting on this response — a slow webhook gets retried,
+		// which is how one question becomes three answers.
+		if AIChatEnabled() {
+			go dispatchChatbot(p)
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})

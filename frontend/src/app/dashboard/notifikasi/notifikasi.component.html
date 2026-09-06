@@ -16,6 +16,12 @@
        how many to switch on. -->
   <app-batas-kirim />
 
+  <!-- The assistant's persona lives beside the templates on purpose: the voice
+       that greets a new student and the voice that answers their question are
+       the same character, and editing them in two places is how they drift
+       into two. -->
+  <app-asisten-ai />
+
   @if (error()) {
     <p class="form-error">{{ error() }}</p>
   }

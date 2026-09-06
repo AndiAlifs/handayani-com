@@ -70,6 +70,7 @@ func main() {
 		&models.NotificationSchedule{},
 		&models.WhatsAppSendPolicy{},
 		&models.WhatsAppOptOut{},
+		&models.AIConfig{},
 		&models.CourseMaterial{},
 		&models.MaterialFile{},
 		&models.SessionFeedback{},
@@ -362,6 +363,20 @@ func main() {
 		wa.GET("/opt-outs", handlers.ListOptOuts)
 		wa.POST("/opt-outs", handlers.CreateOptOut)
 		wa.DELETE("/opt-outs/:id", handlers.DeleteOptOut)
+	}
+
+	// AI assistant settings. Its own group rather than a member of the
+	// whatsapp one because the FastAPI service reads the same row for the
+	// session-analysis feature, which has nothing to do with WhatsApp.
+	ai := r.Group("/api/admin/ai")
+	ai.Use(auth.AuthMiddleware(), auth.ManagerMiddleware())
+	{
+		ai.GET("/config", handlers.GetAIConfig)
+		ai.PUT("/config", handlers.UpdateAIConfig)
+		ai.DELETE("/config", handlers.ResetAIConfig)
+		// Ask the assistant a question here rather than discovering what it
+		// says by letting it answer a real student.
+		ai.POST("/config/test", handlers.TestAIConfig)
 	}
 
 	// Front-door prefix aliases: the SPA calls /api/auth/* and /api/attendance/*,

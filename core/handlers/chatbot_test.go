@@ -79,7 +79,7 @@ func TestReplyToChatbotMessageFallsBackWhenAIDown(t *testing.T) {
 	if err := database.DB.Where("direction = ?", "outbound").First(&logRec).Error; err != nil {
 		t.Fatalf("no outbound log: %v", err)
 	}
-	if logRec.Content != chatbotFallbackText {
+	if logRec.Content != chatbotFallbackText() {
 		t.Errorf("content = %q, want fallback", logRec.Content)
 	}
 	if logRec.Status != statusQueued {

@@ -8,6 +8,7 @@ knowledge base /knowledge-sync serves, reused via rag._build_kb."""
 from fastapi import APIRouter, Depends
 from pymysql.connections import Connection
 
+from ..ai_config import load as load_ai_config
 from ..auth import require_auth
 from ..database import get_db
 from ..models import ChatReply, ChatRequest
@@ -22,4 +23,4 @@ router = APIRouter(prefix="/api/wa", tags=["whatsapp-ai"])
 @router.post("/chat", response_model=ChatReply)
 def chat(body: ChatRequest, _: object = Depends(require_auth), db: Connection = Depends(get_db)):
     kb_markdown, _chunks = _build_kb(db)
-    return chat_reply(body.message, kb_markdown)
+    return chat_reply(body.message, kb_markdown, load_ai_config(db))

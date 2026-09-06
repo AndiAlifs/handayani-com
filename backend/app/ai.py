@@ -1,10 +1,11 @@
-"""Session-note analysis. Uses Gemini 2.5 via the google-genai SDK when
-GEMINI_API_KEY is set; otherwise falls back to a deterministic stub so the
+"""Session-note analysis. Uses Gemini 2.5 via the google-genai SDK when a key is
+configured — in the dashboard's AI settings, else GEMINI_API_KEY — and
+otherwise falls back to a deterministic stub so the
 feature works with zero configuration (graceful degradation, as elsewhere in
 this app)."""
 import json
-import os
 
+from .ai_config import AIConfig, from_env
 from .models import AiAnalysis, Session
 
 _PROMPT = """Anda adalah evaluator instruktur mengemudi di YPA Handayani.
@@ -45,15 +46,23 @@ def _stub(session: Session, raw_notes: str) -> AiAnalysis:
     )
 
 
-def analyze_session_notes(session: Session, raw_notes: str) -> AiAnalysis:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
+def analyze_session_notes(
+    session: Session, raw_notes: str, cfg: AIConfig | None = None
+) -> AiAnalysis:
+    """Summarise a session's notes.
+
+    Takes the same configuration as the chatbot so the key and model named on
+    the settings screen are the ones both AI features use — two sources of
+    truth for "which model does this app run?" is one too many. cfg defaults to
+    the environment for callers with no database handle."""
+    cfg = cfg or from_env()
+    if not cfg.api_key:
         return _stub(session, raw_notes)
     try:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(api_key=cfg.api_key)
         prompt = _PROMPT.format(
             student=session.studentName,
             course=session.courseName,
@@ -62,7 +71,7 @@ def analyze_session_notes(session: Session, raw_notes: str) -> AiAnalysis:
             notes=raw_notes,
         )
         resp = client.models.generate_content(
-            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            model=cfg.model,
             contents=prompt,
             config=types.GenerateContentConfig(response_mime_type="application/json"),
         )

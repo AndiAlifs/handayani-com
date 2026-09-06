@@ -1,0 +1,144 @@
+<section class="ai-card glass-card" [class.is-live]="cfg()?.ready">
+  <div class="ai-head">
+    <div>
+      <h2 class="ai-title">Asisten AI — Balas Otomatis</h2>
+      <p class="ai-why">
+        Saat aktif, pesan masuk dari murid atau calon murid dijawab otomatis oleh Yani,
+        berdasarkan data kursus, harga, instruktur, dan mekanisme SIM di aplikasi ini.
+        Pertanyaan di luar data itu diarahkan ke nomor kantor — Yani tidak menebak.
+      </p>
+    </div>
+
+    <div class="ai-switch-wrap">
+      <span class="ai-switch-label">{{ cfg()?.chatEnabled ? 'Aktif' : 'Nonaktif' }}</span>
+      <label class="switch" aria-label="Aktifkan balas otomatis">
+        <input type="checkbox" [checked]="cfg()?.chatEnabled"
+               [disabled]="saving() || loading()" (change)="toggleEnabled()" />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  @if (error()) { <p class="form-error">{{ error() }}</p> }
+  @if (saved()) { <p class="ai-saved">✓ Tersimpan</p> }
+
+  @if (loading()) {
+    <p class="text-muted">Memuat…</p>
+  }
+
+  @if (!loading() && cfg(); as c) {
+    <p class="ai-state">
+      Status: <span class="status-pill" [ngClass]="statusPill().cls">{{ statusPill().text }}</span>
+      <small class="text-muted">Model: {{ c.model }} ({{ sourceLabel('model') }})</small>
+    </p>
+
+    @if (!c.apiKeySet) {
+      <p class="ai-notice">
+        Belum ada API key Gemini, jadi setiap pesan masuk hanya dibalas teks bawaan
+        yang mengarahkan ke nomor kantor. Masukkan key di bawah untuk mengaktifkan Yani.
+      </p>
+    }
+
+    <button type="button" class="btn-secondary" (click)="toggleExpanded()">
+      {{ expanded() ? 'Sembunyikan pengaturan' : 'Ubah model, key & persona' }}
+    </button>
+
+    @if (expanded()) {
+      <div class="ai-editor">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="ai-model">Model</label>
+            <input id="ai-model" class="form-input" type="text" name="ai-model"
+                   [(ngModel)]="draftModel" placeholder="gemini-2.5-flash" />
+            <small class="form-hint">
+              Kosongkan untuk memakai nilai dari environment. Saat ini: {{ sourceLabel('model') }}.
+            </small>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="ai-key">API key Gemini</label>
+            <input id="ai-key" class="form-input" type="password" name="ai-key"
+                   autocomplete="off"
+                   [(ngModel)]="draftApiKey"
+                   [placeholder]="c.apiKeySet ? 'Tersimpan — isi hanya untuk mengganti' : 'Belum diatur'" />
+            <small class="form-hint">
+              Key tidak pernah ditampilkan kembali. Kotak kosong berarti key lama tetap dipakai;
+              gunakan “Kembalikan Bawaan” untuk menghapusnya.
+            </small>
+          </div>
+
+          <div class="form-group full-width">
+            <label class="form-label" for="ai-contact">Nomor kantor untuk dirujuk</label>
+            <input id="ai-contact" class="form-input" type="text" name="ai-contact"
+                   [(ngModel)]="draftContact" />
+            <small class="form-hint">
+              Dipakai saat jawabannya tidak ada di data, dan pada balasan bawaan ketika AI mati.
+            </small>
+          </div>
+
+          <div class="form-group full-width">
+            <label class="form-label" for="ai-persona">Persona & gaya bicara</label>
+            <textarea id="ai-persona" class="form-input" rows="10" name="ai-persona"
+                      [(ngModel)]="draftPersona"></textarea>
+            <small class="form-hint">
+              Ini bagian prompt yang boleh Anda ubah: siapa Yani dan bagaimana ia berbicara.
+              Aturan yang <strong>tidak</strong> bisa diubah dari sini — hanya menjawab dari data
+              aplikasi, tidak mengarang harga, dan tidak keluar dari topik YPA Handayani —
+              tetap berlaku apa pun isi kotak ini.
+            </small>
+          </div>
+        </div>
+
+        <div class="ai-actions">
+          <button type="button" class="btn-secondary danger" (click)="resetAll()"
+                  [disabled]="saving()">Kembalikan Bawaan</button>
+          <button type="button" class="btn-secondary" (click)="restoreDefaultPersona()">
+            Persona Bawaan
+          </button>
+          <button type="button" class="btn-primary" (click)="save()" [disabled]="saving()">
+            {{ saving() ? 'Menyimpan…' : 'Simpan' }}
+          </button>
+        </div>
+      </div>
+    }
+
+    <!-- Try it here. Discovering what the assistant says by letting it answer a
+         real student is how you find out it invents prices. -->
+    <div class="ai-test">
+      <h3 class="ai-test-title">Uji Coba</h3>
+      <p class="form-hint">
+        Tanya Yani di sini. Tidak ada pesan WhatsApp yang dikirim ke siapa pun.
+      </p>
+      <div class="ai-test-row">
+        <input class="form-input" type="text" name="ai-test-q" [(ngModel)]="testQuestion"
+               placeholder="Berapa biaya kursus SIM A?" />
+        <button type="button" class="btn-secondary" (click)="runTest()" [disabled]="testing()">
+          {{ testing() ? 'Menanyakan…' : 'Tanya' }}
+        </button>
+      </div>
+
+      @if (testError()) { <p class="form-error">{{ testError() }}</p> }
+
+      @if (testResult(); as t) {
+        <div class="ai-reply">
+          <p class="ai-reply-q">{{ t.question }}</p>
+          <pre class="ai-reply-body">{{ t.reply }}</pre>
+          @if (t.grounded) {
+            <p class="ai-reply-meta">
+              <span class="status-pill is-ok">Berdasarkan data</span>
+              <small class="text-muted">{{ t.citations.join(', ') }}</small>
+            </p>
+          } @else {
+            <p class="ai-reply-meta">
+              <span class="status-pill is-warn">Tanpa rujukan data</span>
+              <small class="text-muted">
+                Jawaban ini tidak mengutip data aplikasi — biasanya berarti pertanyaannya
+                di luar basis pengetahuan, atau AI belum aktif dan ini balasan bawaan.
+              </small>
+            </p>
+          }
+        </div>
+      }
+    </div>
+  }
+</section>

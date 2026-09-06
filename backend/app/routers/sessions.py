@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pymysql.connections import Connection
 
 from ..ai import analyze_session_notes
+from ..ai_config import load as load_ai_config
 from ..auth import require_auth
 from ..database import get_db
 from ..models import AiAnalysis, AnalyzeRequest, Session
@@ -88,7 +89,7 @@ def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depe
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
     current = _row_to_session(row)
-    analysis = analyze_session_notes(current, body.rawNotes)
+    analysis = analyze_session_notes(current, body.rawNotes, load_ai_config(db))
     with db.cursor() as cur:
         cur.execute(
             "UPDATE sessions SET raw_notes=%(notes)s, status='completed', "

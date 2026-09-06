@@ -188,4 +188,27 @@ export class AttendanceService {
   deleteOptOut(id: number): Observable<any> {
     return this.http.delete(this.adm(`/whatsapp/opt-outs/${id}`));
   }
+
+  // ── AI assistant (WhatsApp auto-reply) ─────────────────────────────────
+  // Model, key and persona. The key is write-only: GET reports only whether
+  // one is set, and a blank apiKey on PUT means "leave unchanged", so saving
+  // the persona cannot wipe the key the form was never shown.
+  getAIConfig(): Observable<any> {
+    return this.http.get(this.adm('/ai/config'));
+  }
+  updateAIConfig(d: {
+    chatEnabled?: boolean;
+    model?: string;
+    apiKey?: string;
+    persona?: string;
+    contactInfo?: string;
+  }): Observable<any> {
+    return this.http.put(this.adm('/ai/config'), d);
+  }
+  resetAIConfig(): Observable<any> {
+    return this.http.delete(this.adm('/ai/config'));
+  }
+  testAIConfig(message?: string): Observable<any> {
+    return this.http.post(this.adm('/ai/config/test'), { message: message ?? '' });
+  }
 }
