@@ -76,15 +76,30 @@ var NotificationCatalog = []NotificationKind{
 		Trigger:      TriggerEvent,
 		Placeholders: studentBasicTokens,
 		SendsQR:      true,
-		Default: `Selamat datang siswa baru {nama} di YPA Handayani Kendari pada kursus {kursus}.
-Saya {instruktur}, yang akan membantu Anda selama program kursus.
+		// Introduces the sender as Yani, the assistant — NOT as the instructor.
+		// The old wording opened with "Saya {instruktur}", which claimed a
+		// personal message from a named member of staff who had not written it
+		// and would not see the reply. Naming the automation is both honest and
+		// clearer: a student who knows they are talking to an assistant asks
+		// about schedules and quota here, and saves the personal questions for
+		// their actual instructor.
+		Default: `Selamat datang di YPA Handayani Kendari, {nama}!
+Anda terdaftar pada kursus {kursus}.
 
-Melalui akun ini Anda akan menerima notifikasi seperti pengingat jadwal kelas, catatan dari instruktur, dan informasi lainnya yang dapat Anda tanyakan.
+Saya Yani, asisten AI dari YPA Handayani. Lewat akun ini saya akan:
+• mengingatkan jadwal kelas Anda sebelum sesi dimulai
+• mengirim materi dan catatan dari instruktur
+• mengabarkan sisa kuota belajar Anda
+• menyampaikan hasil penilaian setiap sesi
 
-Simpan QR di atas — tunjukkan ke instruktur setiap sesi. Halaman belajar Anda:
+Instruktur pendamping Anda: {instruktur}.
+
+Simpan QR di atas — tunjukkan ke instruktur setiap kali sesi dimulai. Halaman belajar Anda:
 {link}
 
-Semoga sukses selama pembelajaran. Jika ada yang ingin ditanyakan, hubungi saya ya.`,
+Ada yang ingin ditanyakan soal jadwal, materi, atau kuota? Kirim pesan saja di chat ini kapan saja, nanti saya dan tim YPA Handayani bantu jawab.
+
+Semoga lancar dan sukses belajarnya! 🙏`,
 	},
 	{
 		Type:         NotifyStudentLink,

@@ -312,21 +312,55 @@ Placeholders, substituted at send time:
 Unknown tokens are left as-is rather than erroring — a typo in the template must
 not silence the welcome entirely.
 
-Shipped default (Indonesian, the product's default language):
+Shipped default (Indonesian, the product's default language). **Revised
+2026-09-06** — see the note below on who the message says it is from:
 
 ```
-Selamat datang siswa baru {nama} di YPA Handayani Kendari pada kursus {kursus}.
-Saya {instruktur}, yang akan membantu Anda selama program kursus.
+Selamat datang di YPA Handayani Kendari, {nama}!
+Anda terdaftar pada kursus {kursus}.
 
-Melalui akun ini Anda akan menerima notifikasi seperti pengingat jadwal kelas,
-catatan dari instruktur, dan informasi lainnya.
+Saya Yani, asisten AI dari YPA Handayani. Lewat akun ini saya akan:
+• mengingatkan jadwal kelas Anda sebelum sesi dimulai
+• mengirim materi dan catatan dari instruktur
+• mengabarkan sisa kuota belajar Anda
+• menyampaikan hasil penilaian setiap sesi
 
-Halaman belajar Anda: {link}
-Tunjukkan QR di halaman itu ke instruktur setiap sesi, dan simpan tangkapan
-layarnya agar tetap bisa dipakai tanpa internet.
+Instruktur pendamping Anda: {instruktur}.
 
-Semoga sukses selama pembelajaran. Jika ada yang ingin ditanyakan, hubungi saya ya.
+Simpan QR di atas — tunjukkan ke instruktur setiap kali sesi dimulai.
+Halaman belajar Anda:
+{link}
+
+Ada yang ingin ditanyakan soal jadwal, materi, atau kuota? Kirim pesan saja di
+chat ini kapan saja, nanti saya dan tim YPA Handayani bantu jawab.
+
+Semoga lancar dan sukses belajarnya!
 ```
+
+**Who the message is from.** The original wording opened with `Saya
+{instruktur}` — presenting an automated message as a personal note from a named
+member of staff who had not written it and would not see the reply. It now
+introduces the automation by name instead. That is more honest, and it is also
+clearer for the student: knowing they are talking to an assistant, they ask
+about schedules and quota here and save the personal questions for their actual
+instructor, who is still named in the message.
+
+`{instruktur}` therefore stays in the placeholder set and stays in the default
+wording — as *"Instruktur pendamping Anda"*, a fact about their course rather
+than a claim about the sender.
+
+**The invitation to reply is answered by people, not by the bot.** The inbound
+webhook logs student replies (visible on the WhatsApp message screen), but
+`chatbotDispatch` is defined and never invoked — auto-reply is built and not
+wired up. So enabling this notification commits someone to watching inbound
+messages. Wording it as *"saya dan tim YPA Handayani bantu jawab"* rather than
+promising an instant answer keeps that true either way.
+
+**Length.** The welcome is a `SendsQR` kind, so the template travels as a
+WhatsApp *image caption*, which is more tightly limited than a text body. The
+shipped default renders to ~730 characters with realistic values; a much longer
+one risks being rejected by WAHA (which surfaces as a `failed` row in the
+message log, not a silent drop).
 
 ### 11.3 Behaviour
 
