@@ -717,7 +717,42 @@ func AdminListInstructors(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data instruktur"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": instructors})
+
+	// course_ids lets the murid form narrow the instructor picker to whoever
+	// actually teaches the chosen course. Embedded here rather than making the
+	// screen call /api/instructors as well: it already reads this endpoint,
+	// and two roster requests could disagree with each other mid-edit.
+	//
+	// An instructor with no mapping yet gets an empty list, which the frontend
+	// reads as "not restricted to any course" rather than "teaches nothing" —
+	// otherwise enabling this feature would empty every picker until somebody
+	// mapped all the courses by hand.
+	byInstructor := map[uint][]uint{}
+	if len(instructors) > 0 {
+		ids := make([]uint, 0, len(instructors))
+		for _, u := range instructors {
+			ids = append(ids, u.ID)
+		}
+		mappings := make([]models.InstructorCourse, 0)
+		database.DB.Where("instructor_id IN ?", ids).Find(&mappings)
+		for _, m := range mappings {
+			byInstructor[m.InstructorID] = append(byInstructor[m.InstructorID], m.CourseID)
+		}
+	}
+
+	type instructorRow struct {
+		models.User
+		CourseIDs []uint `json:"course_ids"`
+	}
+	rows := make([]instructorRow, 0, len(instructors))
+	for _, u := range instructors {
+		list := byInstructor[u.ID]
+		if list == nil {
+			list = []uint{}
+		}
+		rows = append(rows, instructorRow{User: u, CourseIDs: list})
+	}
+	c.JSON(http.StatusOK, gin.H{"data": rows})
 }
 
 type InstructorLoadRow struct {

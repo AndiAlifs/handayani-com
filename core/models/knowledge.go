@@ -10,15 +10,32 @@ package models
 // tables via the explicit gorm column tags below.
 
 // Course — courses table (PRD Epic 2).
+//
+// duration_value and image_name were added later; they live in
+// backend/schema.sql for fresh installs and in a guarded migration step for
+// populated ones. Safe to add because the AI service projects explicit column
+// names from this table (backend/app/routers/rag.py) rather than SELECT *.
 type Course struct {
-	ID              uint   `gorm:"column:id;primaryKey" json:"id"`
-	Category        string `gorm:"column:category" json:"category"`
-	ProgramType     string `gorm:"column:program_type" json:"programType"`
-	Specifics       string `gorm:"column:specifics" json:"specifics"`
-	Duration        string `gorm:"column:duration" json:"duration"`
+	ID          uint   `gorm:"column:id;primaryKey" json:"id"`
+	Category    string `gorm:"column:category" json:"category"`
+	ProgramType string `gorm:"column:program_type" json:"programType"`
+	Specifics   string `gorm:"column:specifics" json:"specifics"`
+	// Duration is the rendered display string ("24 jam", "10 Pertemuan"). It is
+	// written from DurationValue by the course handler, which is its only
+	// writer, so the two cannot drift. Kept as a column rather than derived at
+	// read time because the RAG knowledge-sync reads it straight from MySQL.
+	Duration string `gorm:"column:duration" json:"duration"`
+	// DurationValue is the numeric truth, in the unit its category declares —
+	// hours for mengemudi, meetings for everything else. 0 means a legacy row
+	// whose Duration is free text nobody has re-entered yet.
+	DurationValue   int    `gorm:"column:duration_value" json:"durationValue"`
 	Price           int64  `gorm:"column:price" json:"price"`
 	RegistrationFee int64  `gorm:"column:registration_fee" json:"registrationFee"`
 	Remarks         string `gorm:"column:remarks" json:"remarks"`
+	// ImageName is a stored upload name under the material-file directory, not
+	// the uploader's filename. Blank falls back to the category image and then
+	// to a bundled asset, so a catalogue with no uploads still renders.
+	ImageName string `gorm:"column:image_name" json:"imageName"`
 }
 
 func (Course) TableName() string { return "courses" }

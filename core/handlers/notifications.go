@@ -59,7 +59,7 @@ type NotificationKind struct {
 // Placeholder sets. Named rather than inlined so the same audience always
 // offers the same tokens.
 var (
-	studentSessionTokens = []string{"{nama}", "{instruktur}", "{kursus}", "{tanggal}", "{jam}", "{materi}", "{pertemuan}", "{sisa_kuota}"}
+	studentSessionTokens = []string{"{nama}", "{instruktur}", "{kursus}", "{tanggal}", "{jam}", "{materi}", "{pertemuan}", "{sisa_kuota}", "{satuan_kuota}"}
 	studentBasicTokens   = []string{"{nama}", "{instruktur}", "{kursus}", "{link}"}
 )
 
@@ -145,7 +145,7 @@ Materi hari ini: {materi}`,
 		Trigger:      TriggerEvent,
 		Placeholders: studentSessionTokens,
 		Default: `Terima kasih {nama}, pertemuan ke-{pertemuan} sudah selesai.
-Sisa kuota Anda: {sisa_kuota} jam.`,
+Sisa kuota Anda: {sisa_kuota} {satuan_kuota}.`,
 	},
 	{
 		Type:         NotifyFeedbackRequest,
@@ -181,7 +181,7 @@ Komentar: {komentar}`,
 		// in the UI so the number never reads as minutes.
 		UsesLeadTime:       true,
 		DefaultLeadMinutes: 4,
-		Default: `Halo {nama}, sisa kuota belajar Anda tinggal {sisa_kuota} jam.
+		Default: `Halo {nama}, sisa kuota belajar Anda tinggal {sisa_kuota} {satuan_kuota}.
 Hubungi kantor YPA Handayani untuk menambah kuota agar jadwal Anda tidak terputus.`,
 	},
 	{

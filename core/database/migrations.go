@@ -273,6 +273,41 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		name: "add courses.duration_value and courses.image_name",
+		run: func(db *gorm.DB) error {
+			// The `courses` table's DDL belongs to backend/schema.sql (the AI
+			// service reads it), so it is deliberately absent from
+			// AutoMigrate — which is why these two columns need a step here
+			// rather than arriving with the model.
+			//
+			// Adding columns is safe for the Python side: rag.py projects
+			// explicit column names rather than SELECT *, so it ignores them.
+			if !hasColumn(db, "courses", "duration_value") {
+				if err := db.Exec(`ALTER TABLE courses
+					ADD COLUMN duration_value INT NOT NULL DEFAULT 0`).Error; err != nil {
+					return err
+				}
+				// Recover the number from the legacy free-text duration
+				// ("10 Pertemuan", "24 jam") so existing rows open in the
+				// course form with their value filled in rather than blank.
+				// Left at 0 when there is no leading integer to find, which
+				// the form reads as "not yet re-entered".
+				if err := db.Exec(`UPDATE courses
+					SET duration_value = CAST(duration AS UNSIGNED)
+					WHERE duration REGEXP '^[0-9]+'`).Error; err != nil {
+					return err
+				}
+			}
+			if !hasColumn(db, "courses", "image_name") {
+				if err := db.Exec(`ALTER TABLE courses
+					ADD COLUMN image_name VARCHAR(128) NOT NULL DEFAULT ''`).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 func isMySQL(db *gorm.DB) bool {

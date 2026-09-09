@@ -111,6 +111,11 @@ type publicStudentPage struct {
 	InstructorName      string            `json:"instructor_name"`
 	RemainingQuotaHours float64           `json:"remaining_quota_hours"`
 	TotalQuotaHours     float64           `json:"total_quota_hours"`
+	// QuotaUnit is 'jam' or 'pertemuan'. Sent because this page does NOT go
+	// through ApiService and has no catalogue of its own to derive it from —
+	// and telling a sewing student they have "8 jam" left is exactly the kind
+	// of fabricated number this page is built to avoid.
+	QuotaUnit string `json:"quota_unit"`
 	IsActive            bool              `json:"is_active"`
 	NextLesson          *publicNextLesson `json:"next_lesson"`
 	Sessions            []publicSession   `json:"sessions"`
@@ -302,6 +307,7 @@ func buildPublicStudentPage(student models.Student) publicStudentPage {
 		Name:                student.Name,
 		RemainingQuotaHours: student.RemainingQuotaHours,
 		TotalQuotaHours:     student.TotalQuotaHours,
+		QuotaUnit:           QuotaUnitFor(student),
 		IsActive:            student.IsActive,
 		Sessions:            []publicSession{},
 	}

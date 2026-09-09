@@ -141,6 +141,11 @@ func studentVars(student models.Student) notifyVars {
 		"{kursus}":     courseName(student),
 		"{link}":       link,
 		"{sisa_kuota}": hoursText(student.RemainingQuotaHours),
+		// The unit is a token rather than literal text in the templates
+		// because it varies per student: a driving student's balance is in
+		// hours, a sewing student's is in meetings, and "Sisa kuota Anda: 8
+		// jam" is simply wrong for the second one.
+		"{satuan_kuota}": QuotaUnitFor(student),
 	}
 }
 

@@ -39,11 +39,14 @@ func planDurationHours(startTime, endTime string) float64 {
 	return roundTo2(hours)
 }
 
-// committedHours totals the hours already promised to scheduled lessons.
-func committedHours(slots []lessonSlot) float64 {
+// committedHours totals what is already promised to scheduled lessons, in the
+// student's quota unit — clock hours under 'jam', one per lesson under
+// 'pertemuan'. The name is kept for continuity with the column it reserves
+// against; see PlanCommitmentFor.
+func committedHours(unit string, slots []lessonSlot) float64 {
 	total := 0.0
 	for _, s := range slots {
-		total += planDurationHours(s.StartTime, s.EndTime)
+		total += PlanCommitmentFor(unit, s.StartTime, s.EndTime)
 	}
 	return roundTo2(total)
 }
@@ -56,8 +59,8 @@ func committedHours(slots []lessonSlot) float64 {
 // hours over and over, promising a student more lessons than they had paid for.
 // Clamped at zero so an already over-committed student reads as full rather
 // than negative.
-func availableQuota(remainingQuotaHours float64, slots []lessonSlot) float64 {
-	available := roundTo2(remainingQuotaHours - committedHours(slots))
+func availableQuota(unit string, remainingQuotaHours float64, slots []lessonSlot) float64 {
+	available := roundTo2(remainingQuotaHours - committedHours(unit, slots))
 	if available < 0 {
 		return 0
 	}
@@ -89,5 +92,5 @@ func availableQuotaHoursFor(student models.Student) (float64, error) {
 	for _, p := range plans {
 		slots = append(slots, lessonSlot{StartTime: p.StartTime, EndTime: p.EndTime})
 	}
-	return availableQuota(student.RemainingQuotaHours, slots), nil
+	return availableQuota(QuotaUnitFor(student), student.RemainingQuotaHours, slots), nil
 }

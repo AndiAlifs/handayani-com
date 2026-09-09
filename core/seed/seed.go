@@ -25,6 +25,7 @@ func RunAll() {
 	SeedInstructorStudentsAndPlans()
 	SeedAttendanceRecords()
 	SeedSystemSettings()
+	SeedCourseCategories()
 	log.Println("Database seeding completed!")
 }
 

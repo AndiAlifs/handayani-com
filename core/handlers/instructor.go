@@ -322,6 +322,13 @@ func EndStudentSession(c *gin.Context) {
 		}
 	}
 
+	// Resolved outside the transaction on purpose: it reads two other tables,
+	// and holding a row lock while doing so buys nothing — the unit is fixed
+	// for as long as anyone is enrolled (UpdateCourseCategory refuses to change
+	// it while a category has active students), so it cannot shift underneath
+	// this handler.
+	unit := QuotaUnitFor(student)
+
 	if err := database.DB.Transaction(func(tx *gorm.DB) error {
 		// Lock the student row inside the transaction and recompute the deduction
 		// from the locked remaining quota. Two concurrent session-ends for the
@@ -334,7 +341,7 @@ func EndStudentSession(c *gin.Context) {
 			Where("id = ?", session.StudentID).First(&locked).Error; err != nil {
 			return err
 		}
-		deducted := ComputeDeduction(checkIn, checkOut, locked.RemainingQuotaHours)
+		deducted := DeductionFor(unit, checkIn, checkOut, locked.RemainingQuotaHours)
 
 		// Conditional on the session still being open, because the read that
 		// found it happened OUTSIDE this transaction. A double-submitted

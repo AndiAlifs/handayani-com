@@ -12,9 +12,15 @@ CREATE TABLE IF NOT EXISTS courses (
   program_type     VARCHAR(32)  NOT NULL,
   specifics        VARCHAR(255) NOT NULL,
   duration         VARCHAR(64)  NOT NULL,
+  -- duration_value is the numeric truth in the unit the category declares
+  -- (hours for mengemudi, meetings otherwise); duration is the rendered string
+  -- the Go course handler writes from it. See course_categories.quota_unit.
+  duration_value   INT          NOT NULL DEFAULT 0,
   price            BIGINT       NOT NULL DEFAULT 0,
   registration_fee BIGINT       NOT NULL DEFAULT 0,
   remarks          VARCHAR(255) NOT NULL DEFAULT '',
+  -- Generated upload name, never the uploader's filename.
+  image_name       VARCHAR(128) NOT NULL DEFAULT '',
   created_at       TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
   updated_at       TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;

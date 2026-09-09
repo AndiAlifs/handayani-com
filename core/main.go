@@ -74,6 +74,10 @@ func main() {
 		&models.CourseMaterial{},
 		&models.MaterialFile{},
 		&models.SessionFeedback{},
+		&models.CourseCategory{},
+		&models.InstructorProfile{},
+		&models.InstructorScheduleSlot{},
+		&models.InstructorCourse{},
 	)
 
 	// Seed database with initial data
@@ -287,6 +291,10 @@ func main() {
 	// are manager-only, matching the CRM/sessions groups below.
 	r.GET("/api/courses", handlers.ListCourses)
 	r.GET("/api/mechanisms", handlers.ListMechanisms)
+	// Category master: public because the landing page reads its icons,
+	// taglines and tab order. Course artwork is public for the same reason.
+	r.GET("/api/course-categories", handlers.ListCourseCategories)
+	r.GET("/api/courses/:id/image", handlers.GetCourseImage)
 
 	courses := r.Group("/api/courses")
 	courses.Use(auth.AuthMiddleware(), auth.ManagerMiddleware())
@@ -294,6 +302,32 @@ func main() {
 		courses.POST("", handlers.CreateCourse)
 		courses.PUT("/:id", handlers.UpdateCourse)
 		courses.DELETE("/:id", handlers.DeleteCourse)
+		courses.POST("/:id/image", handlers.UploadCourseImage)
+	}
+
+	categories := r.Group("/api/course-categories")
+	categories.Use(auth.AuthMiddleware(), auth.ManagerMiddleware())
+	{
+		categories.POST("", handlers.CreateCourseCategory)
+		categories.PUT("/:id", handlers.UpdateCourseCategory)
+		categories.DELETE("/:id", handlers.DeleteCourseCategory)
+	}
+
+	// Instructors. The landing page's masked read is public; everything else
+	// is manager-only. Before this group existed the dashboard's schedule PUT
+	// 404'd and ApiService silently echoed the payload back, so the grid
+	// looked saved and nothing was ever written.
+	r.GET("/api/instructors/schedule/public", handlers.ListPublicInstructorSchedules)
+
+	instructors := r.Group("/api/instructors")
+	instructors.Use(auth.AuthMiddleware(), auth.ManagerMiddleware())
+	{
+		instructors.GET("", handlers.ListInstructors)
+		instructors.GET("/schedule", handlers.ListInstructorSchedules)
+		instructors.POST("", handlers.CreateInstructor)
+		instructors.PUT("/:id", handlers.UpdateInstructor)
+		instructors.DELETE("/:id", handlers.DeleteInstructor)
+		instructors.PUT("/:id/schedule", handlers.UpdateInstructorSchedule)
 	}
 
 	mechanisms := r.Group("/api/mechanisms")
