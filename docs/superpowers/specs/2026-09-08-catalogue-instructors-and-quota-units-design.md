@@ -1,7 +1,7 @@
 # Course catalogue, one instructor list, and quota units
 
 **Date:** 2026-09-08
-**Status:** approved, in implementation
+**Status:** implemented
 
 ## 1. Problem
 
@@ -207,6 +207,92 @@ murid (6, 8) → CRM (4) → materi (10) → i18n (5).
 
 The first three unblock items 1, 3 and 7. The instructor merge is the largest
 single piece and carries 2, 6 and 9 between them.
+
+## 8.1 What the live run found
+
+Three bugs, all in code that unit tests passed.
+
+**The duration backfill failed on the real data.** Under strict mode MySQL
+rejects `CAST('10 Pertemuan' AS UNSIGNED)` rather than taking the leading
+digits. Worse, the step chained the two column additions, so the failure took
+`image_name` down with it *and* could never retry — `duration_value` existed by
+then, so the next boot skipped the whole guarded block. Each column is now
+added independently, the backfill is guarded on rows remaining rather than on
+the column being new, and `REGEXP_SUBSTR` extracts the digits first. Recovered
+50 courses.
+
+**Hiding an instructor did nothing.** GORM omits a zero-value field carrying a
+`gorm:"default:..."` tag from both the INSERT and the `ON DUPLICATE KEY
+UPDATE`, so `false` never reached the database and `is_public` kept its default
+of true. The flag could be set but never cleared. `CourseCategory.IsActive` had
+the same trap on create — its update path uses a column-scoped map, which is
+why only create was affected. Both tags are gone; the defaults live in code,
+where the handlers already applied them. `catalogflags_test.go` was confirmed
+to fail with the tag restored.
+
+**Deleting an instructor returned a bare 500.** `students.instructor_id` carries
+a real foreign key (`fk_students_instructor`), so the delete cannot succeed for
+anyone who has ever taught — but the guard only checked *active* students, so an
+instructor with archived students passed it and hit MySQL error 1451. It now
+refuses with an explanation and points at hiding them instead, which is the
+better answer regardless: their students' sessions are a taught-hours ledger
+that payroll and the student's own history both read.
+
+## 8.2 Verified live
+
+Against the running compose stack, through the gateway:
+
+- **Categories:** seeded five, and **adopted five more already in use**
+  (Tata Boga, Kecantikan, Otomotif, Las, Bahasa Jepang) — the case §2's
+  adoption pass exists for. Duplicate names refused, unknown icons refused,
+  unknown units refused, delete refused while courses reference the name.
+- **Rename cascade:** renaming a category moved its course and left an
+  unrelated category's courses alone.
+- **Quota units, end to end:** a `pertemuan` student's closed session deducted
+  **exactly 1** and the balance went 10 → 9; an `jam` student's instant session
+  deducted ~0. The course's `duration` string rendered from the unit
+  ("10 Pertemuan" vs "24 Jam").
+- **The unit guard** refused a change against a live enrolled student and left
+  the stored unit untouched. Note it is scoped to *active enrolled* students, so
+  a category whose students all have `course_id = NULL` — which is every
+  current student, the personalized-programme case — is not protected by it.
+  Those students resolve to hours anyway, so nothing is misread.
+- **Schedule:** the save persisted, returned the full 21-cell matrix, dropped an
+  off-grid slot, and a repeated save left 21 cells rather than accumulating —
+  the unique index doing its job.
+- **Masking:** a booked slot read "Terisi" publicly with the student's name and
+  the instructor's username absent from the payload.
+- **Instructor accounts:** duplicate username 409, missing password 400, short
+  password 400, username with a space 400; the created instructor could log in;
+  a blank password on update left the old one working.
+- **Course images:** upload stored under a generated name, served publicly,
+  bytes matched; a PDF was refused even though the pre-read pipeline accepts
+  one; a course with no image 404s rather than serving a placeholder.
+- Go: 8/8 packages, vet clean. Angular: builds, 38/38 specs,
+  `npm run audit:css` 23 unreachable (down from 24 pre-existing).
+
+All test state removed afterwards: two students, one instructor and its
+profile/slots/mapping, two sessions, two test categories and courses, and the
+two queued welcome messages addressed to the fake numbers those students
+carried — the drainer would otherwise have kept retrying them. Nine real
+instructors and 36 real students confirmed untouched.
+
+**Not verified:** the UI itself. The in-app browser in this environment cannot
+reach the host's published ports, so the screens were checked by build, unit
+tests and the CSS audit rather than by driving them.
+
+## 8.3 Noticed, not changed
+
+`angular.json` configures no `fileReplacements`, so `environment.prod.ts`
+(`apiBaseUrl: ''`) is never used and every build — including the Docker one —
+ships `http://localhost:8080`. That works on the dev machine because the port
+is published, and it is outside this work order, but it means the container
+image only functions from that machine.
+
+The five adopted categories default to the `book` icon and the `jam` unit,
+because guessing the unit is the one mistake here that corrupts balances. They
+need their real icons, taglines and units set on the kategori screen; the unit
+is still changeable while nobody is enrolled in them.
 
 ## 9. Deliberately not built
 
