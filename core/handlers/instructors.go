@@ -424,12 +424,26 @@ func UpdateInstructor(c *gin.Context) {
 	c.JSON(http.StatusOK, oneInstructor(user.ID))
 }
 
-// DeleteInstructor refuses while the instructor still has active students.
+// DeleteInstructor refuses whenever the instructor has any teaching history.
 //
-// Deleting anyway would leave those students pointing at a user that no longer
-// exists: their sessions could not be opened, their schedule notifications
-// would fail, and the roster would show an instructor called "—". Reassign
-// them first — AdminReassignStudent exists for exactly this.
+// Two separate refusals, because they have different remedies:
+//
+//   - Active students: reassign them first. AdminReassignStudent exists for
+//     exactly this, and deleting would leave them pointing at a user that no
+//     longer exists — no sessions could be opened for them, their schedule
+//     notifications would fail, and the roster would show an instructor
+//     called "—".
+//
+//   - Any student row at all, active or archived: `students.instructor_id`
+//     carries a real foreign key (fk_students_instructor), so the delete
+//     cannot succeed regardless. It used to surface as a bare 500 from
+//     MySQL error 1451. More to the point, those students' sessions are a
+//     taught-hours ledger that payroll and the student's own history both
+//     read, so the instructor's identity has to survive. Hiding them from
+//     the landing page (isPublic) is the real answer, and is what this says.
+//
+// Soft-deleted students are counted too: the row still exists, so the
+// constraint still holds.
 func DeleteInstructor(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
@@ -443,17 +457,34 @@ func DeleteInstructor(c *gin.Context) {
 		return
 	}
 
-	var students int64
+	var active int64
 	if err := database.DB.Model(&models.Student{}).
 		Where("instructor_id = ? AND is_active = ? AND deleted_at IS NULL", user.ID, true).
-		Count(&students).Error; err != nil {
+		Count(&active).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa murid"})
 		return
 	}
-	if students > 0 {
+	if active > 0 {
 		c.JSON(http.StatusConflict, gin.H{
 			"error": "Instruktur ini masih memegang murid aktif. Pindahkan muridnya ke instruktur " +
 				"lain terlebih dahulu.",
+		})
+		return
+	}
+
+	// Unscoped: a soft-deleted student still holds the foreign key.
+	var everTaught int64
+	if err := database.DB.Unscoped().Model(&models.Student{}).
+		Where("instructor_id = ?", user.ID).Count(&everTaught).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa riwayat murid"})
+		return
+	}
+	if everTaught > 0 {
+		c.JSON(http.StatusConflict, gin.H{
+			"error": "Instruktur ini punya riwayat mengajar, jadi datanya tidak bisa dihapus — " +
+				"riwayat sesi dan perhitungan jam mengajar muridnya masih merujuk ke akun ini. " +
+				"Hilangkan tanda \"tampilkan di landing page\" pada instruktur ini agar tidak " +
+				"tampil ke publik.",
 		})
 		return
 	}

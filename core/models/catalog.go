@@ -53,9 +53,13 @@ type CourseCategory struct {
 	// QuotaUnit is 'jam' or 'pertemuan'. Effectively immutable once students
 	// are enrolled — changing it would silently reinterpret their balances,
 	// so UpdateCourseCategory refuses. See the design spec §4.1.
-	QuotaUnit string    `gorm:"type:varchar(16);default:'jam'" json:"quotaUnit"`
-	SortOrder int       `json:"sortOrder"`
-	IsActive  bool      `gorm:"default:true" json:"isActive"`
+	QuotaUnit string `gorm:"type:varchar(16);default:'jam'" json:"quotaUnit"`
+	SortOrder int    `json:"sortOrder"`
+	// IsActive carries no `default` tag, for the same reason IsPublic below
+	// does not: GORM omits a zero-value field that has one, so creating a
+	// category as hidden would silently have created a visible one. The
+	// seeder sets it explicitly and the form always sends it.
+	IsActive  bool      `json:"isActive"`
 	CreatedAt time.Time `json:"-"`
 	UpdatedAt time.Time `json:"-"`
 }
@@ -76,9 +80,15 @@ type InstructorProfile struct {
 	Vehicle      string `gorm:"type:varchar(64)" json:"vehicle"`
 	Transmission string `gorm:"type:varchar(16)" json:"transmission"`
 	// IsPublic controls whether this instructor appears on the landing page.
-	// Default true: the roster is the point of that section, and an instructor
-	// who should be hidden is the exception.
-	IsPublic  bool      `gorm:"default:true" json:"isPublic"`
+	// The default (true) is applied in code, by the handler when the field is
+	// absent and by loadInstructors when there is no profile row at all — NOT
+	// by a `gorm:"default:true"` tag.
+	//
+	// That tag is load-bearing in its absence: GORM omits a zero-value field
+	// that carries a `default`, so `false` was silently dropped from both the
+	// insert and the upsert. The flag could be set but never cleared, and an
+	// instructor a manager had hidden stayed on the landing page.
+	IsPublic  bool      `json:"isPublic"`
 	UpdatedAt time.Time `json:"-"`
 }
 

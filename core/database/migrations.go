@@ -283,19 +283,16 @@ var migrations = []migration{
 			//
 			// Adding columns is safe for the Python side: rag.py projects
 			// explicit column names rather than SELECT *, so it ignores them.
+			//
+			// The two columns are added independently, and the backfill is
+			// guarded on there being rows left to fill rather than on the
+			// column being new. An earlier version chained them, so when the
+			// backfill failed it took image_name down with it AND could never
+			// retry — duration_value existed by then, so the next boot skipped
+			// the whole block.
 			if !hasColumn(db, "courses", "duration_value") {
 				if err := db.Exec(`ALTER TABLE courses
 					ADD COLUMN duration_value INT NOT NULL DEFAULT 0`).Error; err != nil {
-					return err
-				}
-				// Recover the number from the legacy free-text duration
-				// ("10 Pertemuan", "24 jam") so existing rows open in the
-				// course form with their value filled in rather than blank.
-				// Left at 0 when there is no leading integer to find, which
-				// the form reads as "not yet re-entered".
-				if err := db.Exec(`UPDATE courses
-					SET duration_value = CAST(duration AS UNSIGNED)
-					WHERE duration REGEXP '^[0-9]+'`).Error; err != nil {
 					return err
 				}
 			}
@@ -305,6 +302,33 @@ var migrations = []migration{
 					return err
 				}
 			}
+
+			// Recover the number from the legacy free-text duration
+			// ("10 Pertemuan", "3 Bulan") so existing rows open in the course
+			// form with their value filled in rather than blank. Rows with no
+			// leading integer stay at 0, which the form reads as "not yet
+			// re-entered".
+			//
+			// REGEXP_SUBSTR, not CAST(duration AS UNSIGNED): under strict mode
+			// MySQL rejects casting '10 Pertemuan' outright ("Truncated
+			// incorrect INTEGER value") rather than taking the leading digits,
+			// which is what failed the first time this shipped. Extracting the
+			// digits first makes the cast exact.
+			const pending = `SELECT COUNT(*) FROM courses
+				WHERE duration_value = 0 AND duration REGEXP '^[0-9]+'`
+			var todo int64
+			if err := db.Raw(pending).Scan(&todo).Error; err != nil {
+				return err
+			}
+			if todo == 0 {
+				return nil
+			}
+			if err := db.Exec(`UPDATE courses
+				SET duration_value = CAST(REGEXP_SUBSTR(duration, '^[0-9]+') AS UNSIGNED)
+				WHERE duration_value = 0 AND duration REGEXP '^[0-9]+'`).Error; err != nil {
+				return err
+			}
+			log.Printf("Migration: recovered duration_value for %d course(s)", todo)
 			return nil
 		},
 	},
