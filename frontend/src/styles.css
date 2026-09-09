@@ -605,6 +605,14 @@ img {
   color: var(--color-text-muted);
 }
 
+/* A form hint that carries a consequence rather than an explanation — a
+   locked field, a missing prerequisite. Global because two screens use it
+   (the category quota unit and the murid instructor picker). */
+.form-hint.warn-hint {
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--color-warning, #9a6700);
+}
+
 .form-error {
   color: var(--color-danger, #b3261e);
   font-size: 0.9rem;
@@ -708,6 +716,29 @@ img {
 .btn-icon.delete:hover { color: var(--color-danger); background: rgba(239, 68, 68, 0.1); }
 
 .text-muted { color: var(--color-text-muted); font-size: 0.85rem; }
+
+/* File-picker button. The native file input is unstyleable, so the label IS
+   the button and the input hides inside it. Global because three screens now
+   use it (pre-read files, the materi modal and the course catalogue image),
+   and style encapsulation would otherwise mean three copies of one control. */
+.upload-btn {
+  display: inline-block;
+  padding: 0.3rem 0.6rem;
+  border: 1px dashed var(--color-border-hover, var(--color-border));
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.upload-btn:hover {
+  background: var(--color-overlay-hover);
+}
+
+.upload-btn input {
+  display: none;
+}
 
 /* Toggle switch. Global because two screens now use it (notification on/off
    and the outbound-throttle pause) and component style encapsulation would

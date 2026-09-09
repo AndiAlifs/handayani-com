@@ -1,0 +1,191 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Kategori Kursus</h1>
+      <p class="page-subtitle">
+        Ikon, tagline, gambar dan urutan tab yang tampil di landing page — serta satuan kuota tiap kategori
+      </p>
+    </div>
+    <div class="header-actions">
+      <button class="btn-primary" (click)="openAdd()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Tambah Kategori</span>
+      </button>
+    </div>
+  </header>
+
+  @if (loadError()) { <p class="form-error">{{ loadError() }}</p> }
+
+  <div class="data-table-container glass-card">
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="num">Urutan</th>
+            <th>Kategori</th>
+            <th>Tagline</th>
+            <th>Satuan Kuota</th>
+            <th class="num">Kursus</th>
+            <th>Status</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr><td colspan="7" class="table-empty">Memuat…</td></tr>
+          }
+          @for (cat of categories(); track cat.id) {
+            <tr>
+              <td class="num">{{ cat.sortOrder }}</td>
+              <td>
+                <span class="cat-name">
+                  <app-icon [name]="iconOf(cat)" [size]="18" />
+                  <span class="font-medium">{{ cat.name }}</span>
+                </span>
+                @if (cat.nameEn) { <small class="text-muted">EN: {{ cat.nameEn }}</small> }
+              </td>
+              <td class="desc-cell">{{ cat.tagline || '—' }}</td>
+              <td>
+                <span class="status-pill" [class.is-info]="cat.quotaUnit === 'jam'"
+                      [class.is-ok]="cat.quotaUnit === 'pertemuan'">
+                  {{ unitLabel(cat.quotaUnit) }}
+                </span>
+              </td>
+              <td class="num">{{ courseCount(cat) }}</td>
+              <td>
+                <span class="status-pill" [class.is-ok]="cat.isActive" [class.is-muted]="!cat.isActive">
+                  {{ cat.isActive ? 'Tampil' : 'Disembunyikan' }}
+                </span>
+              </td>
+              <td class="text-right actions-cell">
+                <button type="button" class="btn-secondary" (click)="openEdit(cat)">Ubah</button>
+                <button type="button" class="btn-secondary" (click)="toggleActive(cat)">
+                  {{ cat.isActive ? 'Sembunyikan' : 'Tampilkan' }}
+                </button>
+                <button type="button" class="btn-secondary danger" (click)="remove(cat)">Hapus</button>
+              </td>
+            </tr>
+          }
+          @if (!loading() && !categories().length) {
+            <tr><td colspan="7" class="table-empty">Belum ada kategori.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  @if (isModalOpen) {
+    <div class="modal-overlay" (click)="closeModal()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ editing ? 'Ubah Kategori' : 'Tambah Kategori' }}</h2>
+          <button class="close-btn" (click)="closeModal()">&times;</button>
+        </div>
+
+        <form (ngSubmit)="save()">
+          <div class="modal-body">
+            @if (error()) { <p class="form-error">{{ error() }}</p> }
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="cat-name">Nama Kategori</label>
+                <input id="cat-name" class="form-input" type="text" name="name"
+                       [(ngModel)]="formData.name" required placeholder="Misal: Barista" />
+                <small class="form-hint">
+                  Kursus menyimpan nama kategori, jadi mengubah nama di sini otomatis
+                  memindahkan semua kursusnya.
+                </small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="cat-name-en">Nama (Inggris)</label>
+                <input id="cat-name-en" class="form-input" type="text" name="nameEn"
+                       [(ngModel)]="formData.nameEn" placeholder="Misal: Barista" />
+                <small class="form-hint">Kosongkan untuk memakai nama Indonesia.</small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="cat-icon">Ikon</label>
+                <select id="cat-icon" class="form-input" name="icon" [(ngModel)]="formData.icon">
+                  @for (ic of iconChoices; track ic) {
+                    <option [value]="ic">{{ ic }}</option>
+                  }
+                </select>
+                <div class="icon-preview">
+                  <app-icon [name]="previewIcon()" [size]="22" />
+                  <span class="text-muted">Tampil di kartu kategori</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="cat-order">Urutan Tab</label>
+                <input id="cat-order" class="form-input" type="number" name="sortOrder" min="0"
+                       [(ngModel)]="formData.sortOrder" />
+              </div>
+
+              <div class="form-group full-width">
+                <label class="form-label" for="cat-tagline">Tagline</label>
+                <input id="cat-tagline" class="form-input" type="text" name="tagline"
+                       [(ngModel)]="formData.tagline"
+                       placeholder="Misal: Sertifikat kompetensi · alat disediakan" />
+                <small class="form-hint">Satu baris manfaat, tampil di bawah nama kategori.</small>
+              </div>
+
+              <div class="form-group full-width">
+                <label class="form-label" for="cat-tagline-en">Tagline (Inggris)</label>
+                <input id="cat-tagline-en" class="form-input" type="text" name="taglineEn"
+                       [(ngModel)]="formData.taglineEn" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="cat-image">Gambar Bawaan</label>
+                <input id="cat-image" class="form-input" type="text" name="imageName"
+                       [(ngModel)]="formData.imageName" placeholder="Misal: sewing.png" />
+                <small class="form-hint">
+                  Nama berkas di <code>assets/images/courses/</code>. Dipakai saat kursus
+                  belum punya gambar sendiri.
+                </small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="cat-unit">Satuan Kuota</label>
+                <select id="cat-unit" class="form-input" name="quotaUnit"
+                        [(ngModel)]="formData.quotaUnit" [disabled]="unitLocked()">
+                  <option value="jam">Jam — kuota dihitung per jam</option>
+                  <option value="pertemuan">Pertemuan — kuota dihitung per sesi</option>
+                </select>
+                @if (unitLocked()) {
+                  <small class="form-hint warn-hint">
+                    Tidak bisa diubah: sudah ada kursus di kategori ini. Satuan menentukan
+                    arti sisa kuota setiap murid, jadi mengubahnya membuat angka sisa kuota
+                    mereka salah tanpa bisa dikembalikan.
+                  </small>
+                } @else {
+                  <small class="form-hint">
+                    <strong>Jam</strong> untuk kursus yang menghitung waktu belajar (mengemudi).
+                    <strong>Pertemuan</strong> untuk kelas yang menghitung jumlah tatap muka.
+                    Tetapkan sekarang — setelah ada murid, ini terkunci.
+                  </small>
+                }
+              </div>
+
+              <div class="form-group full-width">
+                <label class="check-row">
+                  <input type="checkbox" name="isActive" [(ngModel)]="formData.isActive" />
+                  <span>Tampilkan kategori ini di landing page</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" (click)="closeModal()">Batal</button>
+            <button type="submit" class="btn-primary" [disabled]="saving() || !formData.name">
+              {{ saving() ? 'Menyimpan…' : 'Simpan' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

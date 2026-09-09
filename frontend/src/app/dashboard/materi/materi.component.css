@@ -43,27 +43,6 @@
   text-decoration: underline;
 }
 
-/* The native file input is unstyleable, so the label is the button and the
-   input itself is hidden inside it. */
-.upload-btn {
-  display: inline-block;
-  padding: 0.3rem 0.6rem;
-  border: 1px dashed var(--color-border-hover, var(--color-border));
-  border-radius: var(--radius-sm);
-  font-size: 0.78rem;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.upload-btn:hover {
-  background: var(--color-overlay-hover);
-}
-
-.upload-btn input {
-  display: none;
-}
-
 /* Column sizing. The global rule assumes the first column is a name and keeps
    it on one line; here it is a meeting number, so the widths are set
    explicitly instead — otherwise the title column collapses to one character
@@ -82,3 +61,12 @@
 
 .data-table th:nth-child(4),
 .data-table td:nth-child(4) { min-width: 16rem; }
+
+/* Files chosen but not yet uploaded. Bordered so they read as pending rather
+   than as attachments that already exist on the server. */
+.pending-list {
+  margin: 0.5rem 0 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px dashed var(--color-border-hover, var(--color-border));
+  border-radius: var(--radius-sm);
+}

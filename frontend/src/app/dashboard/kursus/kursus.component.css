@@ -75,3 +75,21 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Catalogue thumbnail. Fixed box so a portrait upload cannot stretch the row
+   taller than the rest of the table. */
+.course-thumb {
+  display: block;
+  width: 56px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+}
+
+.thumb-empty {
+  display: inline-block;
+  width: 56px;
+  text-align: center;
+  color: var(--color-text-muted);
+}

@@ -19,6 +19,14 @@ export const routes: Routes = [
         loadComponent: () => import('./dashboard/overview/overview.component').then(m => m.OverviewComponent)
       },
       {
+        // The master behind courses.category: icons, taglines, tab order and
+        // the quota unit the landing page and the quota rules both read.
+        path: 'kategori',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/kategori/kategori.component').then(m => m.KategoriComponent)
+      },
+      {
         path: 'kursus',
         canActivate: [roleGuard],
         data: { roles: ['manager'] },

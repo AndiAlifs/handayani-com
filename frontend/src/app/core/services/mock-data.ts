@@ -1,11 +1,12 @@
 import { Course } from '../models/course.model';
+import { CourseCategory } from '../models/course-category.model';
 import { Instructor, ScheduleSlot } from '../models/instructor.model';
 import { Mechanism } from '../models/mechanism.model';
 import { StudentCrm } from '../models/student-crm.model';
 import { Session, AiAnalysis } from '../models/session.model';
 import { WhatsAppStatus, WhatsAppMessage } from '../models/whatsapp.model';
 
-export type { Course, Instructor, ScheduleSlot, Mechanism, StudentCrm, Session, AiAnalysis };
+export type { Course, CourseCategory, Instructor, ScheduleSlot, Mechanism, StudentCrm, Session, AiAnalysis };
 export type { WhatsAppStatus, WhatsAppMessage };
 
 // ──────────────────────────────────────────
@@ -25,19 +26,35 @@ export const MOCK_WHATSAPP_MESSAGES: WhatsAppMessage[] = [];
 // COURSES
 // ──────────────────────────────────────────
 export const MOCK_COURSES: Course[] = [
-  { id: 1, category: 'Mengemudi', programType: 'Reguler', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan', price: 1500000, registrationFee: 200000, remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 2, category: 'Mengemudi', programType: 'Reguler', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan', price: 1600000, registrationFee: 200000, remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 3, category: 'Mengemudi', programType: 'Weekend', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan', price: 1800000, registrationFee: 200000, remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 4, category: 'Mengemudi', programType: 'Weekend', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan', price: 1900000, registrationFee: 200000, remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 5, category: 'Mengemudi', programType: 'Reguler', specifics: 'Hybrid - Avanza/Xenia', duration: '10 Pertemuan', price: 2000000, registrationFee: 200000, remarks: 'Manual + Matic' },
-  { id: 6, category: 'Menjahit', programType: 'Reguler', specifics: 'Dasar', duration: '3 Bulan', price: 1200000, registrationFee: 150000, remarks: 'Termasuk bahan praktik' },
-  { id: 7, category: 'Menjahit', programType: 'Reguler', specifics: 'Mahir', duration: '6 Bulan', price: 2200000, registrationFee: 150000, remarks: 'Termasuk bahan praktik & sertifikat' },
-  { id: 8, category: 'Komputer', programType: 'Reguler', specifics: 'Microsoft Office', duration: '2 Bulan', price: 800000, registrationFee: 100000, remarks: 'Word, Excel, PowerPoint' },
-  { id: 9, category: 'Komputer', programType: 'Reguler', specifics: 'Desain Grafis', duration: '3 Bulan', price: 1500000, registrationFee: 100000, remarks: 'Photoshop, Illustrator, CorelDraw' },
-  { id: 10, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Basic Level', duration: '3 Bulan', price: 900000, registrationFee: 100000, remarks: 'Speaking & Grammar' },
-  { id: 11, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Intermediate Level', duration: '3 Bulan', price: 1100000, registrationFee: 100000, remarks: 'Conversation & Writing' },
-  { id: 12, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 1', duration: '3 Bulan', price: 1200000, registrationFee: 150000, remarks: 'Dasar percakapan & karakter' },
-  { id: 13, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 2', duration: '3 Bulan', price: 1400000, registrationFee: 150000, remarks: 'Lanjutan percakapan & tulisan' },
+  { id: 1, category: 'Mengemudi', programType: 'Reguler', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan', price: 1500000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
+  { id: 2, category: 'Mengemudi', programType: 'Reguler', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan', price: 1600000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
+  { id: 3, category: 'Mengemudi', programType: 'Weekend', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan', price: 1800000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
+  { id: 4, category: 'Mengemudi', programType: 'Weekend', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan', price: 1900000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
+  { id: 5, category: 'Mengemudi', programType: 'Reguler', specifics: 'Hybrid - Avanza/Xenia', duration: '10 Pertemuan', price: 2000000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Manual + Matic' },
+  { id: 6, category: 'Menjahit', programType: 'Reguler', specifics: 'Dasar', duration: '3 Bulan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Termasuk bahan praktik' },
+  { id: 7, category: 'Menjahit', programType: 'Reguler', specifics: 'Mahir', duration: '6 Bulan', price: 2200000, registrationFee: 150000, durationValue: 6, imageName: '', remarks: 'Termasuk bahan praktik & sertifikat' },
+  { id: 8, category: 'Komputer', programType: 'Reguler', specifics: 'Microsoft Office', duration: '2 Bulan', price: 800000, registrationFee: 100000, durationValue: 2, imageName: '', remarks: 'Word, Excel, PowerPoint' },
+  { id: 9, category: 'Komputer', programType: 'Reguler', specifics: 'Desain Grafis', duration: '3 Bulan', price: 1500000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Photoshop, Illustrator, CorelDraw' },
+  { id: 10, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Basic Level', duration: '3 Bulan', price: 900000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Speaking & Grammar' },
+  { id: 11, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Intermediate Level', duration: '3 Bulan', price: 1100000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Conversation & Writing' },
+  { id: 12, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 1', duration: '3 Bulan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Dasar percakapan & karakter' },
+  { id: 13, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 2', duration: '3 Bulan', price: 1400000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Lanjutan percakapan & tulisan' },
+];
+
+// ──────────────────────────────────────────
+// COURSE CATEGORIES
+//
+// Mirrors handlers.DefaultCourseCategories() on the gateway, carrying the
+// icons, taglines and images that used to be hardcoded in
+// course-pricing.component.ts. Kept in step with it so an offline landing page
+// renders the same catalogue as an online one.
+// ──────────────────────────────────────────
+export const MOCK_COURSE_CATEGORIES: CourseCategory[] = [
+  { id: 1, name: 'Mengemudi', nameEn: 'Driving', icon: 'car', tagline: 'Bebas ujian SIM · bimbingan sampai bisa', taglineEn: 'SIM test handled · guided until you can drive', imageName: 'manual.png', quotaUnit: 'jam', sortOrder: 1, isActive: true },
+  { id: 2, name: 'Menjahit', nameEn: 'Sewing', icon: 'scissors', tagline: 'Sertifikat kompetensi · alat disediakan', taglineEn: 'Competency certificate · equipment provided', imageName: 'sewing.png', quotaUnit: 'pertemuan', sortOrder: 2, isActive: true },
+  { id: 3, name: 'Komputer', nameEn: 'Computer', icon: 'laptop', tagline: 'Praktik langsung · materi terarah', taglineEn: 'Hands-on practice · structured material', imageName: 'computer.png', quotaUnit: 'pertemuan', sortOrder: 3, isActive: true },
+  { id: 4, name: 'Bahasa Inggris', nameEn: 'English', icon: 'languages', tagline: 'Pengajar berpengalaman · kelas kecil', taglineEn: 'Experienced teachers · small classes', imageName: 'english.png', quotaUnit: 'pertemuan', sortOrder: 4, isActive: true },
+  { id: 5, name: 'Bahasa Mandarin', nameEn: 'Mandarin', icon: 'languages', tagline: 'Pengajar berpengalaman · kelas kecil', taglineEn: 'Experienced teachers · small classes', imageName: 'mandarin.png', quotaUnit: 'pertemuan', sortOrder: 5, isActive: true },
 ];
 
 // ──────────────────────────────────────────
@@ -67,28 +84,28 @@ function generateSchedule(
 
 export const MOCK_INSTRUCTORS: Instructor[] = [
   {
-    id: 1, name: 'Pak Bambang', gender: 'Laki-laki', age: 45, vehicle: 'Avanza', transmission: 'Manual',
+    id: 1, name: 'Pak Bambang', gender: 'Laki-laki', age: 45, vehicle: 'Avanza', transmission: 'Manual', isPublic: true, courseIds: [],
     schedule: generateSchedule(
       [{ day: 'Senin', time: '09.00 - 12.00', student: 'Andi S.' }, { day: 'Rabu', time: '13.00 - 15.00', student: 'Rina M.' }],
       ['Minggu']
     )
   },
   {
-    id: 2, name: 'Bu Sari', gender: 'Perempuan', age: 38, vehicle: 'Xenia', transmission: 'Matic',
+    id: 2, name: 'Bu Sari', gender: 'Perempuan', age: 38, vehicle: 'Xenia', transmission: 'Matic', isPublic: true, courseIds: [],
     schedule: generateSchedule(
       [{ day: 'Selasa', time: '09.00 - 12.00', student: 'Dewi P.' }, { day: 'Kamis', time: '15.00 - 17.00', student: 'Budi K.' }],
       ['Minggu']
     )
   },
   {
-    id: 3, name: 'Pak Hendro', gender: 'Laki-laki', age: 52, vehicle: 'Avanza', transmission: 'Manual',
+    id: 3, name: 'Pak Hendro', gender: 'Laki-laki', age: 52, vehicle: 'Avanza', transmission: 'Manual', isPublic: true, courseIds: [],
     schedule: generateSchedule(
       [{ day: 'Senin', time: '13.00 - 15.00', student: 'Tia L.' }, { day: 'Jumat', time: '09.00 - 12.00', student: 'Reza F.' }],
       ['Minggu']
     )
   },
   {
-    id: 4, name: 'Pak Dimas', gender: 'Laki-laki', age: 35, vehicle: 'Xenia', transmission: 'Matic',
+    id: 4, name: 'Pak Dimas', gender: 'Laki-laki', age: 35, vehicle: 'Xenia', transmission: 'Matic', isPublic: true, courseIds: [],
     schedule: generateSchedule(
       [{ day: 'Rabu', time: '09.00 - 12.00', student: 'Yuni W.' }],
       ['Sabtu', 'Minggu']

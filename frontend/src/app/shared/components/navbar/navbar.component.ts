@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { ThemeService } from '../../../core/services/theme.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { LanguageService } from '../../../core/services/language.service';
 
 @Component({
   selector: 'app-navbar',
@@ -14,6 +15,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 export class NavbarComponent {
   public themeService = inject(ThemeService);
   public translateService = inject(TranslateService);
+  private language = inject(LanguageService);
   public isMobileMenuOpen = false;
   public isLangMenuOpen = false;
 
@@ -33,8 +35,10 @@ export class NavbarComponent {
     this.isLangMenuOpen = !this.isLangMenuOpen;
   }
 
+  /** Goes through LanguageService so the choice is persisted, not just applied
+   *  until the next reload. */
   changeLanguage(lang: string): void {
-    this.translateService.use(lang);
+    this.language.use(lang);
     this.isLangMenuOpen = false;
   }
 }

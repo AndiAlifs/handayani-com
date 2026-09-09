@@ -1,9 +1,9 @@
 <section class="section">
   <div class="container">
     <div class="section-header">
-      <div class="hero-badge">Komunitas Kami</div>
-      <h2 class="section-title">Ikuti Perjalanan <span class="accent-text">YPA Handayani</span></h2>
-      <p class="section-subtitle">Lihat aktivitas terbaru, kelulusan siswa, dan tips mengemudi langsung di Instagram kami.</p>
+      <div class="hero-badge">{{ 'INSTAGRAM.BADGE' | translate }}</div>
+      <h2 class="section-title" [innerHTML]="'INSTAGRAM.TITLE' | translate"></h2>
+      <p class="section-subtitle">{{ 'INSTAGRAM.SUBTITLE' | translate }}</p>
     </div>
 
     <div class="ig-masonry">
@@ -15,7 +15,7 @@
 
     <div class="ig-footer">
       <a href="https://www.instagram.com/ypahandayanikendari/" target="_blank" rel="noopener" class="btn-primary">
-        Follow &#64;ypahandayanikendari
+        {{ 'INSTAGRAM.FOLLOW' | translate }}
       </a>
     </div>
   </div>

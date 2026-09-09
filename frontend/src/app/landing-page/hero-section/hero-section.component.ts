@@ -7,6 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { TranslateModule } from '@ngx-translate/core';
 import { ThemeService } from '../../core/services/theme.service';
 import { NavbarComponent } from '../../shared/components/navbar/navbar.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
@@ -15,13 +16,15 @@ import { RevealDirective } from '../../shared/directives/reveal.directive';
 interface HeroStat {
   target: number;
   suffix: string;
-  label: string;
+  /** Translation key, resolved in the template — the counter animates the
+   *  number, so only the caption is translated. */
+  labelKey: string;
 }
 
 @Component({
   selector: 'app-hero-section',
   standalone: true,
-  imports: [NavbarComponent, IconComponent, RevealDirective],
+  imports: [TranslateModule, NavbarComponent, IconComponent, RevealDirective],
   templateUrl: './hero-section.component.html',
   styleUrl: './hero-section.component.css',
 })
@@ -32,9 +35,9 @@ export class HeroSectionComponent implements AfterViewInit, OnDestroy {
   private observer?: IntersectionObserver;
 
   readonly stats: HeroStat[] = [
-    { target: 500, suffix: '+', label: 'Alumni Sukses' },
-    { target: 10, suffix: '+', label: 'Instruktur Ahli' },
-    { target: 6, suffix: '', label: 'Program Pilihan' },
+    { target: 500, suffix: '+', labelKey: 'HERO.STAT_ALUMNI' },
+    { target: 10, suffix: '+', labelKey: 'HERO.STAT_INSTRUCTORS' },
+    { target: 6, suffix: '', labelKey: 'HERO.STAT_PROGRAMS' },
   ];
   readonly counts = signal<number[]>(this.stats.map(() => 0));
 

@@ -2,7 +2,7 @@
   <header class="page-header">
     <div>
       <h1 class="page-title">Manajemen Murid</h1>
-      <p class="page-subtitle">Tambah murid dan kelola data. Nomor WhatsApp dipakai murid untuk masuk di halaman Area Murid (/murid).</p>
+      <p class="page-subtitle">Tambah dan ubah data murid. Nomor WhatsApp dipakai murid untuk masuk di halaman Area Murid (/murid).</p>
     </div>
     <div class="header-actions">
       <button class="btn-primary" (click)="openAddModal()" [disabled]="!instructors().length">
@@ -27,11 +27,12 @@
             <th>WhatsApp</th>
             <th class="num">Kuota</th>
             <th>Status</th>
+            <th class="text-right">Aksi</th>
           </tr>
         </thead>
         <tbody>
           @if (loading()) {
-            <tr><td colspan="6" class="table-empty">Memuat…</td></tr>
+            <tr><td colspan="7" class="table-empty">Memuat…</td></tr>
           }
           @for (s of students(); track s.id) {
             <tr>
@@ -39,16 +40,24 @@
               <td>{{ instructorName(s) }}</td>
               <td>{{ courseName(s) }}</td>
               <td>{{ s.whatsapp }}</td>
-              <td class="num">{{ s.remaining_quota_hours }} / {{ s.total_quota_hours }} jam</td>
+              <td class="num">{{ quotaText(s) }}</td>
               <td>
                 <span class="status-pill" [class.is-ok]="s.is_active" [class.is-muted]="!s.is_active">
                   {{ s.is_active ? 'Aktif' : 'Nonaktif' }}
                 </span>
               </td>
+              <td class="text-right actions-cell">
+                <button type="button" class="btn-secondary" (click)="openEditModal(s)">Ubah</button>
+                @if (s.is_active) {
+                  <button type="button" class="btn-secondary danger" (click)="archiveStudent(s)">Nonaktifkan</button>
+                } @else {
+                  <button type="button" class="btn-secondary" (click)="reactivateStudent(s)">Aktifkan</button>
+                }
+              </td>
             </tr>
           }
           @if (!loading() && !students().length) {
-            <tr><td colspan="6" class="table-empty">Belum ada murid. Klik "Tambah Murid" untuk membuat.</td></tr>
+            <tr><td colspan="7" class="table-empty">Belum ada murid. Klik "Tambah Murid" untuk membuat.</td></tr>
           }
         </tbody>
       </table>
@@ -59,7 +68,7 @@
     <div class="modal-overlay" (click)="closeModal()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">Tambah Murid Baru</h2>
+          <h2 class="modal-title">{{ editing ? 'Ubah Data Murid' : 'Tambah Murid Baru' }}</h2>
           <button class="close-btn" (click)="closeModal()">&times;</button>
         </div>
 
@@ -67,20 +76,17 @@
           <div class="modal-body">
             <div class="form-grid">
               <div class="form-group full-width">
-                <label class="form-label">Nama Murid</label>
-                <input type="text" class="form-input" name="name" [(ngModel)]="formData.name" required placeholder="Nama lengkap">
+                <label class="form-label" for="murid-name">Nama Murid</label>
+                <input id="murid-name" type="text" class="form-input" name="name"
+                       [(ngModel)]="formData.name" required placeholder="Nama lengkap">
               </div>
+
+              <!-- Course first: it decides which instructors can teach this
+                   student and whether the quota below counts hours or meetings. -->
               <div class="form-group">
-                <label class="form-label">Instruktur</label>
-                <select class="form-input" name="instructor_id" [(ngModel)]="formData.instructor_id" required>
-                  @for (ins of instructors(); track ins.id) {
-                    <option [ngValue]="ins.id">{{ ins.full_name || ins.username }}</option>
-                  }
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Kursus</label>
-                <select class="form-input" name="course_id" [(ngModel)]="formData.course_id">
+                <label class="form-label" for="murid-course">Kursus</label>
+                <select id="murid-course" class="form-input" name="course_id"
+                        [(ngModel)]="formData.course_id" (ngModelChange)="onCourseChange()">
                   <!-- Optional: a personalized programme (mengemudi, kelas anak)
                        has no authored curriculum, and that is a valid state. -->
                   <option [ngValue]="null">— Tanpa kursus / personalisasi —</option>
@@ -88,26 +94,71 @@
                     <option [ngValue]="c.id">{{ courseLabel(c) }}</option>
                   }
                 </select>
-                <small class="form-hint">Menentukan materi & pre-read yang dilihat murid.</small>
+                <small class="form-hint">
+                  Menentukan materi &amp; pre-read yang dilihat murid, satuan kuota, dan pilihan instruktur.
+                </small>
               </div>
+
               <div class="form-group">
-                <label class="form-label">Kuota (jam)</label>
-                <input type="number" class="form-input" name="total_quota_hours" [(ngModel)]="formData.total_quota_hours" required min="1" step="0.5">
+                <label class="form-label" for="murid-instructor">Instruktur</label>
+                <select id="murid-instructor" class="form-input" name="instructor_id"
+                        [(ngModel)]="formData.instructor_id" required>
+                  @for (ins of instructorsForCourse(); track ins.id) {
+                    <option [ngValue]="ins.id">{{ instructorLabel(ins) }}</option>
+                  }
+                </select>
+                @if (formData.course_id) {
+                  <small class="form-hint">
+                    Hanya instruktur yang mengajar kursus ini. Atur pemetaannya di menu Instruktur.
+                  </small>
+                } @else {
+                  <small class="form-hint">Pilih kursus dulu untuk menyaring instruktur yang relevan.</small>
+                }
+                @if (!instructorsForCourse().length) {
+                  <small class="form-hint warn-hint">
+                    Belum ada instruktur yang dipetakan ke kursus ini. Buka menu Instruktur dan
+                    centang kursus ini pada instruktur yang mengajarnya.
+                  </small>
+                }
               </div>
+
               <div class="form-group">
-                <label class="form-label">Nomor WhatsApp</label>
-                <input type="tel" class="form-input" name="whatsapp" [(ngModel)]="formData.whatsapp" required placeholder="0812xxxxxxxx">
+                <label class="form-label" for="murid-quota">
+                  {{ editing ? 'Sisa ' + quotaLabel() : quotaLabel() }}
+                </label>
+                @if (editing) {
+                  <input id="murid-quota" type="number" class="form-input" name="remaining_quota_hours"
+                         [(ngModel)]="formData.remaining_quota_hours" required min="0" [step]="quotaStep()">
+                  <small class="form-hint">
+                    Mengubah sisa kuota di atas total akan menaikkan totalnya juga. Menaikkan dari 0
+                    otomatis mengaktifkan kembali murid ini.
+                  </small>
+                } @else {
+                  <input id="murid-quota" type="number" class="form-input" name="total_quota_hours"
+                         [(ngModel)]="formData.total_quota_hours" required min="1" [step]="quotaStep()">
+                  <small class="form-hint">{{ quotaHint() }}</small>
+                }
               </div>
+
               <div class="form-group">
-                <label class="form-label">Gender</label>
-                <select class="form-input" name="gender" [(ngModel)]="formData.gender" required>
+                <label class="form-label" for="murid-whatsapp">Nomor WhatsApp</label>
+                <input id="murid-whatsapp" type="tel" class="form-input" name="whatsapp"
+                       [(ngModel)]="formData.whatsapp" required placeholder="0812xxxxxxxx">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="murid-gender">Gender</label>
+                <select id="murid-gender" class="form-input" name="gender"
+                        [(ngModel)]="formData.gender" required>
                   <option value="male">Laki-laki</option>
                   <option value="female">Perempuan</option>
                 </select>
               </div>
+
               <div class="form-group full-width">
-                <label class="form-label">Meeting Point (opsional)</label>
-                <input type="text" class="form-input" name="meeting_point" [(ngModel)]="formData.meeting_point" placeholder="Misal: Kampus A">
+                <label class="form-label" for="murid-meeting">Meeting Point (opsional)</label>
+                <input id="murid-meeting" type="text" class="form-input" name="meeting_point"
+                       [(ngModel)]="formData.meeting_point" placeholder="Misal: Kampus A">
               </div>
             </div>
             @if (error()) {
@@ -117,7 +168,7 @@
           <div class="modal-footer">
             <button type="button" class="btn-secondary" (click)="closeModal()">Batal</button>
             <button type="submit" class="btn-primary" [disabled]="!f.form.valid || saving()">
-              {{ saving() ? 'Menyimpan…' : 'Simpan Murid' }}
+              {{ saving() ? 'Menyimpan…' : (editing ? 'Simpan Perubahan' : 'Simpan Murid') }}
             </button>
           </div>
         </form>

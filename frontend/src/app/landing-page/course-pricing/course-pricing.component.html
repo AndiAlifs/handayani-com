@@ -1,35 +1,35 @@
 <div class="container">
   <div class="courses-head" appReveal>
-    <span class="eyebrow">Program Kursus</span>
-    <h2 class="section-title">Pilih jalur <span class="accent-text">keahlian</span> Anda</h2>
-    <p class="section-subtitle">Pilih program kursus yang sesuai dengan kebutuhan dan target pembelajaran Anda.</p>
+    <span class="eyebrow">{{ 'COURSES.EYEBROW' | translate }}</span>
+    <h2 class="section-title" [innerHTML]="'COURSES.TITLE' | translate"></h2>
+    <p class="section-subtitle">{{ 'COURSES.SUBTITLE' | translate }}</p>
   </div>
 
   <div class="category-tabs" role="tablist" appReveal>
-    @for (cat of categories; track cat) {
+    @for (cat of visibleCategories(); track cat) {
       <button
         class="category-tab"
-        [class.active]="cat === activeCategory"
+        [class.active]="cat === activeCategory()"
         (click)="setCategory(cat)"
         [attr.id]="'tab-' + cat"
-        [attr.aria-selected]="cat === activeCategory"
+        [attr.aria-selected]="cat === activeCategory()"
         role="tab">
-        <span class="tab-icon"><app-icon [name]="getCategoryIcon(cat)" [size]="18"></app-icon></span>
-        <span class="tab-label">{{ cat }}</span>
+        <span class="tab-icon"><app-icon [name]="categoryIcon(cat)" [size]="18"></app-icon></span>
+        <span class="tab-label">{{ categoryName(cat) }}</span>
       </button>
     }
   </div>
 
   <div class="course-grid">
-    @for (course of filteredCourses; track course.id; let i = $index) {
+    @for (course of filteredCourses(); track course.id; let i = $index) {
       <div class="course-card" appReveal [revealDelay]="i * 90">
         <div class="card-media">
-          <img [src]="getCourseImage(course)" [alt]="course.specifics" class="card-image" loading="lazy">
+          <img [src]="courseImage(course)" [alt]="course.specifics" class="card-image" loading="lazy">
           <span class="card-icon-chip">
-            <app-icon [name]="getCategoryIcon(course.category)" [size]="20"></app-icon>
+            <app-icon [name]="categoryIcon(course.category)" [size]="20"></app-icon>
           </span>
           @if (i === 0) {
-            <span class="card-ribbon">Populer</span>
+            <span class="card-ribbon">{{ 'COURSES.POPULAR' | translate }}</span>
           }
         </div>
 
@@ -42,10 +42,12 @@
             <span>{{ course.duration }}</span>
           </div>
 
-          <div class="card-highlight">
-            <app-icon name="shield-check" [size]="15"></app-icon>
-            <span>{{ getCategoryHighlight(course.category) }}</span>
-          </div>
+          @if (categoryTagline(course.category); as tagline) {
+            <div class="card-highlight">
+              <app-icon name="shield-check" [size]="15"></app-icon>
+              <span>{{ tagline }}</span>
+            </div>
+          }
 
           @if (course.remarks) {
             <p class="card-remarks">{{ course.remarks }}</p>
@@ -53,19 +55,19 @@
 
           <div class="card-pricing">
             <div class="price-main">
-              <span class="price-label">Biaya kursus</span>
+              <span class="price-label">{{ 'COURSES.FEE' | translate }}</span>
               <span class="price-value tnum">{{ formatPrice(course.price) }}</span>
             </div>
             <div class="price-reg">
-              <span class="price-label">Pendaftaran</span>
+              <span class="price-label">{{ 'COURSES.REGISTRATION' | translate }}</span>
               <span class="price-value-small tnum">{{ formatPrice(course.registrationFee) }}</span>
             </div>
           </div>
 
-          <a href="https://wa.me/6282191927620?text=Halo, saya tertarik dengan kursus {{ course.specifics }}"
+          <a [href]="enquiryUrl(course)"
              target="_blank" rel="noopener" class="btn-cta card-cta" [attr.id]="'cta-course-' + course.id">
             <app-icon name="whatsapp" [size]="18"></app-icon>
-            Daftar Sekarang
+            {{ 'COURSES.CTA' | translate }}
           </a>
         </div>
       </div>

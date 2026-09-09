@@ -1,6 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { TranslateService } from '@ngx-translate/core';
+import { LanguageService } from './core/services/language.service';
 
 @Component({
   selector: 'app-root',
@@ -10,9 +10,11 @@ import { TranslateService } from '@ngx-translate/core';
   styles: [`:host { display: block; }`]
 })
 export class AppComponent {
-  constructor(private translate: TranslateService) {
-    this.translate.addLangs(['id', 'en']);
-    this.translate.setDefaultLang('id');
-    this.translate.use('id');
+  private language = inject(LanguageService);
+
+  constructor() {
+    // Applies the stored choice. This used to be a hardcoded use('id'), which
+    // reset the language on every reload — see LanguageService.
+    this.language.init();
   }
 }

@@ -61,7 +61,8 @@
     "CANCEL": "Cancel",
     "YOUR_RATING": "Your rating",
     "ALREADY_RATED": "You have already rated this session.",
-    "RATING_FAILED": "Could not send your rating. Please try again."
+    "RATING_FAILED": "Could not send your rating. Please try again.",
+    "MEETINGS_UNIT": "meetings"
   },
   "SESI_MURID": {
     "SCAN": "Scan student QR",
@@ -94,5 +95,136 @@
     },
     "MEETING": "Meeting {{n}}",
     "MATERIAL": "Today's material"
+  },
+  "DAYS": {
+    "SENIN": "Monday",
+    "SELASA": "Tuesday",
+    "RABU": "Wednesday",
+    "KAMIS": "Thursday",
+    "JUMAT": "Friday",
+    "SABTU": "Saturday",
+    "MINGGU": "Sunday"
+  },
+  "HERO": {
+    "EYEBROW": "Kendari's trusted training centre",
+    "TITLE": "Learn to drive and get your <span class=\"accent-text\">SIM A/B</span> — no exam",
+    "SUBTITLE": "Certified instructors, comfortable cars and flexible hours. Computer, language and sewing courses are available too.",
+    "GUARANTEE_TITLE": "No theory or practical exam",
+    "GUARANTEE_DESC": "A Handayani certificate is an accepted substitute requirement at the Satpas",
+    "CTA_COURSES": "See our courses",
+    "CTA_WHATSAPP": "Ask us on WhatsApp",
+    "STAT_ALUMNI": "Successful alumni",
+    "STAT_INSTRUCTORS": "Expert instructors",
+    "STAT_PROGRAMS": "Programmes",
+    "MEDAL_TITLE": "Official & licensed",
+    "MEDAL_DESC": "Certificate recognised by the Satpas",
+    "TRUST_1": "Air-conditioned, well-kept cars",
+    "TRUST_2": "Patient, certified instructors",
+    "TRUST_3": "Flexible scheduling",
+    "TRUST_4": "Guided until you can drive",
+    "ALT_MAIN": "A driving lesson at YPA Handayani",
+    "ALT_INSTRUCTOR": "A YPA Handayani instructor",
+    "ALT_FACILITY": "YPA Handayani training cars"
+  },
+  "COURSES": {
+    "EYEBROW": "Our courses",
+    "TITLE": "Choose your <span class=\"accent-text\">skill</span> path",
+    "SUBTITLE": "Pick the programme that matches what you need and how far you want to go.",
+    "POPULAR": "Popular",
+    "FEE": "Course fee",
+    "REGISTRATION": "Registration",
+    "CTA": "Enrol now",
+    "ENQUIRY": "Hello, I am interested in the {{course}} course"
+  },
+  "INSTRUCTORS": {
+    "TITLE": "Our <span class=\"accent-text\">instructors</span>",
+    "SUBTITLE": "Taught by patient, experienced and certified instructors.",
+    "YEARS": "years old",
+    "SCHEDULE_OF": "Schedule for",
+    "TIME": "Time",
+    "AVAILABLE": "Available",
+    "BOOKED": "Booked",
+    "HOLIDAY": "Day off"
+  },
+  "SIM": {
+    "EYEBROW": "The official process",
+    "TITLE": "How to get your <span class=\"accent-text\">SIM A &amp; C</span>",
+    "SUBTITLE": "The official steps and requirements for obtaining a SIM A or SIM C licence.",
+    "GUARANTEE_TITLE": "No theory or practical exam!",
+    "GUARANTEE_DESC": "A certificate from YPA Handayani Kendari counts as the <em>underlying</em> requirement, so you <strong>no longer need</strong> to sit the theory and practical driving exams at the Satpas.",
+    "AGENCY": "Agency",
+    "COST": "Cost",
+    "TOTAL_LABEL": "Estimated total cost",
+    "TOTAL_NOTE": "*Costs may change according to the policies of the agencies involved."
+  },
+  "TESTIMONIAL": {
+    "BADGE": "Testimonials",
+    "TITLE": "What our <span class=\"accent-text\">students</span> say",
+    "SUBTITLE": "Hear directly from students who passed their SIM A with YPA Handayani.",
+    "Q1": "\"The instructors are patient and professional. I was frightened of the steering wheel at first, and now I drive on my own and passed my SIM A easily.\"",
+    "N1": "Alumnus",
+    "C1": "Manual driving programme",
+    "Q2": "\"The cars are comfortable and the practice times are flexible, which suited me while working. I also learned a lot about driving etiquette.\"",
+    "N2": "Driving alumnus",
+    "C2": "Automatic driving programme",
+    "Q3": "\"Responsive admin staff and experienced instructors made learning to drive enjoyable, not nerve-racking at all.\"",
+    "N3": "Budi Santoso",
+    "C3": "Beginner programme"
+  },
+  "INSTAGRAM": {
+    "BADGE": "Our community",
+    "TITLE": "Follow the <span class=\"accent-text\">YPA Handayani</span> journey",
+    "SUBTITLE": "See our latest activities, student graduations and driving tips on Instagram.",
+    "FOLLOW": "Follow @ypahandayanikendari"
+  },
+  "CTA": {
+    "BADGE": "Enrolment is open",
+    "TITLE": "Ready to start your <span class=\"accent-text\">journey</span>?",
+    "SUBTITLE": "Get in touch for enrolment details and help choosing the right programme for you."
+  },
+  "FOOTER": {
+    "DESC": "A trusted training centre for driving, sewing, computing and languages.",
+    "PROGRAM": "Courses",
+    "INFO": "Information",
+    "LINK_DRIVING": "Driving course",
+    "LINK_SEWING": "Sewing course",
+    "LINK_COMPUTER": "Computer course",
+    "LINK_LANGUAGE": "Language course",
+    "LINK_INSTRUCTORS": "Instructors",
+    "LINK_SIM": "SIM A process",
+    "LINK_CONTACT": "Contact us",
+    "COPYRIGHT": "YPA Handayani. All rights reserved."
+  },
+  "CHAT": {
+    "TITLE": "YPA Assistant",
+    "STATUS": "Ready to help",
+    "PLACEHOLDER": "Type your message...",
+    "SEND": "Send message",
+    "OPEN": "Open chat"
+  },
+  "DASHBOARD": {
+    "LANGUAGE": "Language",
+    "VIEW_LANDING": "View landing page",
+    "TOGGLE_SIDEBAR": "Toggle menu",
+    "SECTION_MANAGEMENT": "Management",
+    "SECTION_OPERATIONS": "Operations",
+    "SECTION_MY_ATTENDANCE": "My attendance",
+    "NAV_OVERVIEW": "Overview",
+    "NAV_CATEGORIES": "Course categories",
+    "NAV_COURSES": "Courses & pricing",
+    "NAV_INSTRUCTORS": "Instructors",
+    "NAV_SIM": "SIM process",
+    "NAV_CRM": "Student CRM",
+    "NAV_STUDENTS": "Students",
+    "NAV_MATERIALS": "Course material",
+    "NAV_SESSIONS": "Training sessions",
+    "NAV_SCAN": "Student session (QR scan)",
+    "NAV_TEAM": "Team attendance",
+    "NAV_WHATSAPP": "WhatsApp",
+    "NAV_NOTIFICATIONS": "Notifications",
+    "NAV_ATTENDANCE": "Clock in/out",
+    "NAV_ATTENDANCE_HISTORY": "Attendance history",
+    "NAV_LEAVE": "Leave request",
+    "NAV_LEAVE_HISTORY": "Leave history"
   }
 }

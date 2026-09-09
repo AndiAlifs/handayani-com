@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { TranslateModule } from '@ngx-translate/core';
 import { CommonModule } from '@angular/common';
 import { ApiService } from '../../core/services/api.service';
 import { Mechanism } from '../../core/models/mechanism.model';
@@ -8,7 +9,7 @@ import { RevealDirective } from '../../shared/directives/reveal.directive';
 @Component({
   selector: 'app-sim-mechanism',
   standalone: true,
-  imports: [CommonModule, IconComponent, RevealDirective],
+  imports: [CommonModule, TranslateModule, IconComponent, RevealDirective],
   templateUrl: './sim-mechanism.component.html',
   styleUrl: './sim-mechanism.component.css'
 })

@@ -61,7 +61,8 @@
     "CANCEL": "Batal",
     "YOUR_RATING": "Penilaian Anda",
     "ALREADY_RATED": "Anda sudah menilai sesi ini.",
-    "RATING_FAILED": "Gagal mengirim penilaian. Coba lagi."
+    "RATING_FAILED": "Gagal mengirim penilaian. Coba lagi.",
+    "MEETINGS_UNIT": "pertemuan"
   },
   "SESI_MURID": {
     "SCAN": "Scan QR Murid",
@@ -94,5 +95,136 @@
     },
     "MEETING": "Pertemuan ke-{{n}}",
     "MATERIAL": "Materi hari ini"
+  },
+  "DAYS": {
+    "SENIN": "Senin",
+    "SELASA": "Selasa",
+    "RABU": "Rabu",
+    "KAMIS": "Kamis",
+    "JUMAT": "Jumat",
+    "SABTU": "Sabtu",
+    "MINGGU": "Minggu"
+  },
+  "HERO": {
+    "EYEBROW": "Pusat Pelatihan Terpercaya di Kendari",
+    "TITLE": "Belajar nyetir, langsung dapat <span class=\"accent-text\">SIM A/B</span> — tanpa ujian",
+    "SUBTITLE": "Instruktur bersertifikat, mobil nyaman, dan jadwal fleksibel. Tersedia juga program komputer, bahasa, dan menjahit.",
+    "GUARANTEE_TITLE": "Bebas Ujian Teori & Praktik",
+    "GUARANTEE_DESC": "Sertifikat Handayani jadi syarat pengganti resmi di Satpas",
+    "CTA_COURSES": "Lihat Program Kursus",
+    "CTA_WHATSAPP": "Konsultasi via WhatsApp",
+    "STAT_ALUMNI": "Alumni Sukses",
+    "STAT_INSTRUCTORS": "Instruktur Ahli",
+    "STAT_PROGRAMS": "Program Pilihan",
+    "MEDAL_TITLE": "Resmi & Legal",
+    "MEDAL_DESC": "Sertifikat diakui Satpas",
+    "TRUST_1": "Mobil ber-AC & terawat",
+    "TRUST_2": "Instruktur sabar & bersertifikat",
+    "TRUST_3": "Jadwal fleksibel",
+    "TRUST_4": "Bimbingan sampai bisa",
+    "ALT_MAIN": "Aktivitas belajar mengemudi di YPA Handayani",
+    "ALT_INSTRUCTOR": "Instruktur YPA Handayani",
+    "ALT_FACILITY": "Fasilitas mobil latihan YPA Handayani"
+  },
+  "COURSES": {
+    "EYEBROW": "Program Kursus",
+    "TITLE": "Pilih jalur <span class=\"accent-text\">keahlian</span> Anda",
+    "SUBTITLE": "Pilih program kursus yang sesuai dengan kebutuhan dan target pembelajaran Anda.",
+    "POPULAR": "Populer",
+    "FEE": "Biaya kursus",
+    "REGISTRATION": "Pendaftaran",
+    "CTA": "Daftar Sekarang",
+    "ENQUIRY": "Halo, saya tertarik dengan kursus {{course}}"
+  },
+  "INSTRUCTORS": {
+    "TITLE": "Instruktur <span class=\"accent-text\">Kami</span>",
+    "SUBTITLE": "Didampingi oleh instruktur sabar, berpengalaman, dan tersertifikasi.",
+    "YEARS": "Tahun",
+    "SCHEDULE_OF": "Jadwal",
+    "TIME": "Waktu",
+    "AVAILABLE": "Tersedia",
+    "BOOKED": "Terisi",
+    "HOLIDAY": "Libur"
+  },
+  "SIM": {
+    "EYEBROW": "Mekanisme resmi",
+    "TITLE": "Cara membuat <span class=\"accent-text\">SIM A &amp; C</span>",
+    "SUBTITLE": "Langkah-langkah dan persyaratan pembuatan SIM A dan SIM C secara resmi.",
+    "GUARANTEE_TITLE": "Bebas Ujian Teori & Praktik!",
+    "GUARANTEE_DESC": "Sertifikat dari YPA Handayani Kendari bertindak sebagai <em>underlying</em> (syarat pengganti). Anda <strong>tidak perlu lagi</strong> mengikuti Ujian Teori dan Ujian Praktik SIM di Satpas.",
+    "AGENCY": "Instansi",
+    "COST": "Biaya",
+    "TOTAL_LABEL": "Estimasi total biaya",
+    "TOTAL_NOTE": "*Biaya dapat berubah sesuai dengan kebijakan instansi terkait."
+  },
+  "TESTIMONIAL": {
+    "BADGE": "Testimoni",
+    "TITLE": "Apa Kata <span class=\"accent-text\">Siswa</span> Kami",
+    "SUBTITLE": "Dengarkan pengalaman langsung dari siswa yang telah berhasil mendapatkan SIM A bersama YPA Handayani.",
+    "Q1": "\"Instrukturnya sangat sabar dan profesional! Saya yang awalnya takut pegang setir, sekarang sudah berani bawa mobil sendiri dan lulus SIM A dengan mudah.\"",
+    "N1": "Siswa Alumni",
+    "C1": "Program Mengemudi Manual",
+    "Q2": "\"Fasilitas mobil sangat nyaman dan jadwal latihan fleksibel. Sangat cocok untuk saya yang bekerja. Banyak ilmu bermanfaat seputar etika berkendara.\"",
+    "N2": "Alumni Mengemudi",
+    "C2": "Program Mengemudi Matic",
+    "Q3": "\"Pelayanan admin yang responsif dan instruktur yang berpengalaman membuat proses belajar mengemudi menjadi menyenangkan dan tidak menegangkan sama sekali.\"",
+    "N3": "Budi Santoso",
+    "C3": "Program Pemula"
+  },
+  "INSTAGRAM": {
+    "BADGE": "Komunitas Kami",
+    "TITLE": "Ikuti Perjalanan <span class=\"accent-text\">YPA Handayani</span>",
+    "SUBTITLE": "Lihat aktivitas terbaru, kelulusan siswa, dan tips mengemudi langsung di Instagram kami.",
+    "FOLLOW": "Follow @ypahandayanikendari"
+  },
+  "CTA": {
+    "BADGE": "Pendaftaran Dibuka",
+    "TITLE": "Siap Memulai <span class=\"accent-text\">Perjalanan</span> Anda?",
+    "SUBTITLE": "Hubungi kami sekarang untuk informasi pendaftaran dan konsultasi program kursus yang tepat untuk Anda."
+  },
+  "FOOTER": {
+    "DESC": "Pusat Kursus & Pelatihan terpercaya untuk mengemudi, menjahit, komputer, dan bahasa.",
+    "PROGRAM": "Program",
+    "INFO": "Informasi",
+    "LINK_DRIVING": "Kursus Mengemudi",
+    "LINK_SEWING": "Kursus Menjahit",
+    "LINK_COMPUTER": "Kursus Komputer",
+    "LINK_LANGUAGE": "Kursus Bahasa",
+    "LINK_INSTRUCTORS": "Instruktur",
+    "LINK_SIM": "Mekanisme SIM A",
+    "LINK_CONTACT": "Hubungi Kami",
+    "COPYRIGHT": "YPA Handayani. Hak Cipta Dilindungi Undang-Undang."
+  },
+  "CHAT": {
+    "TITLE": "Asisten YPA",
+    "STATUS": "Siap Membantu",
+    "PLACEHOLDER": "Ketik pesan Anda...",
+    "SEND": "Kirim pesan",
+    "OPEN": "Buka chat"
+  },
+  "DASHBOARD": {
+    "LANGUAGE": "Bahasa",
+    "VIEW_LANDING": "Lihat Landing Page",
+    "TOGGLE_SIDEBAR": "Buka/tutup menu",
+    "SECTION_MANAGEMENT": "Manajemen",
+    "SECTION_OPERATIONS": "Operasional",
+    "SECTION_MY_ATTENDANCE": "Kehadiran Saya",
+    "NAV_OVERVIEW": "Overview",
+    "NAV_CATEGORIES": "Kategori Kursus",
+    "NAV_COURSES": "Kursus & Harga",
+    "NAV_INSTRUCTORS": "Instruktur",
+    "NAV_SIM": "Mekanisme SIM",
+    "NAV_CRM": "CRM Siswa",
+    "NAV_STUDENTS": "Murid",
+    "NAV_MATERIALS": "Materi Kursus",
+    "NAV_SESSIONS": "Sesi Pelatihan",
+    "NAV_SCAN": "Sesi Murid (Scan QR)",
+    "NAV_TEAM": "Kehadiran Tim",
+    "NAV_WHATSAPP": "WhatsApp",
+    "NAV_NOTIFICATIONS": "Notifikasi",
+    "NAV_ATTENDANCE": "Absensi",
+    "NAV_ATTENDANCE_HISTORY": "Riwayat Absensi",
+    "NAV_LEAVE": "Permohonan Cuti",
+    "NAV_LEAVE_HISTORY": "Riwayat Cuti"
   }
 }

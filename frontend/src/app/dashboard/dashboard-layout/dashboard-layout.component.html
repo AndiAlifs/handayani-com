@@ -19,7 +19,7 @@
     <nav class="sidebar-nav" aria-label="Dashboard navigation">
       @for (group of navGroups; track group.section) {
       @if (group.section) {
-        <p class="nav-section">{{ group.section }}</p>
+        <p class="nav-section">{{ group.section | translate }}</p>
       }
       @for (item of group.items; track item.route) {
         <a
@@ -31,6 +31,7 @@
           <span class="nav-icon">
             <ng-container [ngSwitch]="item.icon">
               <svg *ngSwitchCase="'overview'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              <svg *ngSwitchCase="'categories'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V4a2 2 0 0 1 2-2h8l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
               <svg *ngSwitchCase="'courses'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <svg *ngSwitchCase="'instructors'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <svg *ngSwitchCase="'sim'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -47,7 +48,7 @@
               <svg *ngSwitchCase="'scan'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><path d="M14 14h3v3M14 17h.01"/></svg>
             </ng-container>
           </span>
-          <span class="nav-label">{{ item.label }}</span>
+          <span class="nav-label">{{ item.labelKey | translate }}</span>
         </a>
       }
       }
@@ -74,7 +75,7 @@
     <!-- Top bar -->
     <header class="topbar">
       <div class="topbar-left">
-        <button class="topbar-toggle" (click)="toggleSidebar()" aria-label="Toggle sidebar" id="sidebar-toggle">
+        <button class="topbar-toggle" (click)="toggleSidebar()" [attr.aria-label]="'DASHBOARD.TOGGLE_SIDEBAR' | translate" id="sidebar-toggle">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
         <div class="topbar-brand">
@@ -82,9 +83,28 @@
         </div>
       </div>
       <div class="topbar-right">
+        <!-- The dashboard defaults to Indonesian but carries the switcher
+             too, so staff who prefer English are not stuck. -->
+        <div class="lang-dropdown-container">
+          <button class="topbar-link lang-btn" (click)="toggleLangMenu()"
+                  aria-haspopup="true" [attr.aria-expanded]="isLangMenuOpen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+            <span>{{ (translateService.currentLang || 'id') | uppercase }}</span>
+          </button>
+          @if (isLangMenuOpen) {
+            <div class="lang-dropdown-menu">
+              @for (lang of langs; track lang) {
+                <button class="lang-dropdown-item" (click)="changeLanguage(lang)"
+                        [class.active]="translateService.currentLang === lang">
+                  {{ ('LANGUAGE.' + (lang | uppercase)) | translate }}
+                </button>
+              }
+            </div>
+          }
+        </div>
         <a href="/" class="topbar-link" target="_blank" rel="noopener">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-          <span>Lihat Landing Page</span>
+          <span>{{ 'DASHBOARD.VIEW_LANDING' | translate }}</span>
         </a>
       </div>
     </header>

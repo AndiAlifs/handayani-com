@@ -1,19 +1,25 @@
 import { Component, signal, inject, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, RouterLink, RouterLinkActive } from '@angular/router';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
+import { LanguageService, SUPPORTED_LANGS } from '../../core/services/language.service';
 
 type Role = 'manager' | 'instructor' | 'employee';
 
 interface NavItem {
-  label: string;
+  /** Translation key. The dashboard defaults to Indonesian but carries the
+   *  switcher, so its chrome is translated even though per-screen copy is
+   *  not — see the design spec section 5.1. */
+  labelKey: string;
   icon: string;
   route: string;
   /** Omitted means every signed-in role. 'employee' is a real role and was
    *  missing from this union — every item being gated to manager/instructor
    *  is why an employee used to see an empty sidebar. */
   roles?: Role[];
-  /** Heading this item sits under. Items with no section come first. */
+  /** Heading this item sits under, as a translation key. Items with no
+   *  section come first. */
   section?: string;
 }
 
@@ -25,36 +31,41 @@ interface NavGroup {
 @Component({
   selector: 'app-dashboard-layout',
   standalone: true,
-  imports: [CommonModule, RouterModule, RouterLink, RouterLinkActive],
+  imports: [CommonModule, RouterModule, RouterLink, RouterLinkActive, TranslateModule],
   templateUrl: './dashboard-layout.component.html',
   styleUrl: './dashboard-layout.component.css'
 })
 export class DashboardLayoutComponent {
   public authService = inject(AuthService);
+  public translateService = inject(TranslateService);
+  private language = inject(LanguageService);
+  readonly langs = SUPPORTED_LANGS;
+  isLangMenuOpen = false;
   isSidebarOpen = signal(true);
   isMobile = signal(false);
 
   readonly navItems: NavItem[] = [
-    { label: 'Overview', icon: 'overview', route: '/dashboard', roles: ['manager', 'instructor'] },
+    { labelKey: 'DASHBOARD.NAV_OVERVIEW', icon: 'overview', route: '/dashboard', roles: ['manager', 'instructor'] },
 
-    { label: 'Kursus & Harga', icon: 'courses', route: '/dashboard/kursus', roles: ['manager'], section: 'Manajemen' },
-    { label: 'Instruktur', icon: 'instructors', route: '/dashboard/instruktur', roles: ['manager'], section: 'Manajemen' },
-    { label: 'Mekanisme SIM', icon: 'sim', route: '/dashboard/mekanisme', roles: ['manager'], section: 'Manajemen' },
-    { label: 'CRM Siswa', icon: 'crm', route: '/dashboard/crm', roles: ['manager'], section: 'Manajemen' },
-    { label: 'Murid', icon: 'students', route: '/dashboard/murid', roles: ['manager'], section: 'Manajemen' },
-    { label: 'Materi Kursus', icon: 'materials', route: '/dashboard/materi', roles: ['manager'], section: 'Manajemen' },
+    { labelKey: 'DASHBOARD.NAV_CATEGORIES', icon: 'categories', route: '/dashboard/kategori', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_COURSES', icon: 'courses', route: '/dashboard/kursus', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_INSTRUCTORS', icon: 'instructors', route: '/dashboard/instruktur', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_SIM', icon: 'sim', route: '/dashboard/mekanisme', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_CRM', icon: 'crm', route: '/dashboard/crm', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_STUDENTS', icon: 'students', route: '/dashboard/murid', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_MATERIALS', icon: 'materials', route: '/dashboard/materi', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
 
-    { label: 'Sesi Pelatihan', icon: 'sessions', route: '/dashboard/sesi', roles: ['manager', 'instructor'], section: 'Operasional' },
-    { label: 'Sesi Murid (Scan QR)', icon: 'scan', route: '/dashboard/sesi-murid', roles: ['manager', 'instructor'], section: 'Operasional' },
-    { label: 'Kehadiran Tim', icon: 'team', route: '/dashboard/kehadiran-tim', roles: ['manager'], section: 'Operasional' },
-    { label: 'WhatsApp', icon: 'whatsapp', route: '/dashboard/whatsapp', roles: ['manager'], section: 'Operasional' },
-    { label: 'Notifikasi', icon: 'bell', route: '/dashboard/notifikasi', roles: ['manager'], section: 'Operasional' },
+    { labelKey: 'DASHBOARD.NAV_SESSIONS', icon: 'sessions', route: '/dashboard/sesi', roles: ['manager', 'instructor'], section: 'DASHBOARD.SECTION_OPERATIONS' },
+    { labelKey: 'DASHBOARD.NAV_SCAN', icon: 'scan', route: '/dashboard/sesi-murid', roles: ['manager', 'instructor'], section: 'DASHBOARD.SECTION_OPERATIONS' },
+    { labelKey: 'DASHBOARD.NAV_TEAM', icon: 'team', route: '/dashboard/kehadiran-tim', roles: ['manager'], section: 'DASHBOARD.SECTION_OPERATIONS' },
+    { labelKey: 'DASHBOARD.NAV_WHATSAPP', icon: 'whatsapp', route: '/dashboard/whatsapp', roles: ['manager'], section: 'DASHBOARD.SECTION_OPERATIONS' },
+    { labelKey: 'DASHBOARD.NAV_NOTIFICATIONS', icon: 'bell', route: '/dashboard/notifikasi', roles: ['manager'], section: 'DASHBOARD.SECTION_OPERATIONS' },
 
     // No roles: self-service, so every signed-in person gets these.
-    { label: 'Absensi', icon: 'clock', route: '/dashboard/absensi', section: 'Kehadiran Saya' },
-    { label: 'Riwayat Absensi', icon: 'history', route: '/dashboard/riwayat-absensi', section: 'Kehadiran Saya' },
-    { label: 'Permohonan Cuti', icon: 'leave', route: '/dashboard/cuti', section: 'Kehadiran Saya' },
-    { label: 'Riwayat Cuti', icon: 'history', route: '/dashboard/riwayat-cuti', section: 'Kehadiran Saya' },
+    { labelKey: 'DASHBOARD.NAV_ATTENDANCE', icon: 'clock', route: '/dashboard/absensi', section: 'DASHBOARD.SECTION_MY_ATTENDANCE' },
+    { labelKey: 'DASHBOARD.NAV_ATTENDANCE_HISTORY', icon: 'history', route: '/dashboard/riwayat-absensi', section: 'DASHBOARD.SECTION_MY_ATTENDANCE' },
+    { labelKey: 'DASHBOARD.NAV_LEAVE', icon: 'leave', route: '/dashboard/cuti', section: 'DASHBOARD.SECTION_MY_ATTENDANCE' },
+    { labelKey: 'DASHBOARD.NAV_LEAVE_HISTORY', icon: 'history', route: '/dashboard/riwayat-cuti', section: 'DASHBOARD.SECTION_MY_ATTENDANCE' },
   ];
 
   get visibleNavItems(): NavItem[] {
@@ -96,6 +107,17 @@ export class DashboardLayoutComponent {
 
   toggleSidebar() {
     this.isSidebarOpen.update(v => !v);
+  }
+
+  toggleLangMenu() {
+    this.isLangMenuOpen = !this.isLangMenuOpen;
+  }
+
+  /** Goes through LanguageService so the choice survives a reload, exactly
+   *  as on the public navbar. */
+  changeLanguage(lang: string) {
+    this.language.use(lang);
+    this.isLangMenuOpen = false;
   }
 
   logout() {

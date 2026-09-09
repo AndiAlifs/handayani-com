@@ -232,3 +232,37 @@
   align-items: flex-start;
   margin-bottom: 0.75rem;
 }
+
+/* Secondary action beside Follow Up. Same size as .btn-action so the two sit
+   level in the card footer, but visually recessive — one card action should
+   read as the primary one. */
+.btn-action.ghost {
+  background: transparent;
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+}
+
+.btn-action.ghost:hover {
+  background: var(--color-overlay-hover);
+  color: var(--color-text);
+}
+
+/* Two actions per card now, so the footer wraps and spaces them. Still
+   right-aligned, matching the single-button version this replaces. */
+.card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+/* An empty column is a normal pipeline state, not a failure — it says so
+   rather than leaving the column looking unloaded. */
+.column-empty {
+  margin: 0;
+  padding: 0.9rem 0.5rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}

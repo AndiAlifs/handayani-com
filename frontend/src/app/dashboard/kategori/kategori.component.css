@@ -1,0 +1,27 @@
+/* Page, table, form and pill vocabulary is global — see styles.css. */
+
+.cat-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.desc-cell {
+  max-width: 26rem;
+  color: var(--color-text-secondary);
+}
+
+.icon-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}

@@ -1,37 +1,55 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { Instructor } from '../../core/models/instructor.model';
 
+/**
+ * The public instructor roster and weekly availability.
+ *
+ * The days and time slots are derived from the schedule that came back, not
+ * from a local constant. They used to be hardcoded here AND in the admin
+ * screen, which is the second half of why editing the grid appeared to do
+ * nothing: even once saving worked, a slot the dashboard knew about would not
+ * have been rendered by a page that only knew three of them.
+ */
 @Component({
   selector: 'app-instructor-schedule',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslateModule],
   templateUrl: './instructor-schedule.component.html',
   styleUrl: './instructor-schedule.component.css'
 })
 export class InstructorScheduleComponent implements OnInit {
-  instructors: Instructor[] = [];
-  selectedInstructor: Instructor | null = null;
-  days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
-  timeSlots = ['09.00 - 12.00', '13.00 - 15.00', '15.00 - 17.00'];
+  private api = inject(ApiService);
+  private translate = inject(TranslateService);
 
-  constructor(private api: ApiService) {}
+  instructors = signal<Instructor[]>([]);
+  selectedInstructor = signal<Instructor | null>(null);
 
   ngOnInit(): void {
     this.api.getPublicInstructorSchedules().subscribe(data => {
-      this.instructors = data;
-      if (data.length > 0) this.selectedInstructor = data[0];
+      this.instructors.set(data ?? []);
+      this.selectedInstructor.set(data?.[0] ?? null);
     });
   }
 
   selectInstructor(instructor: Instructor): void {
-    this.selectedInstructor = instructor;
+    this.selectedInstructor.set(instructor);
+  }
+
+  /** Columns, in the order the gateway returned them. */
+  days(): string[] {
+    return [...new Set((this.selectedInstructor()?.schedule ?? []).map(s => s.day))];
+  }
+
+  /** Rows, likewise. */
+  timeSlots(): string[] {
+    return [...new Set((this.selectedInstructor()?.schedule ?? []).map(s => s.timeSlot))];
   }
 
   getSlotStatus(day: string, timeSlot: string): string {
-    if (!this.selectedInstructor) return '';
-    const slot = this.selectedInstructor.schedule?.find(
+    const slot = this.selectedInstructor()?.schedule?.find(
       s => s.day === day && s.timeSlot === timeSlot
     );
     return slot?.status || 'Tersedia';
@@ -43,9 +61,24 @@ export class InstructorScheduleComponent implements OnInit {
     return 'slot-booked';
   }
 
-  // Public page must not leak customer names — any booked slot reads "Terisi".
+  /**
+   * Public page must not leak customer names. The gateway already masks booked
+   * slots to "Terisi" and ApiService masks the offline fallback, so this is
+   * the third layer — and the one that also renders the label in the visitor's
+   * language.
+   */
   getSlotLabel(status: string): string {
-    if (status === 'Tersedia' || status === 'Libur') return status;
-    return 'Terisi';
+    if (status === 'Tersedia') return this.translate.instant('INSTRUCTORS.AVAILABLE');
+    if (status === 'Libur') return this.translate.instant('INSTRUCTORS.HOLIDAY');
+    return this.translate.instant('INSTRUCTORS.BOOKED');
+  }
+
+  /** Day names come from the database as Indonesian, so English visitors get
+   *  a lookup rather than a raw column value. Falls through unchanged for a
+   *  day name the translations do not know. */
+  dayLabel(day: string): string {
+    const key = `DAYS.${day.toUpperCase()}`;
+    const translated = this.translate.instant(key);
+    return translated === key ? day : translated;
   }
 }

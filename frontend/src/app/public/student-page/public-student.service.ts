@@ -60,6 +60,13 @@ export interface StudentPage {
   instructor_name: string;
   remaining_quota_hours: number;
   total_quota_hours: number;
+  /**
+   * 'jam' or 'pertemuan'. Sent by the gateway because this page does NOT go
+   * through ApiService and has no course catalogue of its own to derive it
+   * from. Optional so a cached page from before this field existed still
+   * renders — it falls back to hours, which is what those numbers meant.
+   */
+  quota_unit?: 'jam' | 'pertemuan';
   is_active: boolean;
   next_lesson: StudentPageNextLesson | null;
   sessions: StudentPageSession[];

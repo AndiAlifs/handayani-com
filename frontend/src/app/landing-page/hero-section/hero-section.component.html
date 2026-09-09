@@ -11,15 +11,13 @@
     <div class="hero-content">
       <span class="hero-eyebrow" appReveal>
         <app-icon name="shield-check" [size]="15"></app-icon>
-        Pusat Pelatihan Terpercaya di Kendari
+        {{ 'HERO.EYEBROW' | translate }}
       </span>
 
-      <h1 class="hero-title" appReveal [revealDelay]="80">
-        Belajar nyetir, langsung dapat <span class="accent-text">SIM A/B</span> — tanpa ujian
-      </h1>
+      <h1 class="hero-title" appReveal [revealDelay]="80" [innerHTML]="'HERO.TITLE' | translate"></h1>
 
       <p class="hero-subtitle" appReveal [revealDelay]="150">
-        Instruktur bersertifikat, mobil nyaman, dan jadwal fleksibel. Tersedia juga program komputer, bahasa, dan menjahit.
+        {{ 'HERO.SUBTITLE' | translate }}
       </p>
 
       <a href="#sim-mechanism" class="hero-guarantee" appReveal [revealDelay]="210">
@@ -27,27 +25,27 @@
           <app-icon name="shield-check" [size]="18"></app-icon>
         </span>
         <span class="guarantee-text">
-          <strong>Bebas Ujian Teori &amp; Praktik</strong>
-          Sertifikat Handayani jadi syarat pengganti resmi di Satpas
+          <strong>{{ 'HERO.GUARANTEE_TITLE' | translate }}</strong>
+          {{ 'HERO.GUARANTEE_DESC' | translate }}
         </span>
       </a>
 
       <div class="hero-actions" appReveal [revealDelay]="270">
         <a href="#courses" class="btn-cta">
-          Lihat Program Kursus
+          {{ 'HERO.CTA_COURSES' | translate }}
           <app-icon name="arrow-right" [size]="18"></app-icon>
         </a>
         <a href="https://wa.me/6282191927620" target="_blank" rel="noopener" class="btn-outline-light">
           <app-icon name="whatsapp" [size]="18"></app-icon>
-          Konsultasi via WhatsApp
+          {{ 'HERO.CTA_WHATSAPP' | translate }}
         </a>
       </div>
 
       <div class="hero-stats" #statsRef appReveal [revealDelay]="330">
-        @for (stat of stats; track stat.label; let i = $index; let last = $last) {
+        @for (stat of stats; track stat.labelKey; let i = $index; let last = $last) {
           <div class="stat-item">
             <span class="stat-number tnum">{{ counts()[i] }}{{ stat.suffix }}</span>
-            <span class="stat-label">{{ stat.label }}</span>
+            <span class="stat-label">{{ stat.labelKey | translate }}</span>
           </div>
           @if (!last) {
             <span class="stat-divider"></span>
@@ -59,21 +57,21 @@
     <div class="hero-media" appReveal [revealDelay]="180">
       <div class="hero-collage">
         <div class="ph ph-main">
-          <img src="/Handayani_1.png" alt="Aktivitas belajar mengemudi di YPA Handayani" />
+          <img src="/Handayani_1.png" [alt]="'HERO.ALT_MAIN' | translate" />
         </div>
         <div class="ph ph-sub1">
-          <img src="/Handayani_2.png" alt="Instruktur YPA Handayani" />
+          <img src="/Handayani_2.png" [alt]="'HERO.ALT_INSTRUCTOR' | translate" />
         </div>
         <div class="ph ph-sub2">
-          <img src="/Handayani_3.png" alt="Fasilitas mobil latihan YPA Handayani" />
+          <img src="/Handayani_3.png" [alt]="'HERO.ALT_FACILITY' | translate" />
         </div>
         <div class="hero-medal">
           <span class="medal-icon">
             <app-icon name="award" [size]="20"></app-icon>
           </span>
           <span class="medal-text">
-            <strong>Resmi &amp; Legal</strong>
-            Sertifikat diakui Satpas
+            <strong>{{ 'HERO.MEDAL_TITLE' | translate }}</strong>
+            {{ 'HERO.MEDAL_DESC' | translate }}
           </span>
         </div>
       </div>
@@ -82,10 +80,10 @@
 
   <div class="hero-trust">
     <div class="container hero-trust-inner">
-      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> Mobil ber-AC &amp; terawat</span>
-      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> Instruktur sabar &amp; bersertifikat</span>
-      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> Jadwal fleksibel</span>
-      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> Bimbingan sampai bisa</span>
+      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> {{ 'HERO.TRUST_1' | translate }}</span>
+      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> {{ 'HERO.TRUST_2' | translate }}</span>
+      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> {{ 'HERO.TRUST_3' | translate }}</span>
+      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> {{ 'HERO.TRUST_4' | translate }}</span>
     </div>
   </div>
 </section>

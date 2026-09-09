@@ -124,6 +124,35 @@
             <small class="form-hint">Kosongkan untuk menambah di akhir. Mengubah ini mengubah pertemuan mana yang memakai materi ini.</small>
           </div>
 
+          <!-- Files are queued here and uploaded once the material has an id.
+               Previously the only upload button lived on a saved material's
+               row, so adding a pre-read looked impossible from this form. -->
+          <div class="form-group">
+            <label class="form-label">Berkas Pre-read (PDF / gambar)</label>
+            <label class="upload-btn" for="materi-files">
+              + Pilih berkas (PDF, PNG, JPG, WebP — maks 10 MB per berkas)
+              <input id="materi-files" type="file" name="files" multiple
+                     accept="application/pdf,image/png,image/jpeg,image/webp"
+                     (change)="onModalFilesSelected($event)" />
+            </label>
+            @if (pendingFiles.length) {
+              <ul class="file-list pending-list">
+                @for (f of pendingFiles; track f.name; let i = $index) {
+                  <li>
+                    <span class="font-medium">{{ f.name }}</span>
+                    <span class="file-size">{{ fileSize(f.size) }}</span>
+                    <button type="button" class="link-danger" (click)="removePendingFile(i)">batal</button>
+                  </li>
+                }
+              </ul>
+              <small class="form-hint">Diunggah setelah materi tersimpan.</small>
+            } @else {
+              <small class="form-hint">
+                Opsional. Bisa juga diunggah nanti dari kolom "Berkas pre-read" di daftar.
+              </small>
+            }
+          </div>
+
           @if (error()) {
             <p class="form-error">{{ error() }}</p>
           }

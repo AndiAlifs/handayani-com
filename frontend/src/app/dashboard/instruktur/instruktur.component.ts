@@ -1,12 +1,26 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
-import { Instructor, ScheduleSlot } from '../../core/models/instructor.model';
+import { Instructor, InstructorInput, ScheduleSlot } from '../../core/models/instructor.model';
+import { Course } from '../../core/models/course.model';
 
-const DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
-const TIME_SLOTS = ['09.00 - 12.00', '13.00 - 15.00', '15.00 - 17.00'];
-
+/**
+ * Manager screen for instructors: profile, the courses they teach, and the
+ * weekly availability grid the landing page publishes.
+ *
+ * Two things changed here. This screen used to edit bundled mock data against
+ * routes that did not exist — the schedule PUT 404'd and ApiService's
+ * catchError echoed the payload back, so the modal closed looking saved while
+ * nothing was written, and the landing page went on rendering four mock
+ * instructors. And an instructor is now a real staff account (a user with
+ * role='instructor'), the same row that opens sessions and deducts quota, so
+ * the form asks for a username and password.
+ *
+ * The grid's rows and columns are derived from the saved schedule rather than
+ * hardcoded, which is the other half of the same bug: a slot added server-side
+ * would otherwise never appear here.
+ */
 @Component({
   selector: 'app-instruktur',
   standalone: true,
@@ -15,39 +29,91 @@ const TIME_SLOTS = ['09.00 - 12.00', '13.00 - 15.00', '15.00 - 17.00'];
   styleUrl: './instruktur.component.css'
 })
 export class InstrukturComponent implements OnInit {
-  instructors: Instructor[] = [];
+  private api = inject(ApiService);
+
+  instructors = signal<Instructor[]>([]);
+  courses = signal<Course[]>([]);
+  loading = signal(true);
+  saving = signal(false);
+  error = signal('');
+  loadError = signal('');
 
   // Profile form modal
   isFormOpen = false;
   editingInstructor: Instructor | null = null;
-  formData: Partial<Instructor> = {};
+  formData: Partial<InstructorInput> = {};
+  selectedCourseIds = signal<number[]>([]);
 
   // Schedule grid modal
   isScheduleOpen = false;
   scheduleInstructor: Instructor | null = null;
-  days = DAYS;
-  timeSlots = TIME_SLOTS;
   editingCell: { day: string; timeSlot: string } | null = null;
   cellValue = '';
 
-  constructor(private api: ApiService) {}
-
   ngOnInit() {
-    this.api.getInstructorSchedules().subscribe(data => {
-      this.instructors = data;
+    this.load();
+    this.api.getCourses().subscribe(list => this.courses.set(list ?? []));
+  }
+
+  private load() {
+    this.loading.set(true);
+    this.api.getInstructorSchedules().subscribe({
+      next: data => {
+        this.instructors.set(data ?? []);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set('Gagal memuat daftar instruktur. Muat ulang halaman untuk mencoba lagi.');
+      },
     });
+  }
+
+  courseLabel(c: Course): string {
+    return [c.category, c.specifics].filter(Boolean).join(' — ');
+  }
+
+  /** Course names for the table cell, so the mapping is visible without
+   *  opening the form. */
+  taughtCourses(inst: Instructor): string {
+    const ids = inst.courseIds ?? [];
+    if (!ids.length) return 'Semua kursus';
+    return this.courses()
+      .filter(c => ids.includes(c.id))
+      .map(c => this.courseLabel(c))
+      .join(', ') || '—';
   }
 
   // ── Profile CRUD ─────────────────────────────
   openAddModal() {
     this.editingInstructor = null;
-    this.formData = { gender: 'Laki-laki', transmission: 'Manual' };
+    this.error.set('');
+    this.formData = {
+      name: '', username: '', password: '', whatsapp: '',
+      gender: 'Laki-laki', transmission: 'Manual', vehicle: '', age: undefined as any,
+      isPublic: true,
+    };
+    this.selectedCourseIds.set([]);
     this.isFormOpen = true;
   }
 
   openEditModal(instructor: Instructor) {
     this.editingInstructor = instructor;
-    this.formData = { ...instructor };
+    this.error.set('');
+    this.formData = {
+      name: instructor.name,
+      username: instructor.username,
+      // Always blank: the form is never sent the current password, so a blank
+      // submission means "leave it alone".
+      password: '',
+      whatsapp: instructor.whatsapp ?? '',
+      gender: instructor.gender || 'Laki-laki',
+      age: instructor.age,
+      vehicle: instructor.vehicle,
+      transmission: instructor.transmission || 'Manual',
+      isPublic: instructor.isPublic ?? true,
+    };
+    this.selectedCourseIds.set([...(instructor.courseIds ?? [])]);
     this.isFormOpen = true;
   }
 
@@ -55,42 +121,83 @@ export class InstrukturComponent implements OnInit {
     this.isFormOpen = false;
   }
 
-  saveInstructor() {
-    if (this.editingInstructor) {
-      const updated = { ...this.editingInstructor, ...this.formData } as Instructor;
-      this.api.updateInstructor(updated).subscribe(saved => {
-        const index = this.instructors.findIndex(i => i.id === saved.id);
-        if (index !== -1) this.instructors[index] = saved;
-      });
-    } else {
-      const draft: Instructor = {
-        ...(this.formData as Instructor),
-        id: Math.max(...this.instructors.map(i => i.id), 0) + 1,
-        schedule: this.buildEmptySchedule()
-      };
-      this.api.createInstructor(draft).subscribe(saved => {
-        this.instructors.push(saved);
-      });
-    }
-    this.closeForm();
+  isCourseSelected(id: number): boolean {
+    return this.selectedCourseIds().includes(id);
   }
 
-  deleteInstructor(id: number) {
-    if (confirm('Apakah Anda yakin ingin menghapus instruktur ini?')) {
-      this.api.deleteInstructor(id).subscribe(() => {
-        this.instructors = this.instructors.filter(i => i.id !== id);
-      });
-    }
+  toggleCourse(id: number) {
+    this.selectedCourseIds.update(ids =>
+      ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id],
+    );
+  }
+
+  saveInstructor() {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.error.set('');
+
+    const payload: InstructorInput = {
+      name: (this.formData.name ?? '').trim(),
+      username: (this.formData.username ?? '').trim(),
+      whatsapp: (this.formData.whatsapp ?? '').trim(),
+      gender: this.formData.gender ?? '',
+      age: Number(this.formData.age) || 0,
+      vehicle: (this.formData.vehicle ?? '').trim(),
+      transmission: this.formData.transmission ?? '',
+      isPublic: this.formData.isPublic ?? true,
+      courseIds: this.selectedCourseIds(),
+    };
+    // Only sent when the box has something in it.
+    if (this.formData.password) payload.password = this.formData.password;
+
+    const write$ = this.editingInstructor
+      ? this.api.updateInstructor(this.editingInstructor.id, payload)
+      : this.api.createInstructor(payload);
+
+    write$.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.isFormOpen = false;
+        this.load();
+      },
+      error: (e) => {
+        this.saving.set(false);
+        this.error.set(e?.error?.error || 'Gagal menyimpan instruktur. Coba lagi.');
+      },
+    });
+  }
+
+  deleteInstructor(instructor: Instructor) {
+    if (!confirm(`Hapus instruktur "${instructor.name}"? Akun loginnya juga dihapus.`)) return;
+    this.api.deleteInstructor(instructor.id).subscribe({
+      next: () => this.load(),
+      error: (e) =>
+        this.loadError.set(e?.error?.error || 'Gagal menghapus instruktur.'),
+    });
   }
 
   // ── Weekly schedule grid ─────────────────────
+  /**
+   * Rows and columns come from the saved schedule, in the order the gateway
+   * returned it. Hardcoding them here (and again on the landing page) is why
+   * a change to the grid would not have shown up even once saving worked.
+   */
+  days(): string[] {
+    return [...new Set((this.scheduleInstructor?.schedule ?? []).map(s => s.day))];
+  }
+
+  timeSlots(): string[] {
+    return [...new Set((this.scheduleInstructor?.schedule ?? []).map(s => s.timeSlot))];
+  }
+
   openScheduleModal(instructor: Instructor) {
-    // Work on a deep clone so edits can be cancelled by closing without saving.
+    // A deep clone, so closing without saving discards the edits.
     this.scheduleInstructor = {
       ...instructor,
-      schedule: this.ensureFullMatrix(instructor.schedule)
+      schedule: (instructor.schedule ?? []).map(s => ({ ...s })),
     };
     this.editingCell = null;
+    this.error.set('');
     this.isScheduleOpen = true;
   }
 
@@ -140,38 +247,24 @@ export class InstrukturComponent implements OnInit {
   }
 
   saveSchedule() {
-    if (!this.scheduleInstructor) return;
+    if (!this.scheduleInstructor || this.saving()) return;
     const id = this.scheduleInstructor.id;
-    const schedule = this.scheduleInstructor.schedule;
-    this.api.updateInstructorSchedule(id, schedule).subscribe(saved => {
-      const index = this.instructors.findIndex(i => i.id === id);
-      if (index !== -1) {
-        this.instructors[index] = { ...this.instructors[index], schedule: saved };
-      }
-      this.closeSchedule();
+    this.saving.set(true);
+    this.error.set('');
+    this.api.updateInstructorSchedule(id, this.scheduleInstructor.schedule).subscribe({
+      next: (saved: ScheduleSlot[]) => {
+        this.saving.set(false);
+        // The server's answer is the truth: it drops off-grid cells and fills
+        // gaps, so echoing the local copy could show a grid that was not saved.
+        this.instructors.update(list =>
+          list.map(i => (i.id === id ? { ...i, schedule: saved } : i)),
+        );
+        this.closeSchedule();
+      },
+      error: (e) => {
+        this.saving.set(false);
+        this.error.set(e?.error?.error || 'Gagal menyimpan jadwal. Coba lagi.');
+      },
     });
-  }
-
-  // ── Helpers ──────────────────────────────────
-  private buildEmptySchedule(): ScheduleSlot[] {
-    const slots: ScheduleSlot[] = [];
-    for (const day of DAYS) {
-      for (const timeSlot of TIME_SLOTS) {
-        slots.push({ day, timeSlot, status: day === 'Minggu' ? 'Libur' : 'Tersedia' });
-      }
-    }
-    return slots;
-  }
-
-  /** Return a fresh schedule that has every day/time-slot combination. */
-  private ensureFullMatrix(existing: ScheduleSlot[]): ScheduleSlot[] {
-    const slots: ScheduleSlot[] = [];
-    for (const day of DAYS) {
-      for (const timeSlot of TIME_SLOTS) {
-        const found = existing?.find(s => s.day === day && s.timeSlot === timeSlot);
-        slots.push({ day, timeSlot, status: found?.status || 'Tersedia' });
-      }
-    }
-    return slots;
   }
 }

@@ -3,7 +3,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { Course } from '../models/course.model';
-import { Instructor, ScheduleSlot } from '../models/instructor.model';
+import { Instructor, InstructorInput, ScheduleSlot } from '../models/instructor.model';
+import { CourseCategory } from '../models/course-category.model';
 import { Mechanism } from '../models/mechanism.model';
 import { StudentCrm } from '../models/student-crm.model';
 import { Session } from '../models/session.model';
@@ -17,6 +18,7 @@ import {
 } from '../models/whatsapp.model';
 import {
   MOCK_COURSES,
+  MOCK_COURSE_CATEGORIES,
   MOCK_INSTRUCTORS,
   MOCK_MECHANISMS,
   MOCK_STUDENTS_CRM,
@@ -69,6 +71,47 @@ export class ApiService {
     );
   }
 
+  /**
+   * Uploads a course's catalogue photograph. No mock fallback: pretending an
+   * upload succeeded would leave the manager believing the image is live while
+   * the catalogue still shows the old one.
+   */
+  uploadCourseImage(id: number, file: File): Observable<Course> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<Course>(`${this.baseUrl}/api/courses/${id}/image`, form);
+  }
+
+  /**
+   * The catalogue image URL for a course. `imageName` is included as a cache
+   * buster: the stored name changes on every replacement, so a new upload
+   * arrives under a new URL and the browser cannot serve the previous one.
+   */
+  courseImageUrl(course: Course): string {
+    return `${this.baseUrl}/api/courses/${course.id}/image?v=${course.imageName}`;
+  }
+
+  // ──────────────────────────────────────────
+  // COURSE CATEGORIES  (the master behind Course.category)
+  // ──────────────────────────────────────────
+  getCourseCategories(): Observable<CourseCategory[]> {
+    return this.http.get<CourseCategory[]>(`${this.baseUrl}/api/course-categories`).pipe(
+      catchError(() => of(MOCK_COURSE_CATEGORIES))
+    );
+  }
+
+  createCourseCategory(cat: Partial<CourseCategory>): Observable<CourseCategory> {
+    return this.http.post<CourseCategory>(`${this.baseUrl}/api/course-categories`, cat);
+  }
+
+  updateCourseCategory(cat: CourseCategory): Observable<CourseCategory> {
+    return this.http.put<CourseCategory>(`${this.baseUrl}/api/course-categories/${cat.id}`, cat);
+  }
+
+  deleteCourseCategory(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/api/course-categories/${id}`);
+  }
+
   // ──────────────────────────────────────────
   // INSTRUCTORS & SCHEDULES  (Epic 3)
   // ──────────────────────────────────────────
@@ -102,30 +145,27 @@ export class ApiService {
     }));
   }
 
-  createInstructor(instructor: Instructor): Observable<Instructor> {
-    return this.http.post<Instructor>(`${this.baseUrl}/api/instructors`, instructor).pipe(
-      catchError(() => of({ ...instructor, id: instructor.id || Date.now() }))
-    );
+  // The four instructor writes below deliberately break the mock-data echo
+  // pattern used for content reads. An instructor is a staff account, and a
+  // create that echoed the payload back would report a login that does not
+  // exist. This is also what hid the schedule bug: /api/instructors did not
+  // exist, the PUT 404'd, and catchError returned the payload — so the grid
+  // closed looking saved while nothing was ever written. Errors surface now.
+  createInstructor(input: InstructorInput): Observable<Instructor> {
+    return this.http.post<Instructor>(`${this.baseUrl}/api/instructors`, input);
   }
 
-  updateInstructor(instructor: Instructor): Observable<Instructor> {
-    return this.http.put<Instructor>(`${this.baseUrl}/api/instructors/${instructor.id}`, instructor).pipe(
-      catchError(() => of(instructor))
-    );
+  updateInstructor(id: number, input: InstructorInput): Observable<Instructor> {
+    return this.http.put<Instructor>(`${this.baseUrl}/api/instructors/${id}`, input);
   }
 
-  deleteInstructor(id: number): Observable<boolean> {
-    return this.http.delete<void>(`${this.baseUrl}/api/instructors/${id}`).pipe(
-      map(() => true),
-      catchError(() => of(true))
-    );
+  deleteInstructor(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/api/instructors/${id}`);
   }
 
   /** Persist the full weekly schedule matrix for one instructor (Epic 3, AC2/AC3). */
   updateInstructorSchedule(id: number, schedule: ScheduleSlot[]): Observable<ScheduleSlot[]> {
-    return this.http.put<ScheduleSlot[]>(`${this.baseUrl}/api/instructors/${id}/schedule`, schedule).pipe(
-      catchError(() => of(schedule))
-    );
+    return this.http.put<ScheduleSlot[]>(`${this.baseUrl}/api/instructors/${id}/schedule`, schedule);
   }
 
   // ──────────────────────────────────────────
@@ -163,6 +203,18 @@ export class ApiService {
     return this.http.get<StudentCrm[]>(`${this.baseUrl}/api/crm/students`).pipe(
       catchError(() => of(MOCK_STUDENTS_CRM))
     );
+  }
+
+  createStudentCrm(student: Partial<StudentCrm>): Observable<StudentCrm> {
+    return this.http.post<StudentCrm>(`${this.baseUrl}/api/crm/students`, student);
+  }
+
+  updateStudentCrm(student: StudentCrm): Observable<StudentCrm> {
+    return this.http.put<StudentCrm>(`${this.baseUrl}/api/crm/students/${student.id}`, student);
+  }
+
+  deleteStudentCrm(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/api/crm/students/${id}`);
   }
 
   getSessions(): Observable<Session[]> {

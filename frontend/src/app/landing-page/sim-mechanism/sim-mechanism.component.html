@@ -1,8 +1,8 @@
 <div class="container">
   <div class="sim-head" appReveal>
-    <span class="eyebrow">Mekanisme resmi</span>
-    <h2 class="section-title">Cara membuat <span class="accent-text">SIM A &amp; C</span></h2>
-    <p class="section-subtitle">Langkah-langkah dan persyaratan pembuatan SIM A dan SIM C secara resmi.</p>
+    <span class="eyebrow">{{ 'SIM.EYEBROW' | translate }}</span>
+    <h2 class="section-title" [innerHTML]="'SIM.TITLE' | translate"></h2>
+    <p class="section-subtitle">{{ 'SIM.SUBTITLE' | translate }}</p>
   </div>
 
   <div class="guarantee-band" appReveal>
@@ -10,11 +10,8 @@
       <app-icon name="shield-check" [size]="26"></app-icon>
     </span>
     <div class="guarantee-content">
-      <h3 class="guarantee-title">Bebas Ujian Teori &amp; Praktik!</h3>
-      <p class="guarantee-desc">
-        Sertifikat dari YPA Handayani Kendari bertindak sebagai <em>underlying</em> (syarat pengganti).
-        Anda <strong>tidak perlu lagi</strong> mengikuti Ujian Teori dan Ujian Praktik SIM di Satpas.
-      </p>
+      <h3 class="guarantee-title">{{ 'SIM.GUARANTEE_TITLE' | translate }}</h3>
+      <p class="guarantee-desc" [innerHTML]="'SIM.GUARANTEE_DESC' | translate"></p>
     </div>
   </div>
 
@@ -28,11 +25,11 @@
           <h3 class="timeline-title">{{ mech.requirementName }}</h3>
           <div class="timeline-details">
             <div class="detail-item">
-              <span class="detail-label">Instansi</span>
+              <span class="detail-label">{{ 'SIM.AGENCY' | translate }}</span>
               <span class="detail-value">{{ mech.issuingBody }}</span>
             </div>
             <div class="detail-item">
-              <span class="detail-label">Biaya</span>
+              <span class="detail-label">{{ 'SIM.COST' | translate }}</span>
               <span class="detail-cost" [class.free]="mech.cost === 0">{{ formatPrice(mech.cost) }}</span>
             </div>
             @if (mech.notes) {
@@ -49,9 +46,9 @@
 
   <div class="total-cost" appReveal>
     <div class="total-inner">
-      <span class="total-label">Estimasi total biaya</span>
+      <span class="total-label">{{ 'SIM.TOTAL_LABEL' | translate }}</span>
       <div class="total-value tnum">{{ formatPrice(totalCost) }}</div>
-      <div class="total-note">*Biaya dapat berubah sesuai dengan kebijakan instansi terkait.</div>
+      <div class="total-note">{{ 'SIM.TOTAL_NOTE' | translate }}</div>
     </div>
   </div>
 </div>

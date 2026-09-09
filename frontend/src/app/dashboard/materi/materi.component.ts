@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { concat, of } from 'rxjs';
 import { AttendanceService } from '../../core/services/attendance.service';
 import { ApiService } from '../../core/services/api.service';
 import { Course } from '../../core/models/course.model';
@@ -58,6 +59,17 @@ export class MateriComponent implements OnInit {
     title: '', description: '', sort_order: null,
   };
 
+  /**
+   * Files picked in the modal, queued until the material has an id.
+   *
+   * The upload endpoint is POST /materials/:id/files, so a brand-new
+   * material has nowhere to put a file until it has been created. Uploading
+   * used to be possible only from a saved material's row in the table, which
+   * is why adding a pre-read read as impossible: the modal that asks for the
+   * material never mentioned files at all.
+   */
+  pendingFiles: File[] = [];
+
   ngOnInit() {
     this.content.getCourses().subscribe(list => {
       this.courses.set(list ?? []);
@@ -109,6 +121,7 @@ export class MateriComponent implements OnInit {
     // sort_order left null so the server appends to the end of the course's
     // list rather than colliding with an existing meeting number.
     this.formData = { title: '', description: '', sort_order: null };
+    this.pendingFiles = [];
     this.error.set('');
     this.isModalOpen = true;
   }
@@ -116,12 +129,24 @@ export class MateriComponent implements OnInit {
   openEdit(m: MaterialRow) {
     this.editing = m;
     this.formData = { title: m.title, description: m.description, sort_order: m.sort_order };
+    this.pendingFiles = [];
     this.error.set('');
     this.isModalOpen = true;
   }
 
   closeModal() {
     this.isModalOpen = false;
+    this.pendingFiles = [];
+  }
+
+  /** Picks the pre-read files to attach once the material is saved. */
+  onModalFilesSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    this.pendingFiles = Array.from(input.files ?? []);
+  }
+
+  removePendingFile(index: number) {
+    this.pendingFiles = this.pendingFiles.filter((_, i) => i !== index);
   }
 
   save() {
@@ -130,32 +155,64 @@ export class MateriComponent implements OnInit {
     this.saving.set(true);
     this.error.set('');
 
-    const done = {
-      next: () => {
-        this.saving.set(false);
-        this.isModalOpen = false;
-        this.load();
+    const write$ = this.editing
+      ? this.api.updateMaterial(this.editing.id, {
+          title: this.formData.title.trim(),
+          description: this.formData.description,
+          sort_order: this.formData.sort_order ?? undefined,
+        })
+      : this.api.createMaterial({
+          course_id: courseId,
+          title: this.formData.title.trim(),
+          description: this.formData.description,
+          sort_order: this.formData.sort_order ?? undefined,
+        });
+
+    write$.subscribe({
+      next: (r: any) => {
+        const id = r?.data?.id ?? this.editing?.id;
+        if (!id || !this.pendingFiles.length) {
+          this.finishSave();
+          return;
+        }
+        this.uploadPending(id);
       },
       error: (e: any) => {
         this.saving.set(false);
         this.error.set(e?.error?.error || 'Gagal menyimpan materi. Coba lagi.');
       },
-    };
+    });
+  }
 
-    if (this.editing) {
-      this.api.updateMaterial(this.editing.id, {
-        title: this.formData.title.trim(),
-        description: this.formData.description,
-        sort_order: this.formData.sort_order ?? undefined,
-      }).subscribe(done);
-    } else {
-      this.api.createMaterial({
-        course_id: courseId,
-        title: this.formData.title.trim(),
-        description: this.formData.description,
-        sort_order: this.formData.sort_order ?? undefined,
-      }).subscribe(done);
-    }
+  /**
+   * Uploads the queued files one after another rather than all at once.
+   *
+   * Sequential because each upload is capped at 10 MB and the endpoint reads
+   * the whole body: firing several in parallel from a phone on a slow
+   * connection is how they all time out together.
+   */
+  private uploadPending(materialId: number) {
+    const uploads = this.pendingFiles.map(f => this.api.uploadMaterialFile(materialId, f));
+    concat(...uploads, of(null)).subscribe({
+      complete: () => this.finishSave(),
+      error: (e: any) => {
+        this.saving.set(false);
+        this.pendingFiles = [];
+        // The material itself saved; only a file failed. Reloading shows what
+        // did land, and the row's own upload button covers the retry.
+        this.load();
+        this.error.set(
+          e?.error?.error || 'Materi tersimpan, tetapi berkas gagal diunggah. Coba unggah dari daftar.',
+        );
+      },
+    });
+  }
+
+  private finishSave() {
+    this.saving.set(false);
+    this.isModalOpen = false;
+    this.pendingFiles = [];
+    this.load();
   }
 
   toggleActive(m: MaterialRow) {
