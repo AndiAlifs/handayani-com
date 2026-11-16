@@ -225,9 +225,9 @@ func UpdateSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Session not found"})
 		return
 	}
-	// Update only the 12 non-AI columns — the ai_* columns are owned by the
+	// Update only the non-AI columns — the ai_* columns are owned by the
 	// Python /analyze endpoint and must be preserved.
-	if err := database.DB.Model(&models.Session{}).Where("id = ?", id).Updates(map[string]interface{}{
+	updates := map[string]interface{}{
 		"student_id":      in.StudentID,
 		"student_name":    in.StudentName,
 		"instructor_id":   in.InstructorID,
@@ -239,8 +239,14 @@ func UpdateSession(c *gin.Context) {
 		"status":          in.Status,
 		"session_number":  in.SessionNumber,
 		"total_sessions":  in.TotalSessions,
-		"raw_notes":       in.RawNotes,
-	}).Error; err != nil {
+	}
+	// raw_notes only when the body carries it. /analyze writes the
+	// instructor's notes, and an edit of the time or status from the
+	// dashboard (which never sends them) used to null them out.
+	if in.RawNotes != nil {
+		updates["raw_notes"] = in.RawNotes
+	}
+	if err := database.DB.Model(&models.Session{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update session"})
 		return
 	}

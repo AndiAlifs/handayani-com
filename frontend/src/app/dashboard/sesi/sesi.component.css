@@ -312,6 +312,13 @@
 
 .card-actions.mt-auto { margin-top: auto; }
 
+/* Manager-only edit/delete row under a card's main action. Right-aligned and
+   secondary so the card still reads as one primary action. */
+.card-actions.manage-actions {
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
 .ai-icon { margin-right: 0.25rem; }
 
 /* Pairs with .form-input on a <textarea>; the base class has no resize rule. */

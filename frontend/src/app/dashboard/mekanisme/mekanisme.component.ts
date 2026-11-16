@@ -16,12 +16,22 @@ export class MekanismeComponent implements OnInit {
   isModalOpen = false;
   editingMechanism: Mechanism | null = null;
   formData: Partial<Mechanism> = {};
+  saving = false;
+  /** The modal's own failure, shown inside it. */
+  error = '';
+  /** A delete that failed, shown above the table. */
+  loadError = '';
 
   constructor(private api: ApiService) {}
 
   ngOnInit() {
-    this.api.getMechanisms().subscribe(data => {
-      this.mechanisms = data;
+    this.load();
+  }
+
+  private load() {
+    this.api.getMechanismsForAdmin().subscribe({
+      next: data => (this.mechanisms = data ?? []),
+      error: (e) => (this.loadError = e?.error?.error || 'Gagal memuat langkah SIM. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -32,12 +42,14 @@ export class MekanismeComponent implements OnInit {
 
   openAddModal() {
     this.editingMechanism = null;
+    this.error = '';
     this.formData = { cost: 0 };
     this.isModalOpen = true;
   }
 
   openEditModal(mechanism: Mechanism) {
     this.editingMechanism = mechanism;
+    this.error = '';
     this.formData = { ...mechanism };
     this.isModalOpen = true;
   }
@@ -46,32 +58,40 @@ export class MekanismeComponent implements OnInit {
     this.isModalOpen = false;
   }
 
+  /**
+   * The modal closes only once the gateway has accepted the write, and the
+   * table is re-read from it. It used to close immediately and patch the
+   * local list from whatever ApiService echoed back — which on a failed save
+   * was the form itself, so the row looked saved and vanished on reload.
+   */
   saveMechanism() {
-    if (this.editingMechanism) {
-      const updated = { ...this.editingMechanism, ...this.formData } as Mechanism;
-      this.api.updateMechanism(updated).subscribe(saved => {
-        const index = this.mechanisms.findIndex(m => m.id === saved.id);
-        if (index !== -1) {
-          this.mechanisms[index] = saved;
-        }
-      });
-    } else {
-      const draft: Mechanism = {
-        ...(this.formData as Mechanism),
-        id: Math.max(...this.mechanisms.map(m => m.id), 0) + 1
-      };
-      this.api.createMechanism(draft).subscribe(saved => {
-        this.mechanisms.push(saved);
-      });
-    }
-    this.closeModal();
+    if (this.saving) return;
+    this.saving = true;
+    this.error = '';
+
+    const write$ = this.editingMechanism
+      ? this.api.updateMechanism({ ...this.editingMechanism, ...this.formData } as Mechanism)
+      : this.api.createMechanism({ ...(this.formData as Mechanism), id: 0 });
+
+    write$.subscribe({
+      next: () => {
+        this.saving = false;
+        this.isModalOpen = false;
+        this.load();
+      },
+      error: (e) => {
+        this.saving = false;
+        this.error = e?.error?.error || 'Gagal menyimpan langkah. Coba lagi.';
+      },
+    });
   }
 
   deleteMechanism(id: number) {
-    if (confirm('Apakah Anda yakin ingin menghapus langkah ini?')) {
-      this.api.deleteMechanism(id).subscribe(() => {
-        this.mechanisms = this.mechanisms.filter(m => m.id !== id);
-      });
-    }
+    if (!confirm('Apakah Anda yakin ingin menghapus langkah ini?')) return;
+    this.loadError = '';
+    this.api.deleteMechanism(id).subscribe({
+      next: () => (this.mechanisms = this.mechanisms.filter(m => m.id !== id)),
+      error: (e) => (this.loadError = e?.error?.error || 'Gagal menghapus langkah.'),
+    });
   }
 }

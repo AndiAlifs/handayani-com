@@ -52,11 +52,15 @@ export class InstrukturComponent implements OnInit {
 
   ngOnInit() {
     this.load();
-    this.api.getCourses().subscribe(list => this.courses.set(list ?? []));
+    this.api.getCoursesForAdmin().subscribe({
+      next: list => this.courses.set(list ?? []),
+      error: () => this.loadError.set('Gagal memuat daftar kursus untuk pemetaan.'),
+    });
   }
 
   private load() {
     this.loading.set(true);
+    this.loadError.set('');
     this.api.getInstructorSchedules().subscribe({
       next: data => {
         this.instructors.set(data ?? []);

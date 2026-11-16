@@ -47,28 +47,37 @@ export class ApiService {
   // COURSES  (Epic 2)
   // ──────────────────────────────────────────
   getCourses(): Observable<Course[]> {
-    return this.http.get<Course[]>(`${this.baseUrl}/api/courses`).pipe(
+    return this.getCoursesForAdmin().pipe(
       catchError(() => of(MOCK_COURSES))
     );
   }
 
+  /**
+   * The catalogue with no mock fallback, for screens that edit courses or
+   * write a course id. The bundled courses reuse ids 1–13, so a fallback after
+   * one failed read would offer rows whose writes land on different real
+   * courses. Content reads (the landing page) keep getCourses.
+   */
+  getCoursesForAdmin(): Observable<Course[]> {
+    return this.http.get<Course[]>(`${this.baseUrl}/api/courses`);
+  }
+
+  // Admin writes surface their errors instead of echoing the payload back.
+  // The echo made a failed save indistinguishable from a successful one: the
+  // modal closed, the screen re-read the list, and the change was simply not
+  // there — which reads as "this screen cannot create/edit/delete". On a
+  // create it also handed back a Date.now() id, so a queued image upload then
+  // 404'd against a course that never existed. Reads still fall back.
   createCourse(course: Course): Observable<Course> {
-    return this.http.post<Course>(`${this.baseUrl}/api/courses`, course).pipe(
-      catchError(() => of({ ...course, id: course.id || Date.now() }))
-    );
+    return this.http.post<Course>(`${this.baseUrl}/api/courses`, course);
   }
 
   updateCourse(course: Course): Observable<Course> {
-    return this.http.put<Course>(`${this.baseUrl}/api/courses/${course.id}`, course).pipe(
-      catchError(() => of(course))
-    );
+    return this.http.put<Course>(`${this.baseUrl}/api/courses/${course.id}`, course);
   }
 
-  deleteCourse(id: number): Observable<boolean> {
-    return this.http.delete<void>(`${this.baseUrl}/api/courses/${id}`).pipe(
-      map(() => true),
-      catchError(() => of(true))
-    );
+  deleteCourse(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/api/courses/${id}`);
   }
 
   /**
@@ -95,9 +104,18 @@ export class ApiService {
   // COURSE CATEGORIES  (the master behind Course.category)
   // ──────────────────────────────────────────
   getCourseCategories(): Observable<CourseCategory[]> {
-    return this.http.get<CourseCategory[]>(`${this.baseUrl}/api/course-categories`).pipe(
+    return this.getCourseCategoriesForAdmin().pipe(
       catchError(() => of(MOCK_COURSE_CATEGORIES))
     );
+  }
+
+  /**
+   * The kategori screen's read, with no mock fallback. Every row it lists is an
+   * edit and delete target, and the bundled categories carry ids 1–5 — falling
+   * back would offer the manager fabricated rows whose writes land on real ones.
+   */
+  getCourseCategoriesForAdmin(): Observable<CourseCategory[]> {
+    return this.http.get<CourseCategory[]>(`${this.baseUrl}/api/course-categories`);
   }
 
   createCourseCategory(cat: Partial<CourseCategory>): Observable<CourseCategory> {
@@ -115,10 +133,14 @@ export class ApiService {
   // ──────────────────────────────────────────
   // INSTRUCTORS & SCHEDULES  (Epic 3)
   // ──────────────────────────────────────────
+  /**
+   * The manager roster, read only by the instruktur screen. No mock fallback:
+   * every card there is a staff account you can edit or delete, and the bundled
+   * instructors carry ids 1–4 — a fallback would put fabricated people on the
+   * screen whose delete button removes whichever real user has that id.
+   */
   getInstructorSchedules(): Observable<Instructor[]> {
-    return this.http.get<Instructor[]>(`${this.baseUrl}/api/instructors/schedule`).pipe(
-      catchError(() => of(MOCK_INSTRUCTORS))
-    );
+    return this.http.get<Instructor[]>(`${this.baseUrl}/api/instructors/schedule`);
   }
 
   /**
@@ -172,37 +194,44 @@ export class ApiService {
   // MECHANISMS  (Epic 4)
   // ──────────────────────────────────────────
   getMechanisms(): Observable<Mechanism[]> {
-    return this.http.get<Mechanism[]>(`${this.baseUrl}/api/mechanisms`).pipe(
+    return this.getMechanismsForAdmin().pipe(
       catchError(() => of(MOCK_MECHANISMS))
     );
   }
 
+  /** No mock fallback: the Mekanisme screen edits and deletes these rows by
+   *  id, and the bundled ones share ids with real steps. */
+  getMechanismsForAdmin(): Observable<Mechanism[]> {
+    return this.http.get<Mechanism[]>(`${this.baseUrl}/api/mechanisms`);
+  }
+
+  // Writes surface their errors, for the reason given above the course writes.
   createMechanism(mechanism: Mechanism): Observable<Mechanism> {
-    return this.http.post<Mechanism>(`${this.baseUrl}/api/mechanisms`, mechanism).pipe(
-      catchError(() => of({ ...mechanism, id: mechanism.id || Date.now() }))
-    );
+    return this.http.post<Mechanism>(`${this.baseUrl}/api/mechanisms`, mechanism);
   }
 
   updateMechanism(mechanism: Mechanism): Observable<Mechanism> {
-    return this.http.put<Mechanism>(`${this.baseUrl}/api/mechanisms/${mechanism.id}`, mechanism).pipe(
-      catchError(() => of(mechanism))
-    );
+    return this.http.put<Mechanism>(`${this.baseUrl}/api/mechanisms/${mechanism.id}`, mechanism);
   }
 
-  deleteMechanism(id: number): Observable<boolean> {
-    return this.http.delete<void>(`${this.baseUrl}/api/mechanisms/${id}`).pipe(
-      map(() => true),
-      catchError(() => of(true))
-    );
+  deleteMechanism(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/api/mechanisms/${id}`);
   }
 
   // ──────────────────────────────────────────
   // CRM & SESSIONS  (internal admin tooling)
   // ──────────────────────────────────────────
   getStudentsCrm(): Observable<StudentCrm[]> {
-    return this.http.get<StudentCrm[]>(`${this.baseUrl}/api/crm/students`).pipe(
+    return this.getStudentsCrmForAdmin().pipe(
       catchError(() => of(MOCK_STUDENTS_CRM))
     );
+  }
+
+  /** No mock fallback: CRM rows are edited and deleted by id, and the session
+   *  form writes their ids into sessions — a mock row would point at a real
+   *  stranger. */
+  getStudentsCrmForAdmin(): Observable<StudentCrm[]> {
+    return this.http.get<StudentCrm[]>(`${this.baseUrl}/api/crm/students`);
   }
 
   createStudentCrm(student: Partial<StudentCrm>): Observable<StudentCrm> {
@@ -218,9 +247,27 @@ export class ApiService {
   }
 
   getSessions(): Observable<Session[]> {
-    return this.http.get<Session[]>(`${this.baseUrl}/api/sessions`).pipe(
+    return this.getSessionsForAdmin().pipe(
       catchError(() => of(MOCK_SESSIONS))
     );
+  }
+
+  /** No mock fallback, for the manager's Sesi screen: its Ubah/Hapus act by
+   *  id, and the bundled sessions share ids 1–3 with real ones. */
+  getSessionsForAdmin(): Observable<Session[]> {
+    return this.http.get<Session[]>(`${this.baseUrl}/api/sessions`);
+  }
+
+  createSession(session: Partial<Session>): Observable<Session> {
+    return this.http.post<Session>(`${this.baseUrl}/api/sessions`, session);
+  }
+
+  updateSession(id: number, session: Partial<Session>): Observable<Session> {
+    return this.http.put<Session>(`${this.baseUrl}/api/sessions/${id}`, session);
+  }
+
+  deleteSession(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/api/sessions/${id}`);
   }
 
   /**

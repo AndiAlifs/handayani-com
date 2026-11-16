@@ -71,11 +71,16 @@ export class MateriComponent implements OnInit {
   pendingFiles: File[] = [];
 
   ngOnInit() {
-    this.content.getCourses().subscribe(list => {
-      this.courses.set(list ?? []);
-      if (list?.length && this.selectedCourseId() === null) {
-        this.selectCourse(list[0].id);
-      }
+    // No mock fallback: a material is created against the selected course's
+    // id, and the bundled courses reuse ids for different real courses.
+    this.content.getCoursesForAdmin().subscribe({
+      next: list => {
+        this.courses.set(list ?? []);
+        if (list?.length && this.selectedCourseId() === null) {
+          this.selectCourse(list[0].id);
+        }
+      },
+      error: () => this.error.set('Gagal memuat daftar kursus. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 

@@ -80,6 +80,12 @@ func TestFullMatrixFillsGapsWithAvailable(t *testing.T) {
 	if byKey["Jumat|13.00 - 15.00"] != slotAvailable {
 		t.Errorf("unstored cell became %q, want Tersedia", byKey["Jumat|13.00 - 15.00"])
 	}
+	// A gap on Sunday takes Sunday's default, the same one a new instructor
+	// starts with — not "Tersedia", which would publish an instructor with no
+	// stored rows as bookable on their day off.
+	if byKey["Minggu|09.00 - 12.00"] != slotHoliday {
+		t.Errorf("unstored Sunday cell became %q, want Libur", byKey["Minggu|09.00 - 12.00"])
+	}
 }
 
 // A stale client must not be able to store cells the grid will never render;

@@ -41,13 +41,19 @@ export class CrmComponent implements OnInit {
 
   ngOnInit() {
     this.load();
-    this.api.getCourses().subscribe(list => this.courses.set(list ?? []));
-    this.api.getSessions().subscribe(list => this.sessions.set(list ?? []));
+    this.api.getCoursesForAdmin().subscribe({
+      next: list => this.courses.set(list ?? []),
+      error: () => this.loadError.set('Gagal memuat daftar kursus.'),
+    });
+    this.api.getSessionsForAdmin().subscribe({
+      next: list => this.sessions.set(list ?? []),
+      error: () => this.loadError.set('Gagal memuat riwayat sesi.'),
+    });
   }
 
   private load() {
     this.loading.set(true);
-    this.api.getStudentsCrm().subscribe({
+    this.api.getStudentsCrmForAdmin().subscribe({
       next: data => {
         this.students.set(data ?? []);
         this.loading.set(false);

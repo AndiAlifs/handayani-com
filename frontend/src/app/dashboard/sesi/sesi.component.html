@@ -4,7 +4,17 @@
       <h1 class="page-title">Sesi Pelatihan</h1>
       <p class="page-subtitle">Pantau jadwal mengemudi dan input catatan instruktur</p>
     </div>
+    @if (authService.isManager()) {
+      <div class="header-actions">
+        <button class="btn-primary" (click)="openAdd()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Tambah Sesi</span>
+        </button>
+      </div>
+    }
   </header>
+
+  @if (pageError) { <p class="form-error">{{ pageError }}</p> }
 
   <!-- Scheduled Sessions -->
   <section class="session-section">
@@ -41,6 +51,12 @@
               Input Catatan Sesi
             </button>
           </div>
+          @if (authService.isManager()) {
+            <div class="card-actions manage-actions">
+              <button type="button" class="btn-secondary" (click)="openEdit(session)">Ubah</button>
+              <button type="button" class="btn-secondary danger" (click)="deleteSession(session)">Hapus</button>
+            </div>
+          }
         </div>
       }
       @if (getSessionsByStatus('scheduled').length === 0) {
@@ -84,6 +100,12 @@
               Lihat Detail Analisis
             </button>
           </div>
+          @if (authService.isManager()) {
+            <div class="card-actions manage-actions">
+              <button type="button" class="btn-secondary" (click)="openEdit(session)">Ubah</button>
+              <button type="button" class="btn-secondary danger" (click)="deleteSession(session)">Hapus</button>
+            </div>
+          }
         </div>
       }
       @if (getSessionsByStatus('completed').length === 0) {
@@ -91,6 +113,36 @@
       }
     </div>
   </section>
+
+  <!-- Cancelled. Listed so a session set to "Dibatalkan" from the form does
+       not simply vanish from the screen. -->
+  @if (getSessionsByStatus('cancelled').length) {
+    <section class="session-section mt-4">
+      <h2 class="section-heading">Sesi Dibatalkan</h2>
+      <div class="session-grid">
+        @for (session of getSessionsByStatus('cancelled'); track session.id) {
+          <div class="session-card glass-card">
+            <div class="card-top">
+              <span class="session-badge">Sesi {{ session.sessionNumber }} / {{ session.totalSessions }}</span>
+            </div>
+            <h3 class="student-name">{{ session.studentName }}</h3>
+            <div class="course-info">{{ session.courseName }}</div>
+            <div class="session-details">
+              <div class="detail-row">
+                <span>{{ formatDate(session.startTime) }}</span>
+              </div>
+            </div>
+            @if (authService.isManager()) {
+              <div class="card-actions manage-actions">
+                <button type="button" class="btn-secondary" (click)="openEdit(session)">Ubah</button>
+                <button type="button" class="btn-secondary danger" (click)="deleteSession(session)">Hapus</button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </section>
+  }
 
   <!-- Modal for Session Notes & Analysis -->
   @if (selectedSession) {
@@ -185,6 +237,95 @@
             </button>
           }
         </div>
+      </div>
+    </div>
+  }
+
+  <!-- Create / edit session (manager only) -->
+  @if (isFormOpen) {
+    <div class="modal-overlay" (click)="closeForm()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ editingSession ? 'Ubah Sesi' : 'Tambah Sesi' }}</h2>
+          <button class="close-btn" (click)="closeForm()">&times;</button>
+        </div>
+
+        <form (ngSubmit)="saveSession()" #sessionForm="ngForm">
+          <div class="modal-body">
+            @if (formError) { <p class="form-error">{{ formError }}</p> }
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="sesi-student">Siswa (CRM)</label>
+                <select id="sesi-student" class="form-input" name="studentId"
+                        [(ngModel)]="form.studentId" (ngModelChange)="onStudentChange()" required>
+                  @for (s of students; track s.id) {
+                    <option [ngValue]="s.id">{{ s.name }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="sesi-instructor">Instruktur</label>
+                <select id="sesi-instructor" class="form-input" name="instructorId"
+                        [(ngModel)]="form.instructorId" required>
+                  @for (i of instructors; track i.id) {
+                    <option [ngValue]="i.id">{{ i.name }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="form-group full-width">
+                <label class="form-label" for="sesi-course">Kursus</label>
+                <select id="sesi-course" class="form-input" name="courseId"
+                        [(ngModel)]="form.courseId" required>
+                  @for (c of courses; track c.id) {
+                    <option [ngValue]="c.id">{{ c.category }} — {{ c.specifics }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="sesi-start">Mulai</label>
+                <input id="sesi-start" type="datetime-local" class="form-input" name="start"
+                       [(ngModel)]="form.start" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="sesi-end">Selesai</label>
+                <input id="sesi-end" type="datetime-local" class="form-input" name="end"
+                       [(ngModel)]="form.end" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="sesi-number">Pertemuan ke-</label>
+                <input id="sesi-number" type="number" class="form-input" name="sessionNumber"
+                       min="1" [(ngModel)]="form.sessionNumber" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="sesi-total">Dari total</label>
+                <input id="sesi-total" type="number" class="form-input" name="totalSessions"
+                       min="1" [(ngModel)]="form.totalSessions" required>
+              </div>
+
+              <div class="form-group full-width">
+                <label class="form-label" for="sesi-status">Status</label>
+                <select id="sesi-status" class="form-input" name="status" [(ngModel)]="form.status" required>
+                  <option value="scheduled">Akan Datang</option>
+                  <option value="completed">Selesai</option>
+                  <option value="cancelled">Dibatalkan</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" (click)="closeForm()">Batal</button>
+            <button type="submit" class="btn-primary" [disabled]="!sessionForm.form.valid || saving">
+              {{ saving ? 'Menyimpan…' : 'Simpan Sesi' }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   }

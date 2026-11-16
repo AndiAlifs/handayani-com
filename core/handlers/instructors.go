@@ -111,17 +111,24 @@ func defaultSchedule() []models.InstructorScheduleSlot {
 	slots := make([]models.InstructorScheduleSlot, 0, len(scheduleDays)*len(scheduleTimeSlots))
 	for _, day := range scheduleDays {
 		for _, ts := range scheduleTimeSlots {
-			status := slotAvailable
-			if day == "Minggu" {
-				status = slotHoliday
-			}
-			slots = append(slots, models.InstructorScheduleSlot{Day: day, TimeSlot: ts, Status: status})
+			slots = append(slots, models.InstructorScheduleSlot{Day: day, TimeSlot: ts, Status: defaultSlotStatus(day)})
 		}
 	}
 	return slots
 }
 
-// fullMatrix returns every day/slot pair, filling gaps with "Tersedia".
+// defaultSlotStatus is what a cell reads as before anybody has edited it.
+// Shared by defaultSchedule and fullMatrix so an instructor with no stored
+// rows (seeded, or created on the employees screen) is not published as
+// bookable on Sunday when a new one would start with it off.
+func defaultSlotStatus(day string) string {
+	if day == "Minggu" {
+		return slotHoliday
+	}
+	return slotAvailable
+}
+
+// fullMatrix returns every day/slot pair, filling gaps with the day's default.
 //
 // The grid is rendered from this rather than from the stored rows alone: an
 // instructor created before a slot was added, or one whose rows were partially
@@ -136,7 +143,7 @@ func fullMatrix(stored []models.InstructorScheduleSlot) []scheduleSlotDTO {
 		for _, ts := range scheduleTimeSlots {
 			status, ok := byKey[day+"|"+ts]
 			if !ok || status == "" {
-				status = slotAvailable
+				status = defaultSlotStatus(day)
 			}
 			out = append(out, scheduleSlotDTO{Day: day, TimeSlot: ts, Status: status})
 		}
@@ -317,6 +324,14 @@ func CreateInstructor(c *gin.Context) {
 		Role:         "instructor",
 		WhatsApp:     strings.TrimSpace(in.WhatsApp),
 	}
+	// The creating manager's first office, as CreateEmployee assigns it. A
+	// login with no office is outside every regular manager's scope, so they
+	// could create an instructor and then be refused when editing it.
+	var office models.ManagerOffice
+	if err := database.DB.Where("manager_id = ?", c.MustGet("userID").(uint)).
+		Limit(1).Find(&office).Error; err == nil && office.OfficeID != 0 {
+		user.OfficeID = &office.OfficeID
+	}
 
 	// One transaction: a user without a profile or schedule would appear in
 	// the roster with an empty grid and no way to tell it apart from a
@@ -353,16 +368,40 @@ func CreateInstructor(c *gin.Context) {
 	c.JSON(http.StatusCreated, oneInstructor(user.ID))
 }
 
+// scopedInstructor loads instructor `id` for the acting manager, answering 404
+// or 403 itself and returning false when the request must stop.
+//
+// The same cross-office guard UpdateEmployee and DeleteEmployee apply. An
+// instructor is a login, so without it a manager could reset the password of
+// an account in an office they do not run and sign in as that instructor.
+func scopedInstructor(c *gin.Context, id uint) (models.User, bool) {
+	var user models.User
+	if err := database.DB.Where("id = ? AND role = ?", id, "instructor").
+		Limit(1).Find(&user).Error; err != nil || user.ID == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Instruktur tidak ditemukan"})
+		return user, false
+	}
+	managerID := c.MustGet("userID").(uint)
+	var manager models.User
+	if err := database.DB.First(&manager, managerID).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		return user, false
+	}
+	if !managerScopesUser(managerID, manager, user) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengelola instruktur di luar kantor Anda"})
+		return user, false
+	}
+	return user, true
+}
+
 func UpdateInstructor(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
 		return
 	}
-	var user models.User
-	if err := database.DB.Where("id = ? AND role = ?", id, "instructor").
-		Limit(1).Find(&user).Error; err != nil || user.ID == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Instruktur tidak ditemukan"})
+	user, ok := scopedInstructor(c, id)
+	if !ok {
 		return
 	}
 
@@ -450,10 +489,8 @@ func DeleteInstructor(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
 		return
 	}
-	var user models.User
-	if err := database.DB.Where("id = ? AND role = ?", id, "instructor").
-		Limit(1).Find(&user).Error; err != nil || user.ID == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Instruktur tidak ditemukan"})
+	user, ok := scopedInstructor(c, id)
+	if !ok {
 		return
 	}
 
@@ -502,6 +539,15 @@ func DeleteInstructor(c *gin.Context) {
 			Delete(&models.InstructorProfile{}).Error; err != nil {
 			return err
 		}
+		// attendances and leave_requests carry real foreign keys to users, so
+		// an instructor who ever clocked in would otherwise fail here with a
+		// bare MySQL 1451. Cleared exactly as DeleteEmployee clears them.
+		if err := tx.Where("user_id = ?", user.ID).Delete(&models.Attendance{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("user_id = ?", user.ID).Delete(&models.LeaveRequest{}).Error; err != nil {
+			return err
+		}
 		return tx.Delete(&models.User{}, user.ID).Error
 	})
 	if err != nil {
@@ -526,10 +572,7 @@ func UpdateInstructorSchedule(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
 		return
 	}
-	var count int64
-	database.DB.Model(&models.User{}).Where("id = ? AND role = ?", id, "instructor").Count(&count)
-	if count == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Instruktur tidak ditemukan"})
+	if _, ok := scopedInstructor(c, id); !ok {
 		return
 	}
 
