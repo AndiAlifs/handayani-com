@@ -7,6 +7,7 @@ package handlers
 // enum), so these rules are only testable when kept free of the database.
 
 import (
+	"math"
 	"time"
 
 	"handayani-core/database"
@@ -65,6 +66,54 @@ func availableQuota(unit string, remainingQuotaHours float64, slots []lessonSlot
 		return 0
 	}
 	return available
+}
+
+// parseLessonDate reads a YYYY-MM-DD lesson date as LOCAL midnight.
+//
+// time.Parse yields UTC midnight, which the DSN's loc=Local stores as 07:00
+// (WIB) or 08:00 (WITA) — and every "from this day" range then started at
+// that hour, so lessons stored at midnight on the first day were invisible to
+// the bulk clash check and the list filters. Local midnight is also what the
+// seeder and the instructor screens write.
+func parseLessonDate(s string) (time.Time, error) {
+	return time.ParseInLocation("2006-01-02", s, time.Local)
+}
+
+// clockMinutes turns "HH:MM" into minutes since midnight.
+func clockMinutes(hhmm string) (int, bool) {
+	t, err := time.Parse("15:04", hhmm)
+	if err != nil {
+		return 0, false
+	}
+	return t.Hour()*60 + t.Minute(), true
+}
+
+// lessonsOverlap reports whether two lessons on the same day share any time.
+// Ends are exclusive, so 09:00–11:00 and 11:00–13:00 sit back to back without
+// clashing. A time that does not parse never overlaps: handlers reject those
+// before they get here.
+func lessonsOverlap(aStart, aEnd, bStart, bEnd string) bool {
+	as, ok1 := clockMinutes(aStart)
+	ae, ok2 := clockMinutes(aEnd)
+	bs, ok3 := clockMinutes(bStart)
+	be, ok4 := clockMinutes(bEnd)
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		return false
+	}
+	return as < be && bs < ae
+}
+
+// lessonsThatFit is how many lessons costing perLesson fit in available, both
+// in the student's quota unit (see PlanCommitmentFor).
+//
+// The epsilon absorbs float noise: 4.5 / 1.5 must be 3 lessons, not the 2 a
+// 2.9999999 would floor to. A non-positive cost fits none rather than dividing
+// by zero — PlanCommitmentFor returns 0 only for a bad time range.
+func lessonsThatFit(available, perLesson float64) int {
+	if perLesson <= 0 || available <= 0 {
+		return 0
+	}
+	return int(math.Floor(available/perLesson + 1e-9))
 }
 
 // availableQuotaHoursFor loads a student's future planned lessons and returns

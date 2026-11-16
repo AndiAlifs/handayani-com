@@ -6,6 +6,8 @@ import { AttendanceService } from '../../core/services/attendance.service';
 import { ApiService } from '../../core/services/api.service';
 import { Course } from '../../core/models/course.model';
 import { CourseCategory, QuotaUnit } from '../../core/models/course-category.model';
+import { hoursPerMeetingOf, isHoursCategory, quotaForMeetings } from '../../core/utils/course-duration';
+import { formatHours } from '../../core/utils/format-hours';
 
 interface StudentRow {
   id: number;
@@ -28,6 +30,29 @@ interface InstructorOpt {
   username?: string;
   /** Courses this instructor teaches. Empty means unrestricted. */
   course_ids?: number[];
+}
+
+/** One taught (or still open) session, from /admin/students/:id/sessions. */
+interface SessionRow {
+  id: number;
+  check_in_time: string;
+  check_out_time: string | null;
+  /** In the student's quota unit, despite the name — see quotaunits.go. */
+  deducted_hours: number;
+  meeting_number: number;
+  instructor_id: number;
+  /** Who the student was assigned to when it opened; differs from
+   *  instructor_id exactly when a substitute taught. */
+  assigned_instructor_id: number | null;
+  material_note?: string;
+}
+
+interface InstructorLoadRow {
+  instructor_id: number;
+  full_name: string;
+  username: string;
+  active_students: number;
+  sessions_this_month: number;
 }
 
 /**
@@ -66,13 +91,37 @@ export class MuridComponent implements OnInit {
   editing: StudentRow | null = null;
   formData: any = {};
 
+  /** Session history panel, opened by "Riwayat". */
+  historyStudent = signal<StudentRow | null>(null);
+  historyRows = signal<SessionRow[]>([]);
+  historyTotals = signal({ sessions: 0, deducted: 0 });
+  historyLoading = signal(false);
+  historyError = signal('');
+
+  /** Instructor workload, loaded the first time the panel is opened. */
+  showLoad = signal(false);
+  instructorLoad = signal<InstructorLoadRow[]>([]);
+  loadLoading = signal(false);
+  /** The panel's own failure, shown inside it and cleared by a successful
+   *  retry — not the page-level loadError, which nothing here would clear. */
+  loadPanelError = signal('');
+
+  downloadingRoster = signal(false);
+
   ngOnInit() {
     this.loadInstructors();
     this.loadStudents();
-    // ApiService falls back to bundled mock courses when the gateway is down,
-    // which is the intended graceful-degradation behaviour for content reads.
-    this.content.getCourses().subscribe(list => this.courses.set(list ?? []));
-    this.content.getCourseCategories().subscribe(list => this.categories.set(list ?? []));
+    // No mock fallback: the course picker writes course_id, and the bundled
+    // courses reuse ids 1–13 for different courses. The categories decide the
+    // quota unit shown and entered, so they come from the gateway too.
+    this.content.getCoursesForAdmin().subscribe({
+      next: list => this.courses.set(list ?? []),
+      error: () => this.loadError.set('Gagal memuat daftar kursus.'),
+    });
+    this.content.getCourseCategoriesForAdmin().subscribe({
+      next: list => this.categories.set(list ?? []),
+      error: () => this.loadError.set('Gagal memuat kategori kursus.'),
+    });
   }
 
   courseLabel(c: Course): string {
@@ -88,9 +137,23 @@ export class MuridComponent implements OnInit {
   /** The unit a course's students are billed in, via its category. */
   unitForCourse(courseId: number | null | undefined): QuotaUnit {
     if (!courseId) return 'jam';
-    const course = this.courses().find(c => c.id === courseId);
-    const category = this.categories().find(cat => cat.name === course?.category);
-    return category?.quotaUnit === 'pertemuan' ? 'pertemuan' : 'jam';
+    return this.categoryForCourse(courseId)?.quotaUnit === 'pertemuan' ? 'pertemuan' : 'jam';
+  }
+
+  private courseById(courseId: number | null | undefined): Course | undefined {
+    return courseId ? this.courses().find(c => c.id === Number(courseId)) : undefined;
+  }
+
+  private categoryForCourse(courseId: number | null | undefined): CourseCategory | undefined {
+    const course = this.courseById(courseId);
+    return this.categories().find(cat => cat.name === course?.category);
+  }
+
+  /** The quota a course grants a new student: its meetings, converted to
+   *  hours for a driving course. 0 for a course with no number entered. */
+  private courseQuota(courseId: number | null | undefined): number {
+    const course = this.courseById(courseId);
+    return course ? quotaForMeetings(course.durationValue, this.categoryForCourse(courseId)) : 0;
   }
 
   unitWord(unit: QuotaUnit): string {
@@ -111,9 +174,17 @@ export class MuridComponent implements OnInit {
   }
 
   quotaHint(): string {
-    return this.unitForCourse(this.formData.course_id) === 'pertemuan'
+    const courseId = this.formData.course_id;
+    const rule = this.unitForCourse(courseId) === 'pertemuan'
       ? 'Setiap sesi yang ditutup instruktur memotong 1 pertemuan, berapa pun lamanya.'
       : 'Kuota terpotong sesuai lama sesi, dihitung dari check-in sampai check-out.';
+    const course = this.courseById(courseId);
+    if (!course || !(course.durationValue > 0)) return rule;
+    const cat = this.categoryForCourse(courseId);
+    const source = isHoursCategory(cat)
+      ? `Dari kursus: ${course.durationValue} pertemuan × ${formatHours(hoursPerMeetingOf(cat), 'id')} jam.`
+      : `Dari kursus: ${course.durationValue} pertemuan.`;
+    return `${source} ${rule}`;
   }
 
   /** A meetings quota is a whole number; hours can be half. */
@@ -122,6 +193,7 @@ export class MuridComponent implements OnInit {
   }
 
   private loadStudents() {
+    this.invalidateLoad();
     this.loading.set(true);
     this.api.getStudents().subscribe({
       next: (r: any) => {
@@ -185,6 +257,13 @@ export class MuridComponent implements OnInit {
     const allowed = this.instructorsForCourse();
     if (!allowed.some(ins => ins.id === Number(this.formData.instructor_id))) {
       this.formData.instructor_id = allowed[0]?.id;
+    }
+    // Adding only: the course sets the quota a new student starts with — 10
+    // meetings of driving at one hour each is 10 jam. The manager can still
+    // change it. Never on edit, where the field is a balance already in use.
+    if (!this.editing) {
+      const quota = this.courseQuota(this.formData.course_id);
+      if (quota > 0) this.formData.total_quota_hours = quota;
     }
   }
 
@@ -275,7 +354,9 @@ export class MuridComponent implements OnInit {
       gender: this.formData.gender,
       meeting_point: this.formData.meeting_point || '',
       instructor_id: Number(this.formData.instructor_id),
-      course_id: this.formData.course_id ? Number(this.formData.course_id) : null,
+      // 0, not null: the gateway reads null as "field not sent" and would keep
+      // the old course, so "Tanpa kursus" could never be saved.
+      course_id: this.formData.course_id ? Number(this.formData.course_id) : 0,
     };
     const newQuota = Number(this.formData.remaining_quota_hours);
     const quotaChanged =
@@ -309,6 +390,134 @@ export class MuridComponent implements OnInit {
     this.api.archiveStudent(s.id).subscribe({
       next: () => this.loadStudents(),
       error: (e) => this.loadError.set(e?.error?.error || 'Gagal menonaktifkan murid.'),
+    });
+  }
+
+  // ── Session history ──────────────────────────
+  /**
+   * "Riwayat": every session the student has had, newest first, with what
+   * each one cost them. The gateway has served this since NYAMPE; nothing on
+   * this screen read it, so a manager answering "why is my quota lower than I
+   * expected?" had no way to see the sessions behind the number.
+   */
+  openHistory(s: StudentRow) {
+    this.historyStudent.set(s);
+    this.historyRows.set([]);
+    this.historyError.set('');
+    this.historyLoading.set(true);
+    this.api.getStudentSessions(s.id).subscribe({
+      next: (r: any) => {
+        this.historyRows.set(r?.data ?? []);
+        this.historyTotals.set({ sessions: r?.total_sessions ?? 0, deducted: r?.total_hours ?? 0 });
+        this.historyLoading.set(false);
+      },
+      error: (e) => {
+        this.historyLoading.set(false);
+        this.historyError.set(e?.error?.error || 'Gagal memuat riwayat sesi.');
+      },
+    });
+  }
+
+  closeHistory() {
+    this.historyStudent.set(null);
+  }
+
+  /** The unit of the student whose history is open. */
+  historyUnit(): string {
+    return this.unitWord(this.unitForCourse(this.historyStudent()?.course_id));
+  }
+
+  instructorNameById(id: number | null | undefined): string {
+    const ins = this.instructors().find(i => i.id === id);
+    return ins ? this.instructorLabel(ins) : '—';
+  }
+
+  isSubstitute(row: SessionRow): boolean {
+    return row.assigned_instructor_id != null && row.assigned_instructor_id !== row.instructor_id;
+  }
+
+  dateTimeText(value: string | null | undefined): string {
+    if (!value) return '—';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    return d.toLocaleString('id-ID', {
+      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+  }
+
+  /** Clock length of a closed session — "1 j 35 m". Open sessions say so. */
+  sessionLength(row: SessionRow): string {
+    if (!row.check_out_time) return 'Berlangsung';
+    const minutes = Math.max(0, Math.round(
+      (new Date(row.check_out_time).getTime() - new Date(row.check_in_time).getTime()) / 60_000,
+    ));
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h ? `${h} j ${m} m` : `${m} m`;
+  }
+
+  /** Quota amounts in Indonesian decimals: "1,5", not "1.5". */
+  amountText(value: number): string {
+    return formatHours(value, 'id');
+  }
+
+  // ── Instructor workload ──────────────────────
+  /** Who is carrying how many active students, and how much they taught this
+   *  month — the numbers a manager needs before reassigning anyone. */
+  toggleLoad() {
+    const open = !this.showLoad();
+    this.showLoad.set(open);
+    if (open && !this.instructorLoad().length) this.fetchLoad();
+  }
+
+  private fetchLoad() {
+    if (this.loadLoading()) return;
+    this.loadLoading.set(true);
+    this.loadPanelError.set('');
+    this.api.getInstructorLoad().subscribe({
+      next: (r: any) => {
+        this.instructorLoad.set(r?.data ?? []);
+        this.loadLoading.set(false);
+      },
+      error: (e) => {
+        this.loadLoading.set(false);
+        this.loadPanelError.set(e?.error?.error || 'Gagal memuat beban instruktur.');
+      },
+    });
+  }
+
+  /** After a student is added, moved or archived the counts are stale: drop
+   *  them, and fetch again straight away if the panel is open. */
+  private invalidateLoad() {
+    this.instructorLoad.set([]);
+    if (this.showLoad()) this.fetchLoad();
+  }
+
+  // ── Roster export ────────────────────────────
+  /** The Excel roster, grouped by instructor. A Blob download, because the
+   *  endpoint needs the Authorization header a plain link would not carry. */
+  downloadRoster() {
+    if (this.downloadingRoster()) return;
+    this.downloadingRoster.set(true);
+    this.api.downloadStudentRoster().subscribe({
+      next: (blob: Blob) => {
+        this.downloadingRoster.set(false);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        // The local date: toISOString is UTC, which names the file after
+        // yesterday until 08:00 WITA.
+        const now = new Date();
+        const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        a.download = `roster-murid-${day}.xlsx`;
+        a.click();
+        // Deferred: revoking in the same tick can cancel the download.
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: () => {
+        this.downloadingRoster.set(false);
+        this.loadError.set('Gagal mengunduh roster murid.');
+      },
     });
   }
 

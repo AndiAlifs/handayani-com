@@ -451,12 +451,12 @@ func GetLearningPlans(c *gin.Context) {
 	}
 
 	if q := c.Query("start_date"); q != "" {
-		if parsed, err := time.Parse("2006-01-02", q); err == nil {
+		if parsed, err := parseLessonDate(q); err == nil {
 			startDate = parsed
 		}
 	}
 	if q := c.Query("end_date"); q != "" {
-		if parsed, err := time.Parse("2006-01-02", q); err == nil {
+		if parsed, err := parseLessonDate(q); err == nil {
 			endDate = parsed.Add(24 * time.Hour)
 		}
 	}

@@ -20,3 +20,21 @@
   font-size: 0.78rem;
   color: var(--color-text-muted);
 }
+
+/* Workload panel above the roster; spaced so the two tables do not read as
+   one. */
+.load-panel {
+  margin-bottom: 1rem;
+}
+
+/* The history table has six columns, more than the default modal fits. */
+.history-modal {
+  max-width: 56rem;
+  width: 100%;
+}
+
+.material-cell {
+  max-width: 16rem;
+  white-space: normal;
+  font-size: 0.85rem;
+}

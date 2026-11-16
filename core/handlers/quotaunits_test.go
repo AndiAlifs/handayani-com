@@ -81,6 +81,64 @@ func TestPlanCommitmentForRejectsBadRows(t *testing.T) {
 	}
 }
 
+// A lesson date must be local midnight. Parsed as UTC it was stored at 07:00
+// (WIB), and "from this day" ranges then skipped lessons stored at midnight on
+// the first day — the bulk clash check let a duplicate through that way.
+func TestParseLessonDateIsLocalMidnight(t *testing.T) {
+	d, err := parseLessonDate("2026-11-02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Location() != time.Local || d.Hour() != 0 || d.Minute() != 0 || d.Day() != 2 {
+		t.Errorf("parsed %v, want 2026-11-02 00:00 local", d)
+	}
+	if _, err := parseLessonDate("2026-13-01"); err == nil {
+		t.Error("an invalid month was accepted")
+	}
+}
+
+// Any shared minute is a clash, not only an identical start: 09:00–11:00 used
+// to be bookable on top of 08:00–20:00.
+func TestLessonsOverlap(t *testing.T) {
+	cases := []struct {
+		a1, a2, b1, b2 string
+		want           bool
+	}{
+		{"08:00", "20:00", "09:00", "11:00", true},  // inside
+		{"09:00", "11:00", "10:30", "12:00", true},  // partial
+		{"09:00", "11:00", "09:00", "11:00", true},  // identical
+		{"09:00", "11:00", "11:00", "13:00", false}, // back to back
+		{"13:00", "15:00", "09:00", "11:00", false}, // apart
+		{"9:00", "11:00", "10:00", "10:30", true},   // single-digit hour still parses
+		{"bad", "11:00", "10:00", "10:30", false},   // unparseable never clashes
+	}
+	for _, c := range cases {
+		if got := lessonsOverlap(c.a1, c.a2, c.b1, c.b2); got != c.want {
+			t.Errorf("lessonsOverlap(%s–%s, %s–%s) = %v, want %v", c.a1, c.a2, c.b1, c.b2, got, c.want)
+		}
+	}
+}
+
+// Bulk scheduling caps the lesson count by quota. The cost per lesson is in the
+// student's unit, so a meetings student fits one lesson per meeting whatever
+// the slot length — dividing 8 meetings by a 2-hour slot used to allow 4.
+func TestLessonsThatFit(t *testing.T) {
+	cost := PlanCommitmentFor(models.QuotaUnitMeetings, "09:00", "11:00")
+	if got := lessonsThatFit(8, cost); got != 8 {
+		t.Errorf("8 meetings, 2-hour slots: %d lessons, want 8", got)
+	}
+	hours := PlanCommitmentFor(models.QuotaUnitHours, "09:00", "10:30")
+	if got := lessonsThatFit(4.5, hours); got != 3 {
+		t.Errorf("4.5 hours, 1.5-hour slots: %d lessons, want 3 (float noise must not drop one)", got)
+	}
+	if got := lessonsThatFit(5, 0); got != 0 {
+		t.Errorf("a zero-cost (bad) slot fit %d lessons, want 0", got)
+	}
+	if got := lessonsThatFit(0, 1); got != 0 {
+		t.Errorf("no quota fit %d lessons, want 0", got)
+	}
+}
+
 // A meetings-based student books lessons by count, so the balance drains one
 // per scheduled lesson regardless of how long each slot is.
 func TestAvailableQuotaCountsMeetings(t *testing.T) {

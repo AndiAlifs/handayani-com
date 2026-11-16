@@ -333,6 +333,33 @@ var migrations = []migration{
 		},
 	},
 	{
+		name: "learning_plans: scheduled_date at local midnight",
+		run: func(db *gorm.DB) error {
+			// Admin-booked lessons used to parse their YYYY-MM-DD as UTC,
+			// which the loc=Local DSN stored as 07:00 (WIB) or 08:00 (WITA) on
+			// the right day. Every "from this day" range that began at local
+			// midnight then treated midnight-stamped and hour-stamped lessons
+			// differently — the bulk clash check missed a lesson that way.
+			// handlers.parseLessonDate writes local midnight now; this brings
+			// the rows written before it into line. DATE() keeps the stored
+			// (local) calendar day, so nothing moves to another date.
+			//
+			// Compared against its own DATE() rather than TIME() <> '00:00:00':
+			// on this DATETIME(3) column TIME() yields '00:00:00.000', which
+			// MySQL compared as text and so matched every row, every boot.
+			res := db.Exec(`UPDATE learning_plans
+				SET scheduled_date = DATE(scheduled_date)
+				WHERE scheduled_date <> DATE(scheduled_date)`)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected > 0 {
+				log.Printf("Migration: moved %d lesson date(s) to local midnight", res.RowsAffected)
+			}
+			return nil
+		},
+	},
+	{
 		name: "notification templates: quota unit placeholder",
 		run: func(db *gorm.DB) error {
 			// The session-finished and low-quota templates used to hardcode

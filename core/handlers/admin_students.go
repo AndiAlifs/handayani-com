@@ -3,7 +3,6 @@ package handlers
 import (
 	"fmt"
 	"log"
-	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -115,7 +114,7 @@ func AdminCreateStudent(c *gin.Context) {
 	}
 
 	if input.InitialScheduleDate != "" && input.InitialStartTime != "" && input.InitialEndTime != "" {
-		if scheduledDate, err := time.Parse("2006-01-02", input.InitialScheduleDate); err == nil {
+		if scheduledDate, err := parseLessonDate(input.InitialScheduleDate); err == nil {
 			plan := models.LearningPlan{
 				InstructorID:  input.InstructorID,
 				StudentID:     student.ID,
@@ -187,28 +186,126 @@ func AdminUpdateStudent(c *gin.Context) {
 	}
 	student.MeetingPoint = input.MeetingPoint
 
+	instructorChanged := false
 	if input.InstructorID != 0 {
 		var instructor models.User
 		if err := database.DB.Where("id = ? AND role = ?", input.InstructorID, "instructor").First(&instructor).Error; err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan"})
 			return
 		}
-		student.InstructorID = input.InstructorID
+		if input.InstructorID != student.InstructorID {
+			// The same rules as AdminReassignStudent, because the murid edit
+			// form changes the instructor through here. It used to swap the
+			// instructor and leave every booked lesson with the old one.
+			if hasOpenSession(student.ID) {
+				c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
+				return
+			}
+			student.InstructorID = input.InstructorID
+			instructorChanged = true
+		}
 	}
 
 	// Only touched when the caller sent the field, so a partial update from a
 	// screen that does not know about courses cannot silently unassign one.
+	// 0 is the explicit "no course": JSON null decodes to a nil pointer, which
+	// is indistinguishable from the field being absent.
 	if input.CourseID != nil {
-		student.CourseID = input.CourseID
+		before := QuotaUnitFor(student)
+		if *input.CourseID == 0 {
+			student.CourseID = nil
+		} else {
+			student.CourseID = input.CourseID
+		}
+		// The balance is denominated in the old course's unit, so moving an
+		// enrolled student across units would silently turn 12 jam into 12
+		// pertemuan — the reinterpretation UpdateCourseCategory refuses for a
+		// whole category. Same rule here, same exemption for archived students.
+		if student.IsActive && QuotaUnitFor(student) != before {
+			c.JSON(http.StatusConflict, gin.H{
+				"error": "Kursus baru memakai satuan kuota yang berbeda (jam / pertemuan), jadi sisa kuota " +
+					"murid ini akan terbaca salah. Nonaktifkan murid dulu, ubah kursusnya, lalu aktifkan " +
+					"kembali dengan sisa kuota dalam satuan kursus yang baru.",
+			})
+			return
+		}
 	}
 
-	if err := database.DB.Save(&student).Error; err != nil {
+	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		// The profile columns only. A full-row Save from the copy read at the
+		// top would also write back the balance as it was then, erasing a
+		// deduction made by a session that closed while this request ran.
+		if err := tx.Model(&models.Student{}).Where("id = ?", student.ID).Updates(map[string]interface{}{
+			"name":          student.Name,
+			"whats_app":     student.WhatsApp,
+			"gender":        student.Gender,
+			"meeting_point": student.MeetingPoint,
+			"instructor_id": student.InstructorID,
+			"course_id":     student.CourseID,
+		}).Error; err != nil {
+			return err
+		}
+		if !instructorChanged {
+			return nil
+		}
+		return moveFuturePlansTx(tx, student.ID, student.InstructorID)
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui data murid"})
 		return
 	}
 
 	database.DB.Preload("Instructor").First(&student, student.ID)
 	c.JSON(http.StatusOK, gin.H{"message": "Data murid berhasil diperbarui", "data": student})
+}
+
+// respondIfLessonClash answers 409 and returns true when the student already
+// has a lesson that day overlapping start–end. Cancelled lessons free their
+// slot, and excludeID (the lesson being edited) is not compared with itself.
+//
+// The same rule the recurring form applies, so a single booking or an edit
+// cannot put two lessons on top of each other either.
+func respondIfLessonClash(c *gin.Context, studentID uint, day time.Time, start, end string, excludeID uint) bool {
+	d := day.In(time.Local)
+	dayStart := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.Local)
+	var sameDay []models.LearningPlan
+	if err := database.DB.Where(
+		"student_id = ? AND status <> ? AND id <> ? AND scheduled_date >= ? AND scheduled_date < ?",
+		studentID, "cancelled", excludeID, dayStart, dayStart.AddDate(0, 0, 1),
+	).Find(&sameDay).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal murid"})
+		return true
+	}
+	for _, other := range sameDay {
+		if lessonsOverlap(start, end, other.StartTime, other.EndTime) {
+			c.JSON(http.StatusConflict, gin.H{
+				"error": fmt.Sprintf("Bentrok dengan jadwal murid ini pukul %s–%s di hari yang sama",
+					other.StartTime, other.EndTime),
+			})
+			return true
+		}
+	}
+	return false
+}
+
+// hasOpenSession reports whether the student has a session checked in and not
+// yet checked out. Such a session belongs to the instructor who opened it, so
+// the student cannot change instructor until it is closed.
+func hasOpenSession(studentID uint) bool {
+	var open int64
+	database.DB.Model(&models.StudentSession{}).
+		Where("student_id = ? AND check_out_time IS NULL", studentID).
+		Count(&open)
+	return open > 0
+}
+
+// moveFuturePlansTx hands a student's upcoming planned lessons to their new
+// instructor. Past lessons keep the instructor who taught them.
+func moveFuturePlansTx(tx *gorm.DB, studentID, instructorID uint) error {
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	return tx.Model(&models.LearningPlan{}).
+		Where("student_id = ? AND scheduled_date >= ? AND status = ?", studentID, today, "planned").
+		Update("instructor_id", instructorID).Error
 }
 
 func AdminAdjustStudentQuota(c *gin.Context) {
@@ -251,19 +348,28 @@ func AdminArchiveStudent(c *gin.Context) {
 		return
 	}
 
-	student.IsActive = !student.IsActive
-
-	if err := database.DB.Save(&student).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengarsipkan murid"})
+	// One way only. It used to toggle, and reactivating here brought the old
+	// balance back untouched — the gap that let archive → change course →
+	// unarchive turn 12 jam into 12 pertemuan, which AdminUpdateStudent refuses
+	// for an active student. The way back is AdminAdjustStudentQuota, where the
+	// balance is entered again in the course's current unit.
+	if !student.IsActive {
+		c.JSON(http.StatusConflict, gin.H{
+			"error": "Murid sudah nonaktif. Aktifkan kembali lewat penyesuaian sisa kuota.",
+		})
 		return
 	}
 
-	status := "diarsipkan"
-	if student.IsActive {
-		status = "diaktifkan kembali"
+	// Just the flag: a full-row save from this earlier read would overwrite a
+	// quota deduction made by a session closing in the meantime.
+	if err := database.DB.Model(&models.Student{}).Where("id = ?", student.ID).
+		Update("is_active", false).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengarsipkan murid"})
+		return
 	}
+	student.IsActive = false
 
-	c.JSON(http.StatusOK, gin.H{"message": "Murid berhasil " + status, "data": student})
+	c.JSON(http.StatusOK, gin.H{"message": "Murid berhasil diarsipkan", "data": student})
 }
 
 func AdminReassignStudent(c *gin.Context) {
@@ -287,26 +393,20 @@ func AdminReassignStudent(c *gin.Context) {
 		return
 	}
 
-	var activeSessionCount int64
-	database.DB.Model(&models.StudentSession{}).
-		Where("student_id = ? AND check_out_time IS NULL", student.ID).
-		Count(&activeSessionCount)
-	if activeSessionCount > 0 {
+	if hasOpenSession(student.ID) {
 		c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
 		return
 	}
 
 	if err := database.DB.Transaction(func(tx *gorm.DB) error {
-		student.InstructorID = input.InstructorID
-		if err := tx.Save(&student).Error; err != nil {
+		// Just the instructor, for the same reason as AdminUpdateStudent: a
+		// full-row save could undo a quota deduction made meanwhile.
+		if err := tx.Model(&models.Student{}).Where("id = ?", student.ID).
+			Update("instructor_id", input.InstructorID).Error; err != nil {
 			return err
 		}
-
-		now := time.Now()
-		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-		return tx.Model(&models.LearningPlan{}).
-			Where("student_id = ? AND scheduled_date >= ? AND status = ?", student.ID, today, "planned").
-			Update("instructor_id", input.InstructorID).Error
+		student.InstructorID = input.InstructorID
+		return moveFuturePlansTx(tx, student.ID, input.InstructorID)
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memindahkan murid"})
 		return
@@ -367,7 +467,7 @@ func AdminCreateLearningPlan(c *gin.Context) {
 		return
 	}
 
-	scheduledDate, err := time.Parse("2006-01-02", input.ScheduledDate)
+	scheduledDate, err := parseLessonDate(input.ScheduledDate)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Format scheduled_date harus YYYY-MM-DD"})
 		return
@@ -402,17 +502,31 @@ func AdminCreateLearningPlan(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai harus setelah jam mulai"})
 			return
 		}
+		// An archived student cannot open a session, so a lesson booked for
+		// them would only ever turn into a missed one.
+		if !student.IsActive {
+			c.JSON(http.StatusConflict, gin.H{"error": "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."})
+			return
+		}
 		available, err := availableQuotaHoursFor(student)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
 			return
 		}
-		if duration > available {
+		// availableQuotaHoursFor answers in the student's quota unit, so the
+		// lesson is costed in that unit too: its length under 'jam', one
+		// meeting under 'pertemuan'. Comparing clock hours against a meetings
+		// balance refused a 2-hour class to a student with a meeting left.
+		cost := PlanCommitmentFor(QuotaUnitFor(student), input.StartTime, input.EndTime)
+		if cost > available {
 			c.JSON(http.StatusConflict, gin.H{
 				"error":           "Kuota murid tidak cukup untuk jadwal ini",
 				"available_hours": available,
-				"requested_hours": duration,
+				"requested_hours": cost,
 			})
+			return
+		}
+		if respondIfLessonClash(c, student.ID, scheduledDate, input.StartTime, input.EndTime, 0) {
 			return
 		}
 	}
@@ -457,12 +571,12 @@ func AdminGetLearningPlans(c *gin.Context) {
 	}
 
 	if q := c.Query("start_date"); q != "" {
-		if parsed, err := time.Parse("2006-01-02", q); err == nil {
+		if parsed, err := parseLessonDate(q); err == nil {
 			startDate = parsed
 		}
 	}
 	if q := c.Query("end_date"); q != "" {
-		if parsed, err := time.Parse("2006-01-02", q); err == nil {
+		if parsed, err := parseLessonDate(q); err == nil {
 			endDate = parsed.Add(24 * time.Hour)
 		}
 	}
@@ -494,6 +608,9 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan"})
 		return
 	}
+	// What the lesson reserved before this edit, freed again in the quota
+	// check below.
+	before := plan
 
 	var input UpdateLearningPlanInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -502,7 +619,7 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 	}
 
 	if input.ScheduledDate != "" {
-		scheduledDate, err := time.Parse("2006-01-02", input.ScheduledDate)
+		scheduledDate, err := parseLessonDate(input.ScheduledDate)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Format scheduled_date harus YYYY-MM-DD"})
 			return
@@ -529,6 +646,56 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 			return
 		}
 		plan.Status = input.Status
+	}
+
+	// An edit can lengthen a lesson, move it to a later date, or turn a
+	// cancelled one back to planned — each reserves quota, and this handler
+	// used to check none of it. Same rules as create: the end must follow the
+	// start, and a lesson still to come must fit in what the student can
+	// book, counting the lesson's own previous reservation as freed.
+	if planDurationHours(plan.StartTime, plan.EndTime) <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai harus setelah jam mulai"})
+		return
+	}
+	today := time.Now().Format("2006-01-02")
+	reserves := func(p models.LearningPlan) bool {
+		return p.Status == "planned" && p.ScheduledDate.Format("2006-01-02") >= today
+	}
+	if reserves(plan) {
+		var student models.Student
+		if err := database.DB.First(&student, plan.StudentID).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+			return
+		}
+		if !student.IsActive {
+			c.JSON(http.StatusConflict, gin.H{"error": "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."})
+			return
+		}
+		unit := QuotaUnitFor(student)
+		available, err := availableQuotaHoursFor(student)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
+			return
+		}
+		freed := 0.0
+		if reserves(before) {
+			freed = PlanCommitmentFor(unit, before.StartTime, before.EndTime)
+		}
+		cost := PlanCommitmentFor(unit, plan.StartTime, plan.EndTime)
+		if cost > available+freed+1e-9 {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":           "Kuota murid tidak cukup untuk jadwal ini",
+				"available_hours": roundTo2(available + freed),
+				"requested_hours": cost,
+			})
+			return
+		}
+	}
+	// A planned lesson must not sit on top of another of the student's that
+	// day; the lesson being edited is excluded from the comparison.
+	if plan.Status == "planned" &&
+		respondIfLessonClash(c, plan.StudentID, plan.ScheduledDate, plan.StartTime, plan.EndTime, plan.ID) {
+		return
 	}
 
 	if err := database.DB.Save(&plan).Error; err != nil {
@@ -569,6 +736,12 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak ditemukan"})
 		return
 	}
+	// As in AdminCreateLearningPlan: an archived student cannot open a
+	// session, so every lesson booked here would end up missed.
+	if !student.IsActive {
+		c.JSON(http.StatusConflict, gin.H{"error": "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."})
+		return
+	}
 
 	daySet := make(map[int]bool)
 	for _, d := range input.DaysOfWeek {
@@ -595,12 +768,12 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		return
 	}
 
-	fromDate, err := time.Parse("2006-01-02", input.FromDate)
+	fromDate, err := parseLessonDate(input.FromDate)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Format from_date harus YYYY-MM-DD"})
 		return
 	}
-	toDate, err := time.Parse("2006-01-02", input.ToDate)
+	toDate, err := parseLessonDate(input.ToDate)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Format to_date harus YYYY-MM-DD"})
 		return
@@ -614,16 +787,31 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		return
 	}
 
+	// The student's lessons in range, by day, for the clash check. Through the
+	// END of toDate (exclusive next midnight), and without cancelled lessons:
+	// a cancelled slot is free again, and counting it used to make that date
+	// impossible to rebook here.
 	var existing []models.LearningPlan
 	database.DB.Where(
-		"student_id = ? AND scheduled_date >= ? AND scheduled_date <= ?",
-		input.StudentID, fromDate, toDate,
+		"student_id = ? AND status <> ? AND scheduled_date >= ? AND scheduled_date < ?",
+		input.StudentID, "cancelled", fromDate, toDate.AddDate(0, 0, 1),
 	).Find(&existing)
 
-	existingKey := make(map[string]bool)
+	existingByDay := make(map[string][]models.LearningPlan)
 	for _, e := range existing {
-		key := e.ScheduledDate.Format("2006-01-02") + "|" + e.StartTime
-		existingKey[key] = true
+		day := e.ScheduledDate.In(time.Local).Format("2006-01-02")
+		existingByDay[day] = append(existingByDay[day], e)
+	}
+	// A clash is any time overlap with a lesson that day — not only an
+	// identical start time, which let 09:00–11:00 be booked on top of
+	// 08:00–20:00.
+	clashes := func(day string) bool {
+		for _, e := range existingByDay[day] {
+			if lessonsOverlap(input.StartTime, input.EndTime, e.StartTime, e.EndTime) {
+				return true
+			}
+		}
+		return false
 	}
 
 	var conflictDates []string
@@ -640,9 +828,8 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		}
 
 		if daySet[ourDay] {
-			key := current.Format("2006-01-02") + "|" + input.StartTime
-			if existingKey[key] {
-				conflictDates = append(conflictDates, current.Format("2006-01-02"))
+			if day := current.Format("2006-01-02"); clashes(day) {
+				conflictDates = append(conflictDates, day)
 			} else {
 				createDates = append(createDates, current)
 			}
@@ -674,7 +861,11 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 
 	quotaLimited := 0
 	if availableHours > 0 {
-		maxByQuota := int(math.Floor(availableHours / sessionDurationHours))
+		// Per-lesson cost in the student's unit, matching the single-create
+		// check above. Dividing a meetings balance by clock hours capped a
+		// student with 8 meetings left at 4 two-hour classes.
+		perLesson := PlanCommitmentFor(QuotaUnitFor(student), input.StartTime, input.EndTime)
+		maxByQuota := lessonsThatFit(availableHours, perLesson)
 		if maxByQuota < len(createDates) {
 			quotaLimited = len(createDates) - maxByQuota
 			createDates = createDates[:maxByQuota]
@@ -843,8 +1034,36 @@ func AdminExportStudentRoster(c *gin.Context) {
 		Fill: excelize.Fill{Type: "pattern", Color: []string{"#EBF3FB"}, Pattern: 1},
 	})
 
-	cols := []string{"Nama Murid", "WhatsApp", "Gender", "Meeting Point", "Total Jam", "Sisa Jam", "Status", "Terdaftar"}
-	colWidths := []float64{30, 20, 12, 25, 12, 12, 12, 22}
+	// Quota columns carry their unit: a sewing student's "10" is meetings, and
+	// headed "Total Jam" it read as hours. Resolved for the whole roster in two
+	// queries rather than QuotaUnitFor's two per student.
+	cols := []string{"Nama Murid", "WhatsApp", "Gender", "Meeting Point", "Total Kuota", "Sisa Kuota", "Satuan", "Status", "Terdaftar"}
+	colWidths := []float64{30, 20, 12, 25, 12, 12, 12, 12, 22}
+
+	unitByCategory := quotaUnitByCategory()
+	categoryByCourse := map[uint]string{}
+	var courseRows []models.Course
+	database.DB.Select("id, category").Find(&courseRows)
+	for _, cr := range courseRows {
+		categoryByCourse[cr.ID] = cr.Category
+	}
+	unitOf := func(s models.Student) string {
+		if s.CourseID == nil || *s.CourseID == 0 {
+			return models.QuotaUnitHours
+		}
+		return NormalizeQuotaUnit(unitByCategory[categoryByCourse[*s.CourseID]])
+	}
+	// A group can mix hours and meetings, which cannot be added together, so a
+	// subtotal is written per unit: "24 jam + 10 pertemuan".
+	sumText := func(sums map[string]float64) string {
+		parts := []string{}
+		for _, unit := range []string{models.QuotaUnitHours, models.QuotaUnitMeetings} {
+			if v, ok := sums[unit]; ok {
+				parts = append(parts, hoursText(roundTo2(v))+" "+unit)
+			}
+		}
+		return strings.Join(parts, " + ")
+	}
 
 	row := 1
 
@@ -885,7 +1104,8 @@ func AdminExportStudentRoster(c *gin.Context) {
 		}
 		row++
 
-		var sumTotal, sumRem float64
+		sumTotal := map[string]float64{}
+		sumRem := map[string]float64{}
 		for _, s := range g.students {
 			status := "Alumni"
 			if s.IsActive {
@@ -898,18 +1118,19 @@ func AdminExportStudentRoster(c *gin.Context) {
 			dayName := indonesianDays[s.CreatedAt.Weekday().String()]
 			createdStr := fmt.Sprintf("%s, %02d/%02d/%04d", dayName, s.CreatedAt.Day(), int(s.CreatedAt.Month()), s.CreatedAt.Year())
 
-			vals := []interface{}{s.Name, s.WhatsApp, gender, s.MeetingPoint, s.TotalQuotaHours, s.RemainingQuotaHours, status, createdStr}
+			unit := unitOf(s)
+			vals := []interface{}{s.Name, s.WhatsApp, gender, s.MeetingPoint, s.TotalQuotaHours, s.RemainingQuotaHours, unit, status, createdStr}
 			for ci, v := range vals {
 				c2, _ := excelize.CoordinatesToCellName(ci+1, row)
 				f.SetCellValue(sheet, c2, v)
 			}
-			sumTotal += s.TotalQuotaHours
-			sumRem += s.RemainingQuotaHours
+			sumTotal[unit] += s.TotalQuotaHours
+			sumRem[unit] += s.RemainingQuotaHours
 			row++
 		}
 
 		// Subtotal row
-		subtotalVals := []interface{}{"Subtotal", "", "", "", roundTo2(sumTotal), roundTo2(sumRem), "", ""}
+		subtotalVals := []interface{}{"Subtotal", "", "", "", sumText(sumTotal), sumText(sumRem), "", "", ""}
 		for ci, v := range subtotalVals {
 			c2, _ := excelize.CoordinatesToCellName(ci+1, row)
 			f.SetCellValue(sheet, c2, v)
