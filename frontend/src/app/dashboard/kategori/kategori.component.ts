@@ -5,6 +5,8 @@ import { ApiService } from '../../core/services/api.service';
 import { CourseCategory, QuotaUnit } from '../../core/models/course-category.model';
 import { Course } from '../../core/models/course.model';
 import { IconComponent, IconName } from '../../shared/components/icon/icon.component';
+import { hoursPerMeetingOf } from '../../core/utils/course-duration';
+import { formatHours } from '../../core/utils/format-hours';
 
 /** The icon keys a category may use. Mirrors allowedCategoryIcons on the
  *  gateway, which rejects anything else — an unknown key renders nothing. */
@@ -54,12 +56,16 @@ export class KategoriComponent implements OnInit {
     this.load();
     // Used only to show how many courses sit in each category, which is what
     // makes "you cannot delete this yet" understandable before it is refused.
-    this.api.getCourses().subscribe(list => this.courses.set(list ?? []));
+    this.api.getCoursesForAdmin().subscribe({
+      next: list => this.courses.set(list ?? []),
+      error: () => this.loadError.set('Gagal memuat jumlah kursus per kategori.'),
+    });
   }
 
   load() {
     this.loading.set(true);
-    this.api.getCourseCategories().subscribe({
+    this.loadError.set('');
+    this.api.getCourseCategoriesForAdmin().subscribe({
       next: list => {
         this.categories.set(list ?? []);
         this.loading.set(false);
@@ -86,13 +92,29 @@ export class KategoriComponent implements OnInit {
     return ICON_CHOICES.includes(icon) ? icon : 'book';
   }
 
+  /** Hours per meeting as written in Indonesian ("1", "1,5"). */
+  rateText(cat: Partial<CourseCategory>): string {
+    return formatHours(hoursPerMeetingOf(cat as CourseCategory), 'id');
+  }
+
+  /** The worked example under the hours-per-meeting field: 10 meetings. */
+  exampleHours(): string {
+    return formatHours(10 * hoursPerMeetingOf(this.formData as CourseCategory), 'id');
+  }
+
   unitLabel(unit: QuotaUnit | undefined): string {
     return unit === 'pertemuan' ? 'Pertemuan' : 'Jam';
   }
 
-  /** The unit is locked once anybody is enrolled, so the form disables it
-   *  rather than letting the manager fill in a change that will be rejected. */
-  unitLocked(): boolean {
+  /**
+   * Whether the category being edited already has courses, which turns the
+   * unit hint into a warning. Not a lock: the gateway allows the change while
+   * no student is active (it re-renders the courses' duration text) and
+   * answers 409 when one is. Locking on courses alone was stricter than that,
+   * and left adopted categories stuck on the wrong unit with no way to fix
+   * them from this screen.
+   */
+  hasCourses(): boolean {
     return !!this.editing && this.courseCount(this.editing) > 0;
   }
 
@@ -101,7 +123,7 @@ export class KategoriComponent implements OnInit {
     this.error.set('');
     this.formData = {
       name: '', nameEn: '', icon: 'book', tagline: '', taglineEn: '',
-      imageName: '', quotaUnit: 'pertemuan', isActive: true,
+      imageName: '', quotaUnit: 'pertemuan', hoursPerMeeting: 1, isActive: true,
       sortOrder: this.categories().length + 1,
     };
     this.isModalOpen = true;
@@ -130,7 +152,10 @@ export class KategoriComponent implements OnInit {
         this.load();
         // A rename cascades into courses.category server-side, so the local
         // course list is stale the moment it succeeds.
-        this.api.getCourses().subscribe(list => this.courses.set(list ?? []));
+        this.api.getCoursesForAdmin().subscribe({
+          next: list => this.courses.set(list ?? []),
+          error: () => this.loadError.set('Gagal memuat jumlah kursus per kategori.'),
+        });
       },
       error: (e: any) => {
         this.saving.set(false);

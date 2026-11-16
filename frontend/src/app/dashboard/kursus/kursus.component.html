@@ -114,13 +114,13 @@
                        [(ngModel)]="formData.specifics" required placeholder="Misal: Manual - Avanza/Xenia">
               </div>
 
-              <!-- The unit-aware field. One label for hours and meetings is what
-                   made the old "Durasi (Pertemuan/Bulan)" box ambiguous. -->
+              <!-- Every course is sold in meetings. The hint underneath says what
+                   they are worth: the hours quota for a driving category. -->
               <div class="form-group">
-                <label class="form-label" for="course-duration">{{ durationLabel() }}</label>
+                <label class="form-label" for="course-duration">Jumlah Pertemuan</label>
                 <input id="course-duration" type="number" class="form-input" name="durationValue"
-                       min="1" [(ngModel)]="formData.durationValue" required
-                       [placeholder]="unitOf(formData.category) === 'pertemuan' ? 'Misal: 10' : 'Misal: 24'">
+                       min="1" step="1" [(ngModel)]="formData.durationValue" required
+                       placeholder="Misal: 10">
                 <small class="form-hint">{{ durationHint() }}</small>
               </div>
 

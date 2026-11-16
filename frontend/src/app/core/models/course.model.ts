@@ -5,13 +5,15 @@ export interface Course {
   programType: string;
   specifics: string;
   /**
-   * The rendered display string ("24 Jam", "10 Pertemuan"). Written by the
-   * gateway from `durationValue`, which is its only writer — so this is
-   * read-only as far as the forms are concerned.
+   * The rendered display string ("10 Pertemuan (10 Jam)" for an hours-based
+   * category, "10 Pertemuan" otherwise). Written by the gateway from
+   * `durationValue`, which is its only writer — so this is read-only as far
+   * as the forms are concerned. See core/utils/course-duration.ts.
    */
   duration: string;
   /**
-   * The numeric truth, in whatever unit the course's category declares. 0
+   * The number of meetings the course sells, for every category. An
+   * hours-based category converts it to hours with its `hoursPerMeeting`. 0
    * means a legacy row whose free-text duration nobody has re-entered.
    */
   durationValue: number;

@@ -25,3 +25,10 @@
   font-size: 0.9rem;
   cursor: pointer;
 }
+
+/* Hours per meeting, under an hours-based category's unit pill. */
+.unit-rate {
+  display: block;
+  margin-top: 0.3rem;
+  white-space: nowrap;
+}

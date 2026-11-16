@@ -24,6 +24,7 @@ import (
 const (
 	categoryNameLimit    = 64
 	categoryTaglineLimit = 160
+	maxHoursPerMeeting   = 12.0
 )
 
 // allowedCategoryIcons mirrors IconName in the Angular icon component. A
@@ -41,38 +42,74 @@ var allowedCategoryIcons = map[string]bool{
 // the current landing page rather than changing it.
 //
 // Mengemudi is the only 'jam' category: a driving lesson bills the clock,
-// everything else bills the session.
+// everything else bills the session. It is still SOLD in meetings ("10
+// Pertemuan"); HoursPerMeeting turns those into the hours quota, one each.
 func DefaultCourseCategories() []models.CourseCategory {
 	return []models.CourseCategory{
 		{
 			Name: "Mengemudi", NameEn: "Driving", Icon: "car",
 			Tagline:   "Bebas ujian SIM · bimbingan sampai bisa",
 			TaglineEn: "SIM test handled · guided until you can drive",
-			ImageName: "manual.png", QuotaUnit: models.QuotaUnitHours, SortOrder: 1,
+			ImageName: "manual.png", QuotaUnit: models.QuotaUnitHours, HoursPerMeeting: 1, SortOrder: 1,
 		},
 		{
 			Name: "Menjahit", NameEn: "Sewing", Icon: "scissors",
 			Tagline:   "Sertifikat kompetensi · alat disediakan",
 			TaglineEn: "Competency certificate · equipment provided",
-			ImageName: "sewing.png", QuotaUnit: models.QuotaUnitMeetings, SortOrder: 2,
+			ImageName: "sewing.png", QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 2,
 		},
 		{
 			Name: "Komputer", NameEn: "Computer", Icon: "laptop",
 			Tagline:   "Praktik langsung · materi terarah",
 			TaglineEn: "Hands-on practice · structured material",
-			ImageName: "computer.png", QuotaUnit: models.QuotaUnitMeetings, SortOrder: 3,
+			ImageName: "computer.png", QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 3,
 		},
 		{
 			Name: "Bahasa Inggris", NameEn: "English", Icon: "languages",
 			Tagline:   "Pengajar berpengalaman · kelas kecil",
 			TaglineEn: "Experienced teachers · small classes",
-			ImageName: "english.png", QuotaUnit: models.QuotaUnitMeetings, SortOrder: 4,
+			ImageName: "english.png", QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 4,
 		},
 		{
 			Name: "Bahasa Mandarin", NameEn: "Mandarin", Icon: "languages",
 			Tagline:   "Pengajar berpengalaman · kelas kecil",
 			TaglineEn: "Experienced teachers · small classes",
-			ImageName: "mandarin.png", QuotaUnit: models.QuotaUnitMeetings, SortOrder: 5,
+			ImageName: "mandarin.png", QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 5,
+		},
+		// The five categories backend/seed.sql also ships courses for. Listed
+		// here so a fresh install gets them as meetings-based classes; left to
+		// the seeder's adoption pass they arrived as hours-based, billed their
+		// students by the clock, and locked that unit at the first enrolment.
+		// No bundled artwork exists for them, so they use the default image.
+		{
+			Name: "Tata Boga", NameEn: "Culinary", Icon: "star",
+			Tagline:   "Praktik langsung di dapur · resep teruji",
+			TaglineEn: "Hands-on kitchen practice · tested recipes",
+			QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 6,
+		},
+		{
+			Name: "Kecantikan", NameEn: "Beauty", Icon: "sparkles",
+			Tagline:   "Praktik langsung · siap kerja",
+			TaglineEn: "Hands-on practice · job-ready skills",
+			QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 7,
+		},
+		{
+			Name: "Otomotif", NameEn: "Automotive", Icon: "shield-check",
+			Tagline:   "Bengkel praktik · pengajar mekanik berpengalaman",
+			TaglineEn: "Workshop practice · experienced mechanics",
+			QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 8,
+		},
+		{
+			Name: "Las", NameEn: "Welding", Icon: "award",
+			Tagline:   "Praktik langsung · sertifikat kompetensi",
+			TaglineEn: "Hands-on practice · competency certificate",
+			QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 9,
+		},
+		{
+			Name: "Bahasa Jepang", NameEn: "Japanese", Icon: "languages",
+			Tagline:   "Pengajar berpengalaman · persiapan kerja di Jepang",
+			TaglineEn: "Experienced teachers · preparation for work in Japan",
+			QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 10,
 		},
 	}
 }
@@ -99,6 +136,13 @@ func validateCourseCategory(cat models.CourseCategory) string {
 	// is how a meetings-based course ends up billing by the clock.
 	if cat.QuotaUnit != models.QuotaUnitHours && cat.QuotaUnit != models.QuotaUnitMeetings {
 		return "Satuan kuota harus 'jam' atau 'pertemuan'"
+	}
+	// Only an hours-based category converts meetings into hours. Zero would
+	// sell a course that grants no quota at all; the ceiling catches a typo
+	// such as 60 (minutes) before it hands every new student 60x the hours.
+	if cat.QuotaUnit == models.QuotaUnitHours &&
+		(cat.HoursPerMeeting <= 0 || cat.HoursPerMeeting > maxHoursPerMeeting) {
+		return "Jam per pertemuan harus antara 0 dan 12"
 	}
 	return ""
 }
@@ -128,6 +172,10 @@ func CreateCourseCategory(c *gin.Context) {
 	cat.Name = strings.TrimSpace(cat.Name)
 	if cat.QuotaUnit == "" {
 		cat.QuotaUnit = models.QuotaUnitHours
+	}
+	// Absent from the body means the shipped convention, one hour a meeting.
+	if cat.HoursPerMeeting == 0 {
+		cat.HoursPerMeeting = 1
 	}
 	if msg := validateCourseCategory(cat); msg != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
@@ -174,6 +222,13 @@ func UpdateCourseCategory(c *gin.Context) {
 	input.Name = strings.TrimSpace(input.Name)
 	if input.QuotaUnit == "" {
 		input.QuotaUnit = current.QuotaUnit
+	}
+	if input.HoursPerMeeting == 0 {
+		input.HoursPerMeeting = current.HoursPerMeeting
+	}
+	if input.HoursPerMeeting == 0 {
+		// A row that predates the column and somehow missed its default.
+		input.HoursPerMeeting = 1
 	}
 	if msg := validateCourseCategory(input); msg != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
@@ -223,18 +278,28 @@ func UpdateCourseCategory(c *gin.Context) {
 				"tagline":    input.Tagline,
 				"tagline_en": input.TaglineEn,
 				"image_name": input.ImageName,
-				"quota_unit": input.QuotaUnit,
-				"sort_order": input.SortOrder,
-				"is_active":  input.IsActive,
+				"quota_unit":        input.QuotaUnit,
+				"hours_per_meeting": input.HoursPerMeeting,
+				"sort_order":        input.SortOrder,
+				"is_active":         input.IsActive,
 			}).Error; err != nil {
 			return err
 		}
-		if input.Name == current.Name {
+		if input.Name != current.Name {
+			if err := tx.Model(&models.Course{}).
+				Where("category = ?", current.Name).
+				Update("category", input.Name).Error; err != nil {
+				return err
+			}
+		}
+		// Hours per meeting needs no enrolled-student guard, unlike the unit:
+		// it changes how many hours a course grants from now on, while every
+		// enrolled student's balance is their own copy and stays as it is.
+		if input.QuotaUnit == current.QuotaUnit && input.HoursPerMeeting == current.HoursPerMeeting {
 			return nil
 		}
-		return tx.Model(&models.Course{}).
-			Where("category = ?", current.Name).
-			Update("category", input.Name).Error
+		// After the rename, so it finds the courses under their new name.
+		return rerenderCategoryDurations(tx, input.Name, input.QuotaUnit, input.HoursPerMeeting)
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan kategori"})

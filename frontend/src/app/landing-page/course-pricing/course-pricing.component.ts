@@ -11,6 +11,23 @@ import { RevealDirective } from '../../shared/directives/reveal.directive';
  *  image. Keyed by category so the fallback is still recognisable. */
 const BUNDLED_IMAGE_FALLBACK = 'assets/images/courses/manual.png';
 
+/**
+ * The bundled driving artwork comes in three transmissions, but a category
+ * names one image. Before the category master the page picked the matic and
+ * hybrid photos from the course name, and the seeded categories promise to
+ * reproduce that page — so the shipped manual.png gives way to its sibling
+ * when the course says which car it is. Bundled art only: an upload or any
+ * other category image is used as-is.
+ */
+function bundledDrivingVariant(categoryImage: string, specifics: string | undefined): string {
+  if (categoryImage !== 'manual.png') return categoryImage;
+  const name = (specifics ?? '').toLowerCase();
+  if (name.includes('manual')) return 'manual.png';
+  if (name.includes('matic')) return 'matic.png';
+  if (name.includes('hybrid')) return 'hybrid.png';
+  return categoryImage;
+}
+
 @Component({
   selector: 'app-course-pricing',
   standalone: true,
@@ -111,7 +128,9 @@ export class CoursePricingComponent implements OnInit {
   courseImage(course: Course): string {
     if (course.imageName) return this.api.courseImageUrl(course);
     const categoryImage = this.categoryOf(course.category)?.imageName;
-    if (categoryImage) return `assets/images/courses/${categoryImage}`;
+    if (categoryImage) {
+      return `assets/images/courses/${bundledDrivingVariant(categoryImage, course.specifics)}`;
+    }
     return BUNDLED_IMAGE_FALLBACK;
   }
 

@@ -20,14 +20,16 @@ type Course struct {
 	Category    string `gorm:"column:category" json:"category"`
 	ProgramType string `gorm:"column:program_type" json:"programType"`
 	Specifics   string `gorm:"column:specifics" json:"specifics"`
-	// Duration is the rendered display string ("24 jam", "10 Pertemuan"). It is
-	// written from DurationValue by the course handler, which is its only
-	// writer, so the two cannot drift. Kept as a column rather than derived at
-	// read time because the RAG knowledge-sync reads it straight from MySQL.
+	// Duration is the rendered display string ("10 Pertemuan (10 Jam)" for an
+	// hours-based category, "10 Pertemuan" otherwise). It is written from
+	// DurationValue by the course handler, which is its only writer, so the two
+	// cannot drift. Kept as a column rather than derived at read time because
+	// the RAG knowledge-sync reads it straight from MySQL.
 	Duration string `gorm:"column:duration" json:"duration"`
-	// DurationValue is the numeric truth, in the unit its category declares —
-	// hours for mengemudi, meetings for everything else. 0 means a legacy row
-	// whose Duration is free text nobody has re-entered yet.
+	// DurationValue is the number of MEETINGS the course sells, for every
+	// category. An hours-based category (mengemudi) converts it to its
+	// students' hours quota with CourseCategory.HoursPerMeeting. 0 means a
+	// legacy row whose Duration is free text nobody has re-entered yet.
 	DurationValue   int    `gorm:"column:duration_value" json:"durationValue"`
 	Price           int64  `gorm:"column:price" json:"price"`
 	RegistrationFee int64  `gorm:"column:registration_fee" json:"registrationFee"`

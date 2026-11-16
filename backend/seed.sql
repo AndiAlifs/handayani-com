@@ -14,6 +14,9 @@ TRUNCATE TABLE sessions;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ── Courses & Pricing (Epic 2) ──────────────────────────────  ~50 programs
+-- Every duration is a number of sessions ('N Pertemuan'); the catalogue no
+-- longer sells by the month. The Go gateway fills duration_value from it and
+-- renders hours-based categories as 'N Pertemuan (N Jam)' when it boots.
 INSERT INTO courses (id, category, program_type, specifics, duration, price, registration_fee, remarks) VALUES
 -- Mengemudi (1–12)
 ( 1, 'Mengemudi', 'Reguler', 'Manual - Avanza/Xenia', '10 Pertemuan', 1500000, 200000, 'Belum termasuk SIM & Sertifikat'),
@@ -29,52 +32,52 @@ INSERT INTO courses (id, category, program_type, specifics, duration, price, reg
 (11, 'Mengemudi', 'Reguler', 'Matic - City Car', '8 Pertemuan', 1400000, 200000, 'Brio/Agya/Ayla'),
 (12, 'Mengemudi', 'Plus SIM', 'Manual - Avanza/Xenia', '10 Pertemuan', 2200000, 200000, 'Termasuk pengurusan SIM A'),
 -- Menjahit (13–18)
-(13, 'Menjahit', 'Reguler', 'Dasar', '3 Bulan', 1200000, 150000, 'Termasuk bahan praktik'),
-(14, 'Menjahit', 'Reguler', 'Mahir', '6 Bulan', 2200000, 150000, 'Termasuk bahan praktik & sertifikat'),
-(15, 'Menjahit', 'Reguler', 'Bordir Komputer', '2 Bulan', 1800000, 150000, 'Mesin bordir disediakan'),
-(16, 'Menjahit', 'Reguler', 'Butik & Konveksi', '4 Bulan', 2500000, 150000, 'Manajemen produksi pakaian'),
-(17, 'Menjahit', 'Reguler', 'Pola Busana', '2 Bulan', 1000000, 150000, 'Teknik membuat pola'),
-(18, 'Menjahit', 'Reguler', 'Tas & Aksesoris', '1 Bulan', 700000, 100000, 'Kerajinan kain'),
+(13, 'Menjahit', 'Reguler', 'Dasar', '3 Pertemuan', 1200000, 150000, 'Termasuk bahan praktik'),
+(14, 'Menjahit', 'Reguler', 'Mahir', '6 Pertemuan', 2200000, 150000, 'Termasuk bahan praktik & sertifikat'),
+(15, 'Menjahit', 'Reguler', 'Bordir Komputer', '2 Pertemuan', 1800000, 150000, 'Mesin bordir disediakan'),
+(16, 'Menjahit', 'Reguler', 'Butik & Konveksi', '4 Pertemuan', 2500000, 150000, 'Manajemen produksi pakaian'),
+(17, 'Menjahit', 'Reguler', 'Pola Busana', '2 Pertemuan', 1000000, 150000, 'Teknik membuat pola'),
+(18, 'Menjahit', 'Reguler', 'Tas & Aksesoris', '1 Pertemuan', 700000, 100000, 'Kerajinan kain'),
 -- Komputer (19–26)
-(19, 'Komputer', 'Reguler', 'Microsoft Office', '2 Bulan', 800000, 100000, 'Word, Excel, PowerPoint'),
-(20, 'Komputer', 'Reguler', 'Desain Grafis', '3 Bulan', 1500000, 100000, 'Photoshop, Illustrator, CorelDraw'),
-(21, 'Komputer', 'Reguler', 'Akuntansi (MYOB & Accurate)', '3 Bulan', 1600000, 100000, 'Pembukuan digital'),
-(22, 'Komputer', 'Reguler', 'Pemrograman Web Dasar', '3 Bulan', 2000000, 150000, 'HTML, CSS, JavaScript'),
-(23, 'Komputer', 'Reguler', 'Digital Marketing', '2 Bulan', 1400000, 100000, 'SEO, Sosmed, Ads'),
-(24, 'Komputer', 'Reguler', 'Video Editing', '2 Bulan', 1500000, 100000, 'Premiere & CapCut'),
-(25, 'Komputer', 'Reguler', 'Teknisi Komputer & Jaringan', '3 Bulan', 1800000, 150000, 'Hardware & LAN'),
-(26, 'Komputer', 'Reguler', 'Administrasi Perkantoran', '2 Bulan', 900000, 100000, 'Arsip & korespondensi'),
+(19, 'Komputer', 'Reguler', 'Microsoft Office', '2 Pertemuan', 800000, 100000, 'Word, Excel, PowerPoint'),
+(20, 'Komputer', 'Reguler', 'Desain Grafis', '3 Pertemuan', 1500000, 100000, 'Photoshop, Illustrator, CorelDraw'),
+(21, 'Komputer', 'Reguler', 'Akuntansi (MYOB & Accurate)', '3 Pertemuan', 1600000, 100000, 'Pembukuan digital'),
+(22, 'Komputer', 'Reguler', 'Pemrograman Web Dasar', '3 Pertemuan', 2000000, 150000, 'HTML, CSS, JavaScript'),
+(23, 'Komputer', 'Reguler', 'Digital Marketing', '2 Pertemuan', 1400000, 100000, 'SEO, Sosmed, Ads'),
+(24, 'Komputer', 'Reguler', 'Video Editing', '2 Pertemuan', 1500000, 100000, 'Premiere & CapCut'),
+(25, 'Komputer', 'Reguler', 'Teknisi Komputer & Jaringan', '3 Pertemuan', 1800000, 150000, 'Hardware & LAN'),
+(26, 'Komputer', 'Reguler', 'Administrasi Perkantoran', '2 Pertemuan', 900000, 100000, 'Arsip & korespondensi'),
 -- Bahasa Inggris (27–32)
-(27, 'Bahasa Inggris', 'Reguler', 'Basic Level', '3 Bulan', 900000, 100000, 'Speaking & Grammar'),
-(28, 'Bahasa Inggris', 'Reguler', 'Intermediate Level', '3 Bulan', 1100000, 100000, 'Conversation & Writing'),
-(29, 'Bahasa Inggris', 'Reguler', 'Advanced Level', '3 Bulan', 1300000, 100000, 'Fluency & Academic'),
-(30, 'Bahasa Inggris', 'Reguler', 'TOEFL Preparation', '2 Bulan', 1500000, 100000, 'Target skor 500+'),
-(31, 'Bahasa Inggris', 'Reguler', 'Business English', '3 Bulan', 1600000, 100000, 'Korespondensi & presentasi'),
-(32, 'Bahasa Inggris', 'Reguler', 'English Conversation', '2 Bulan', 1000000, 100000, 'Native-style practice'),
+(27, 'Bahasa Inggris', 'Reguler', 'Basic Level', '3 Pertemuan', 900000, 100000, 'Speaking & Grammar'),
+(28, 'Bahasa Inggris', 'Reguler', 'Intermediate Level', '3 Pertemuan', 1100000, 100000, 'Conversation & Writing'),
+(29, 'Bahasa Inggris', 'Reguler', 'Advanced Level', '3 Pertemuan', 1300000, 100000, 'Fluency & Academic'),
+(30, 'Bahasa Inggris', 'Reguler', 'TOEFL Preparation', '2 Pertemuan', 1500000, 100000, 'Target skor 500+'),
+(31, 'Bahasa Inggris', 'Reguler', 'Business English', '3 Pertemuan', 1600000, 100000, 'Korespondensi & presentasi'),
+(32, 'Bahasa Inggris', 'Reguler', 'English Conversation', '2 Pertemuan', 1000000, 100000, 'Native-style practice'),
 -- Bahasa Mandarin (33–36)
-(33, 'Bahasa Mandarin', 'Reguler', 'HSK 1', '3 Bulan', 1200000, 150000, 'Dasar percakapan & karakter'),
-(34, 'Bahasa Mandarin', 'Reguler', 'HSK 2', '3 Bulan', 1400000, 150000, 'Lanjutan percakapan & tulisan'),
-(35, 'Bahasa Mandarin', 'Reguler', 'HSK 3', '4 Bulan', 1600000, 150000, 'Menengah'),
-(36, 'Bahasa Mandarin', 'Reguler', 'HSK 4', '4 Bulan', 1800000, 150000, 'Menengah-atas'),
+(33, 'Bahasa Mandarin', 'Reguler', 'HSK 1', '3 Pertemuan', 1200000, 150000, 'Dasar percakapan & karakter'),
+(34, 'Bahasa Mandarin', 'Reguler', 'HSK 2', '3 Pertemuan', 1400000, 150000, 'Lanjutan percakapan & tulisan'),
+(35, 'Bahasa Mandarin', 'Reguler', 'HSK 3', '4 Pertemuan', 1600000, 150000, 'Menengah'),
+(36, 'Bahasa Mandarin', 'Reguler', 'HSK 4', '4 Pertemuan', 1800000, 150000, 'Menengah-atas'),
 -- Tata Boga (37–39)
-(37, 'Tata Boga', 'Reguler', 'Kue & Pastry', '2 Bulan', 1300000, 150000, 'Termasuk bahan praktik'),
-(38, 'Tata Boga', 'Reguler', 'Masakan Nusantara', '2 Bulan', 1200000, 150000, 'Termasuk bahan praktik'),
-(39, 'Tata Boga', 'Reguler', 'Barista & Kopi', '1 Bulan', 900000, 100000, 'Espresso & latte art'),
+(37, 'Tata Boga', 'Reguler', 'Kue & Pastry', '2 Pertemuan', 1300000, 150000, 'Termasuk bahan praktik'),
+(38, 'Tata Boga', 'Reguler', 'Masakan Nusantara', '2 Pertemuan', 1200000, 150000, 'Termasuk bahan praktik'),
+(39, 'Tata Boga', 'Reguler', 'Barista & Kopi', '1 Pertemuan', 900000, 100000, 'Espresso & latte art'),
 -- Kecantikan (40–42)
-(40, 'Kecantikan', 'Reguler', 'Tata Rias / Make Up', '2 Bulan', 1500000, 150000, 'Termasuk kit dasar'),
-(41, 'Kecantikan', 'Reguler', 'Perawatan Kulit & Spa', '3 Bulan', 1800000, 150000, 'Sertifikat kompetensi'),
-(42, 'Kecantikan', 'Reguler', 'Hair Styling & Potong Rambut', '2 Bulan', 1400000, 150000, 'Praktik di model'),
+(40, 'Kecantikan', 'Reguler', 'Tata Rias / Make Up', '2 Pertemuan', 1500000, 150000, 'Termasuk kit dasar'),
+(41, 'Kecantikan', 'Reguler', 'Perawatan Kulit & Spa', '3 Pertemuan', 1800000, 150000, 'Sertifikat kompetensi'),
+(42, 'Kecantikan', 'Reguler', 'Hair Styling & Potong Rambut', '2 Pertemuan', 1400000, 150000, 'Praktik di model'),
 -- Otomotif (43–45)
-(43, 'Otomotif', 'Reguler', 'Mekanik Motor', '3 Bulan', 1700000, 150000, 'Mesin & kelistrikan motor'),
-(44, 'Otomotif', 'Reguler', 'Mekanik Mobil', '4 Bulan', 2400000, 200000, 'Mesin bensin & diesel'),
-(45, 'Otomotif', 'Reguler', 'Servis AC Mobil', '1 Bulan', 1000000, 100000, 'Diagnosa & isi freon'),
+(43, 'Otomotif', 'Reguler', 'Mekanik Motor', '3 Pertemuan', 1700000, 150000, 'Mesin & kelistrikan motor'),
+(44, 'Otomotif', 'Reguler', 'Mekanik Mobil', '4 Pertemuan', 2400000, 200000, 'Mesin bensin & diesel'),
+(45, 'Otomotif', 'Reguler', 'Servis AC Mobil', '1 Pertemuan', 1000000, 100000, 'Diagnosa & isi freon'),
 -- Las / Welding (46–47)
-(46, 'Las', 'Reguler', 'Las Listrik Dasar (SMAW)', '2 Bulan', 1500000, 150000, 'Termasuk APD'),
-(47, 'Las', 'Reguler', 'Las Argon (TIG/MIG)', '3 Bulan', 2200000, 150000, 'Sertifikat kompetensi'),
+(46, 'Las', 'Reguler', 'Las Listrik Dasar (SMAW)', '2 Pertemuan', 1500000, 150000, 'Termasuk APD'),
+(47, 'Las', 'Reguler', 'Las Argon (TIG/MIG)', '3 Pertemuan', 2200000, 150000, 'Sertifikat kompetensi'),
 -- Bahasa Jepang (48–50)
-(48, 'Bahasa Jepang', 'Reguler', 'Nihongo Dasar (N5)', '3 Bulan', 1300000, 150000, 'Hiragana, Katakana, dasar'),
-(49, 'Bahasa Jepang', 'Reguler', 'Nihongo N4', '4 Bulan', 1600000, 150000, 'Menengah'),
-(50, 'Bahasa Jepang', 'Intensif', 'Persiapan Kerja Jepang (SSW)', '6 Bulan', 3500000, 250000, 'Bahasa + budaya kerja');
+(48, 'Bahasa Jepang', 'Reguler', 'Nihongo Dasar (N5)', '3 Pertemuan', 1300000, 150000, 'Hiragana, Katakana, dasar'),
+(49, 'Bahasa Jepang', 'Reguler', 'Nihongo N4', '4 Pertemuan', 1600000, 150000, 'Menengah'),
+(50, 'Bahasa Jepang', 'Intensif', 'Persiapan Kerja Jepang (SSW)', '6 Pertemuan', 3500000, 250000, 'Bahasa + budaya kerja');
 
 -- ── Administrative Mechanisms (Epic 4) ──────────────────────  SIM A & C pipeline
 INSERT INTO mechanisms (id, requirement_name, issuing_body, cost, notes, sort_order) VALUES

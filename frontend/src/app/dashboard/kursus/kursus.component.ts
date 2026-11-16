@@ -4,7 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { switchMap, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { Course } from '../../core/models/course.model';
-import { CourseCategory, QuotaUnit } from '../../core/models/course-category.model';
+import { CourseCategory } from '../../core/models/course-category.model';
+import {
+  courseDurationText, hoursPerMeetingOf, isHoursCategory, quotaForMeetings,
+} from '../../core/utils/course-duration';
+import { formatHours } from '../../core/utils/format-hours';
 
 /**
  * Manager screen for the course catalogue.
@@ -12,9 +16,9 @@ import { CourseCategory, QuotaUnit } from '../../core/models/course-category.mod
  * Two things here used to be hardcoded and now are not. The category dropdown
  * listed five fixed options, so a category added anywhere else was unreachable
  * from this form. And the duration was a free-text box labelled
- * "Durasi (Pertemuan/Bulan)" — one label for two incompatible things, since a
- * driving course sells hours and a class sells meetings. The unit now comes
- * from the category, and the field is labelled and stored accordingly.
+ * "Durasi (Pertemuan/Bulan)". Every course is now sold as a number of meetings;
+ * for a driving (hours-based) category the form also shows the hours quota
+ * that buys, at the category's hours-per-meeting rate.
  */
 @Component({
   selector: 'app-kursus',
@@ -51,7 +55,7 @@ export class KursusComponent implements OnInit {
 
   private loadCourses() {
     this.loading.set(true);
-    this.api.getCourses().subscribe({
+    this.api.getCoursesForAdmin().subscribe({
       next: data => {
         this.courses.set(data ?? []);
         this.loading.set(false);
@@ -78,32 +82,30 @@ export class KursusComponent implements OnInit {
     return this.categories().find(c => c.name === name);
   }
 
-  unitOf(name: string | undefined): QuotaUnit {
-    return this.categoryOf(name)?.quotaUnit === 'pertemuan' ? 'pertemuan' : 'jam';
-  }
-
-  /** The label for the duration field, which is the whole point of the unit. */
-  durationLabel(): string {
-    return this.unitOf(this.formData.category) === 'pertemuan'
-      ? 'Jumlah Pertemuan'
-      : 'Kuota (Jam)';
-  }
-
+  /**
+   * What the meetings typed into the form are worth. For a driving
+   * (hours-based) category that is the hours quota at the category's rate,
+   * worked out live so the manager sees what the landing page will promise.
+   */
   durationHint(): string {
-    return this.unitOf(this.formData.category) === 'pertemuan'
-      ? 'Jumlah tatap muka yang didapat murid. Kuota murid di kategori ini dihitung per pertemuan.'
-      : 'Jumlah jam belajar yang didapat murid. Kuota murid di kategori ini dihitung per jam.';
+    const cat = this.categoryOf(this.formData.category);
+    if (!isHoursCategory(cat)) {
+      return 'Jumlah tatap muka yang didapat murid. Kuota murid di kategori ini dihitung per pertemuan.';
+    }
+    const rate = formatHours(hoursPerMeetingOf(cat), 'id');
+    const hours = quotaForMeetings(Number(this.formData.durationValue), cat);
+    const worth = hours > 0
+      ? `= ${formatHours(hours, 'id')} jam kuota (@ ${rate} jam per pertemuan).`
+      : `Setiap pertemuan = ${rate} jam kuota.`;
+    return `${worth} Kuota murid dihitung per jam dan dipotong sesuai lama sesi.`;
   }
 
-  /** How a course's duration reads in the table, falling back to the stored
-   *  free text for rows nobody has re-entered since the numeric field arrived. */
+  /** How a course's duration reads in the table — the same text the gateway
+   *  stores — falling back to the stored free text for rows nobody has
+   *  re-entered since the numeric field arrived. */
   durationText(course: Course): string {
-    if (course.durationValue > 0) {
-      return this.unitOf(course.category) === 'pertemuan'
-        ? `${course.durationValue} Pertemuan`
-        : `${course.durationValue} Jam`;
-    }
-    return course.duration || '—';
+    return courseDurationText(course.durationValue, this.categoryOf(course.category))
+      || course.duration || '—';
   }
 
   imageUrl(course: Course): string | null {
@@ -200,7 +202,7 @@ export class KursusComponent implements OnInit {
     if (!confirm('Apakah Anda yakin ingin menghapus kursus ini?')) return;
     this.api.deleteCourse(id).subscribe({
       next: () => this.courses.update(list => list.filter(c => c.id !== id)),
-      error: () => this.loadError.set('Gagal menghapus kursus.'),
+      error: (e) => this.loadError.set(e?.error?.error || 'Gagal menghapus kursus.'),
     });
   }
 }

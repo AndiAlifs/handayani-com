@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // courseImageTypes is narrower than allowedUploadTypes on purpose: a PDF is a
@@ -32,27 +34,159 @@ var courseImageTypes = map[string]bool{
 // derived at read time because the RAG knowledge-sync reads it straight from
 // MySQL (backend/app/routers/rag.py) and never passes through this handler.
 //
+// The value is the number of MEETINGS, whatever the category's unit: every
+// course is sold as "N Pertemuan". An hours-based category also states the
+// hours that buys — meetings × hours per meeting — because that is the quota
+// its students are charged against: "10 Pertemuan (10 Jam)".
+//
 // A zero value means a legacy row whose free text nobody has re-entered; the
 // caller keeps whatever was submitted rather than overwriting it with "0 jam".
-func renderCourseDuration(value int, unit string) string {
-	if value <= 0 {
+func renderCourseDuration(meetings int, unit string, hoursPerMeeting float64) string {
+	if meetings <= 0 {
 		return ""
 	}
 	if NormalizeQuotaUnit(unit) == models.QuotaUnitMeetings {
-		return fmt.Sprintf("%d Pertemuan", value)
+		return fmt.Sprintf("%d Pertemuan", meetings)
 	}
-	return fmt.Sprintf("%d Jam", value)
+	if hoursPerMeeting <= 0 {
+		hoursPerMeeting = 1
+	}
+	return fmt.Sprintf("%d Pertemuan (%s Jam)", meetings,
+		durationHoursText(float64(meetings)*hoursPerMeeting))
+}
+
+// durationHoursText writes an hour count the Indonesian way without padding:
+// "10", "12,5", "13,25". hoursText (notify.go) always keeps two decimals,
+// which reads fine for a balance but not in a catalogue line.
+func durationHoursText(h float64) string {
+	s := strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", h), "0"), ".")
+	return strings.Replace(s, ".", ",", 1)
+}
+
+// rerenderCategoryDurations rewrites courses.duration for every course in a
+// category whose unit or hours per meeting has just changed. Without it a
+// switch to 'pertemuan', or from one hour a meeting to one and a half, would
+// leave the old text on the landing page and in the RAG sync until each course
+// was re-saved by hand. Legacy rows (duration_value 0) keep their free text,
+// as they do on save.
+func rerenderCategoryDurations(tx *gorm.DB, category, unit string, hoursPerMeeting float64) error {
+	var courses []models.Course
+	if err := tx.Select("id, duration_value").
+		Where("category = ? AND duration_value > 0", category).Find(&courses).Error; err != nil {
+		return err
+	}
+	for _, course := range courses {
+		if err := tx.Model(&models.Course{}).Where("id = ?", course.ID).
+			Update("duration", renderCourseDuration(course.DurationValue, unit, hoursPerMeeting)).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // applyCourseDuration fills Duration from DurationValue using the category's
 // unit, leaving a legacy row's text alone when no number was supplied.
 func applyCourseDuration(course *models.Course) {
 	var cat models.CourseCategory
-	database.DB.Select("quota_unit").
+	database.DB.Select("quota_unit, hours_per_meeting").
 		Where("name = ?", course.Category).Limit(1).Find(&cat)
-	if rendered := renderCourseDuration(course.DurationValue, cat.QuotaUnit); rendered != "" {
+	if rendered := renderCourseDuration(course.DurationValue, cat.QuotaUnit, cat.HoursPerMeeting); rendered != "" {
 		course.Duration = rendered
 	}
+}
+
+// RenderLegacyCourseDurations brings courses written before meetings became
+// the unit of sale into the current format. Called once per boot, after
+// database.RunMigrations — duration_value itself arrives in a migration step,
+// so this cannot run from the seeder, which goes first.
+//
+// It only touches text the old code could have produced from the same number:
+// "10 Pertemuan" (the legacy free text the backfill read its digits from),
+// "10 Jam" (the previous renderer, for an hours-based category) and "3 Bulan".
+//
+// Months are deliberate. The catalogue no longer sells by the month — every
+// course is a number of sessions now — and the owner chose (2026-10-28) to
+// keep each course's number as its session count until a manager corrects it
+// on the Kursus screen: "3 Bulan" becomes "3 Pertemuan". The backfill already
+// copied those digits into duration_value; this makes the published text say
+// the same thing as the number the quota rules read.
+//
+// Anything else is left alone, and already-rendered rows no longer match any
+// of the three shapes, which is what makes this safe to run on every boot.
+func RenderLegacyCourseDurations() {
+	var courses []models.Course
+	if err := database.DB.Select("id, category, duration, duration_value").
+		Where("duration_value > 0").Find(&courses).Error; err != nil {
+		// courses belongs to backend/schema.sql and may be absent or not yet
+		// migrated; the catalogue still serves its stored text.
+		log.Printf("Legacy course durations skipped: %v", err)
+		return
+	}
+
+	cats := make([]models.CourseCategory, 0)
+	if err := database.DB.Select("name, quota_unit, hours_per_meeting").Find(&cats).Error; err != nil {
+		// Without the categories every course would render as hours, and the
+		// rendered text no longer matches a legacy shape — so a wrong guess
+		// here could never be corrected on a later boot. Try again next boot.
+		log.Printf("Legacy course durations skipped (categories unreadable): %v", err)
+		return
+	}
+	byName := make(map[string]models.CourseCategory, len(cats))
+	for _, cat := range cats {
+		byName[cat.Name] = cat
+	}
+
+	updated := 0
+	for _, course := range courses {
+		if !isLegacyDurationText(course.Duration, course.DurationValue) {
+			continue
+		}
+		cat := byName[course.Category]
+		rendered := renderCourseDuration(course.DurationValue, cat.QuotaUnit, cat.HoursPerMeeting)
+		if rendered == course.Duration {
+			continue
+		}
+		if err := database.DB.Model(&models.Course{}).Where("id = ?", course.ID).
+			Update("duration", rendered).Error; err != nil {
+			log.Printf("Legacy course duration %d not updated: %v", course.ID, err)
+			continue
+		}
+		updated++
+	}
+	if updated > 0 {
+		log.Printf("Rendered %d legacy course duration(s) as meetings", updated)
+	}
+}
+
+// isLegacyDurationText reports whether text is exactly what the old code or
+// the old catalogue wrote for this number: "<n> Pertemuan", "<n> Jam" or
+// "<n> Bulan".
+func isLegacyDurationText(text string, value int) bool {
+	text = strings.TrimSpace(text)
+	for _, word := range []string{"Pertemuan", "Jam", "Bulan"} {
+		if strings.EqualFold(text, fmt.Sprintf("%d %s", value, word)) {
+			return true
+		}
+	}
+	return false
+}
+
+// activeStudentsOnCourse counts the active, non-deleted students enrolled in a
+// course — the ones whose balance the course's unit decides.
+func activeStudentsOnCourse(courseID uint) (int64, error) {
+	var n int64
+	err := database.DB.Table("students").
+		Where("course_id = ? AND is_active = ? AND deleted_at IS NULL", courseID, true).
+		Count(&n).Error
+	return n, err
+}
+
+// unitOfCategory is a category's normalised quota unit; hours for a name with
+// no master row, as QuotaUnitFor resolves it.
+func unitOfCategory(name string) string {
+	var cat models.CourseCategory
+	database.DB.Select("quota_unit").Where("name = ?", name).Limit(1).Find(&cat)
+	return NormalizeQuotaUnit(cat.QuotaUnit)
 }
 
 func ListCourses(c *gin.Context) {
@@ -106,6 +240,25 @@ func UpdateCourse(c *gin.Context) {
 	// this column, so a form submit must not be able to reassign or clear it.
 	course.ImageName = existing.ImageName
 	course.Category = strings.TrimSpace(course.Category)
+
+	// Moving the course to a category with the other unit would reinterpret
+	// every enrolled student's balance — the change UpdateCourseCategory
+	// refuses for a whole category and AdminUpdateStudent for one student.
+	if course.Category != existing.Category &&
+		unitOfCategory(course.Category) != unitOfCategory(existing.Category) {
+		enrolled, err := activeStudentsOnCourse(id)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa murid aktif"})
+			return
+		}
+		if enrolled > 0 {
+			c.JSON(http.StatusConflict, gin.H{
+				"error": "Kategori baru memakai satuan kuota yang berbeda (jam / pertemuan), dan masih ada murid " +
+					"aktif di kursus ini. Sisa kuota mereka akan terbaca salah.",
+			})
+			return
+		}
+	}
 	applyCourseDuration(&course)
 	if err := database.DB.Save(&course).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update course"})
@@ -122,7 +275,33 @@ func DeleteCourse(c *gin.Context) {
 	}
 	var course models.Course
 	database.DB.Where("id = ?", id).Limit(1).Find(&course)
-	if err := database.DB.Delete(&models.Course{}, id).Error; err != nil {
+
+	// Refused while active students are enrolled: with the course gone,
+	// QuotaUnitFor falls back to hours, so a meetings student would start
+	// being billed by the clock. Archive or move them first.
+	enrolled, err := activeStudentsOnCourse(id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa murid aktif"})
+		return
+	}
+	if enrolled > 0 {
+		c.JSON(http.StatusConflict, gin.H{
+			"error": fmt.Sprintf("Masih ada %d murid aktif di kursus ini. Pindahkan atau nonaktifkan muridnya dulu.", enrolled),
+		})
+		return
+	}
+
+	// The instructor mappings go with it. A leftover row would leave an
+	// instructor mapped only to this course "restricted" to a course that no
+	// longer exists, and the murid picker reads restricted-to-nothing as
+	// "never offer them" — empty means unrestricted, not this.
+	err = database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("course_id = ?", id).Delete(&models.InstructorCourse{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&models.Course{}, id).Error
+	})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete course"})
 		return
 	}

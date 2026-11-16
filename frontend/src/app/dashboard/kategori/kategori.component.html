@@ -27,7 +27,7 @@
             <th>Satuan Kuota</th>
             <th class="num">Kursus</th>
             <th>Status</th>
-            <th class="text-right">Aksi</th>
+            <th class="text-right pinned">Aksi</th>
           </tr>
         </thead>
         <tbody>
@@ -50,6 +50,9 @@
                       [class.is-ok]="cat.quotaUnit === 'pertemuan'">
                   {{ unitLabel(cat.quotaUnit) }}
                 </span>
+                @if (cat.quotaUnit === 'jam') {
+                  <small class="text-muted unit-rate">{{ rateText(cat) }} jam / pertemuan</small>
+                }
               </td>
               <td class="num">{{ courseCount(cat) }}</td>
               <td>
@@ -57,7 +60,7 @@
                   {{ cat.isActive ? 'Tampil' : 'Disembunyikan' }}
                 </span>
               </td>
-              <td class="text-right actions-cell">
+              <td class="text-right actions-cell pinned">
                 <button type="button" class="btn-secondary" (click)="openEdit(cat)">Ubah</button>
                 <button type="button" class="btn-secondary" (click)="toggleActive(cat)">
                   {{ cat.isActive ? 'Sembunyikan' : 'Tampilkan' }}
@@ -150,15 +153,15 @@
               <div class="form-group">
                 <label class="form-label" for="cat-unit">Satuan Kuota</label>
                 <select id="cat-unit" class="form-input" name="quotaUnit"
-                        [(ngModel)]="formData.quotaUnit" [disabled]="unitLocked()">
+                        [(ngModel)]="formData.quotaUnit">
                   <option value="jam">Jam — kuota dihitung per jam</option>
                   <option value="pertemuan">Pertemuan — kuota dihitung per sesi</option>
                 </select>
-                @if (unitLocked()) {
+                @if (hasCourses()) {
                   <small class="form-hint warn-hint">
-                    Tidak bisa diubah: sudah ada kursus di kategori ini. Satuan menentukan
-                    arti sisa kuota setiap murid, jadi mengubahnya membuat angka sisa kuota
-                    mereka salah tanpa bisa dikembalikan.
+                    Kategori ini sudah punya kursus. Satuan hanya bisa diubah selama belum ada
+                    murid aktif — satuan menentukan arti sisa kuota mereka — dan teks durasi
+                    kursusnya ikut diperbarui.
                   </small>
                 } @else {
                   <small class="form-hint">
@@ -168,6 +171,24 @@
                   </small>
                 }
               </div>
+
+              <!-- Only an hours-based category converts the meetings it sells
+                   into hours. Not locked: enrolled students keep their balance,
+                   so changing it only moves the courses and new enrolments. -->
+              @if (formData.quotaUnit === 'jam') {
+                <div class="form-group">
+                  <label class="form-label" for="cat-hpm">Jam per Pertemuan</label>
+                  <input id="cat-hpm" class="form-input" type="number" name="hoursPerMeeting"
+                         min="0.25" max="12" step="0.25" required
+                         [(ngModel)]="formData.hoursPerMeeting" />
+                  <small class="form-hint">
+                    Kursus dijual per pertemuan; ini mengubahnya menjadi kuota jam murid
+                    (10 pertemuan × {{ rateText(formData) }} jam = {{ exampleHours() }} jam).
+                    Mengubahnya memperbarui semua kursus di kategori ini; murid yang sudah
+                    terdaftar tetap memakai sisa kuotanya.
+                  </small>
+                </div>
+              }
 
               <div class="form-group full-width">
                 <label class="check-row">

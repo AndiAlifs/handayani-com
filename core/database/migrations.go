@@ -332,6 +332,30 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		name: "notification templates: quota unit placeholder",
+		run: func(db *gorm.DB) error {
+			// The session-finished and low-quota templates used to hardcode
+			// "jam" after the balance. UpdateNotification persists the shipped
+			// default the first time a manager so much as toggles one on, so
+			// installs that had enabled either still hold that text and would
+			// keep telling a meetings-based student their balance is in hours.
+			//
+			// Rewritten in place, custom wording included: " jam" straight
+			// after {sisa_kuota} can only ever have been the unit, and
+			// {satuan_kuota} still renders "jam" for an hours-based student.
+			res := db.Exec(`UPDATE notification_schedules
+				SET template_text = REPLACE(template_text, '{sisa_kuota} jam', '{sisa_kuota} {satuan_kuota}')
+				WHERE template_text LIKE '%{sisa_kuota} jam%'`)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected > 0 {
+				log.Printf("Migration: added {satuan_kuota} to %d notification template(s)", res.RowsAffected)
+			}
+			return nil
+		},
+	},
 }
 
 func isMySQL(db *gorm.DB) bool {

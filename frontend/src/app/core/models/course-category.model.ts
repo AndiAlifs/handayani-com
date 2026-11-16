@@ -31,6 +31,14 @@ export interface CourseCategory {
    * every balance in the category.
    */
   quotaUnit: QuotaUnit;
+  /**
+   * Hours one meeting is worth, for an hours-based ('jam') category. Courses
+   * are sold in meetings ("10 Pertemuan"); this turns them into the hours
+   * quota a driving student is charged against. 1 today. Changing it moves
+   * every course in the category; enrolled students keep their balance.
+   * Ignored for 'pertemuan' categories.
+   */
+  hoursPerMeeting: number;
   sortOrder: number;
   isActive: boolean;
 }

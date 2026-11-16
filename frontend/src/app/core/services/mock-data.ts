@@ -26,19 +26,19 @@ export const MOCK_WHATSAPP_MESSAGES: WhatsAppMessage[] = [];
 // COURSES
 // ──────────────────────────────────────────
 export const MOCK_COURSES: Course[] = [
-  { id: 1, category: 'Mengemudi', programType: 'Reguler', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan', price: 1500000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 2, category: 'Mengemudi', programType: 'Reguler', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan', price: 1600000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 3, category: 'Mengemudi', programType: 'Weekend', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan', price: 1800000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 4, category: 'Mengemudi', programType: 'Weekend', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan', price: 1900000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 5, category: 'Mengemudi', programType: 'Reguler', specifics: 'Hybrid - Avanza/Xenia', duration: '10 Pertemuan', price: 2000000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Manual + Matic' },
-  { id: 6, category: 'Menjahit', programType: 'Reguler', specifics: 'Dasar', duration: '3 Bulan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Termasuk bahan praktik' },
-  { id: 7, category: 'Menjahit', programType: 'Reguler', specifics: 'Mahir', duration: '6 Bulan', price: 2200000, registrationFee: 150000, durationValue: 6, imageName: '', remarks: 'Termasuk bahan praktik & sertifikat' },
-  { id: 8, category: 'Komputer', programType: 'Reguler', specifics: 'Microsoft Office', duration: '2 Bulan', price: 800000, registrationFee: 100000, durationValue: 2, imageName: '', remarks: 'Word, Excel, PowerPoint' },
-  { id: 9, category: 'Komputer', programType: 'Reguler', specifics: 'Desain Grafis', duration: '3 Bulan', price: 1500000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Photoshop, Illustrator, CorelDraw' },
-  { id: 10, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Basic Level', duration: '3 Bulan', price: 900000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Speaking & Grammar' },
-  { id: 11, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Intermediate Level', duration: '3 Bulan', price: 1100000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Conversation & Writing' },
-  { id: 12, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 1', duration: '3 Bulan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Dasar percakapan & karakter' },
-  { id: 13, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 2', duration: '3 Bulan', price: 1400000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Lanjutan percakapan & tulisan' },
+  { id: 1, category: 'Mengemudi', programType: 'Reguler', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1500000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
+  { id: 2, category: 'Mengemudi', programType: 'Reguler', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1600000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
+  { id: 3, category: 'Mengemudi', programType: 'Weekend', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1800000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
+  { id: 4, category: 'Mengemudi', programType: 'Weekend', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1900000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
+  { id: 5, category: 'Mengemudi', programType: 'Reguler', specifics: 'Hybrid - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 2000000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Manual + Matic' },
+  { id: 6, category: 'Menjahit', programType: 'Reguler', specifics: 'Dasar', duration: '3 Pertemuan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Termasuk bahan praktik' },
+  { id: 7, category: 'Menjahit', programType: 'Reguler', specifics: 'Mahir', duration: '6 Pertemuan', price: 2200000, registrationFee: 150000, durationValue: 6, imageName: '', remarks: 'Termasuk bahan praktik & sertifikat' },
+  { id: 8, category: 'Komputer', programType: 'Reguler', specifics: 'Microsoft Office', duration: '2 Pertemuan', price: 800000, registrationFee: 100000, durationValue: 2, imageName: '', remarks: 'Word, Excel, PowerPoint' },
+  { id: 9, category: 'Komputer', programType: 'Reguler', specifics: 'Desain Grafis', duration: '3 Pertemuan', price: 1500000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Photoshop, Illustrator, CorelDraw' },
+  { id: 10, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Basic Level', duration: '3 Pertemuan', price: 900000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Speaking & Grammar' },
+  { id: 11, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Intermediate Level', duration: '3 Pertemuan', price: 1100000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Conversation & Writing' },
+  { id: 12, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 1', duration: '3 Pertemuan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Dasar percakapan & karakter' },
+  { id: 13, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 2', duration: '3 Pertemuan', price: 1400000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Lanjutan percakapan & tulisan' },
 ];
 
 // ──────────────────────────────────────────
@@ -50,11 +50,16 @@ export const MOCK_COURSES: Course[] = [
 // renders the same catalogue as an online one.
 // ──────────────────────────────────────────
 export const MOCK_COURSE_CATEGORIES: CourseCategory[] = [
-  { id: 1, name: 'Mengemudi', nameEn: 'Driving', icon: 'car', tagline: 'Bebas ujian SIM · bimbingan sampai bisa', taglineEn: 'SIM test handled · guided until you can drive', imageName: 'manual.png', quotaUnit: 'jam', sortOrder: 1, isActive: true },
-  { id: 2, name: 'Menjahit', nameEn: 'Sewing', icon: 'scissors', tagline: 'Sertifikat kompetensi · alat disediakan', taglineEn: 'Competency certificate · equipment provided', imageName: 'sewing.png', quotaUnit: 'pertemuan', sortOrder: 2, isActive: true },
-  { id: 3, name: 'Komputer', nameEn: 'Computer', icon: 'laptop', tagline: 'Praktik langsung · materi terarah', taglineEn: 'Hands-on practice · structured material', imageName: 'computer.png', quotaUnit: 'pertemuan', sortOrder: 3, isActive: true },
-  { id: 4, name: 'Bahasa Inggris', nameEn: 'English', icon: 'languages', tagline: 'Pengajar berpengalaman · kelas kecil', taglineEn: 'Experienced teachers · small classes', imageName: 'english.png', quotaUnit: 'pertemuan', sortOrder: 4, isActive: true },
-  { id: 5, name: 'Bahasa Mandarin', nameEn: 'Mandarin', icon: 'languages', tagline: 'Pengajar berpengalaman · kelas kecil', taglineEn: 'Experienced teachers · small classes', imageName: 'mandarin.png', quotaUnit: 'pertemuan', sortOrder: 5, isActive: true },
+  { id: 1, name: 'Mengemudi', nameEn: 'Driving', icon: 'car', tagline: 'Bebas ujian SIM · bimbingan sampai bisa', taglineEn: 'SIM test handled · guided until you can drive', imageName: 'manual.png', quotaUnit: 'jam', hoursPerMeeting: 1, sortOrder: 1, isActive: true },
+  { id: 2, name: 'Menjahit', nameEn: 'Sewing', icon: 'scissors', tagline: 'Sertifikat kompetensi · alat disediakan', taglineEn: 'Competency certificate · equipment provided', imageName: 'sewing.png', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 2, isActive: true },
+  { id: 3, name: 'Komputer', nameEn: 'Computer', icon: 'laptop', tagline: 'Praktik langsung · materi terarah', taglineEn: 'Hands-on practice · structured material', imageName: 'computer.png', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 3, isActive: true },
+  { id: 4, name: 'Bahasa Inggris', nameEn: 'English', icon: 'languages', tagline: 'Pengajar berpengalaman · kelas kecil', taglineEn: 'Experienced teachers · small classes', imageName: 'english.png', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 4, isActive: true },
+  { id: 5, name: 'Bahasa Mandarin', nameEn: 'Mandarin', icon: 'languages', tagline: 'Pengajar berpengalaman · kelas kecil', taglineEn: 'Experienced teachers · small classes', imageName: 'mandarin.png', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 5, isActive: true },
+  { id: 6, name: 'Tata Boga', nameEn: 'Culinary', icon: 'star', tagline: 'Praktik langsung di dapur · resep teruji', taglineEn: 'Hands-on kitchen practice · tested recipes', imageName: '', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 6, isActive: true },
+  { id: 7, name: 'Kecantikan', nameEn: 'Beauty', icon: 'sparkles', tagline: 'Praktik langsung · siap kerja', taglineEn: 'Hands-on practice · job-ready skills', imageName: '', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 7, isActive: true },
+  { id: 8, name: 'Otomotif', nameEn: 'Automotive', icon: 'shield-check', tagline: 'Bengkel praktik · pengajar mekanik berpengalaman', taglineEn: 'Workshop practice · experienced mechanics', imageName: '', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 8, isActive: true },
+  { id: 9, name: 'Las', nameEn: 'Welding', icon: 'award', tagline: 'Praktik langsung · sertifikat kompetensi', taglineEn: 'Hands-on practice · competency certificate', imageName: '', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 9, isActive: true },
+  { id: 10, name: 'Bahasa Jepang', nameEn: 'Japanese', icon: 'languages', tagline: 'Pengajar berpengalaman · persiapan kerja di Jepang', taglineEn: 'Experienced teachers · preparation for work in Japan', imageName: '', quotaUnit: 'pertemuan', hoursPerMeeting: 1, sortOrder: 10, isActive: true },
 ];
 
 // ──────────────────────────────────────────

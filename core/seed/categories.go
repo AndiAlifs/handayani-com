@@ -15,10 +15,12 @@ import (
 // quota unit especially must not be reset to the shipped default underneath
 // enrolled students.
 //
-// Pass 1 inserts the five categories the catalogue shipped with, carrying the
+// Pass 1 inserts the default categories (DefaultCourseCategories), carrying the
 // exact icons, taglines and images that used to be hardcoded in
 // course-pricing.component.ts — so a fresh install renders the landing page
-// that already existed rather than a different one.
+// that already existed rather than a different one. Only into an empty table:
+// keyed by name, it used to re-create any default a manager had renamed or
+// deleted, on every restart.
 //
 // Pass 2 adopts any other category name already present in `courses`. That
 // table's rows come from backend/seed.sql and from the admin panel's own free
@@ -26,18 +28,20 @@ import (
 // no icon, no tagline, and no quota unit, which would make its students'
 // balances read as hours whatever they were sold as.
 func SeedCourseCategories() {
-	for _, cat := range handlers.DefaultCourseCategories() {
-		var existing int64
-		database.DB.Model(&models.CourseCategory{}).Where("name = ?", cat.Name).Count(&existing)
-		if existing > 0 {
-			continue
+	var total int64
+	if err := database.DB.Model(&models.CourseCategory{}).Count(&total).Error; err != nil {
+		log.Printf("Course category seeding skipped: %v", err)
+		return
+	}
+	if total == 0 {
+		for _, cat := range handlers.DefaultCourseCategories() {
+			cat.IsActive = true
+			if err := database.DB.Create(&cat).Error; err != nil {
+				log.Printf("Failed to seed course category %q: %v", cat.Name, err)
+				continue
+			}
+			log.Printf("Seeded course category %q", cat.Name)
 		}
-		cat.IsActive = true
-		if err := database.DB.Create(&cat).Error; err != nil {
-			log.Printf("Failed to seed course category %q: %v", cat.Name, err)
-			continue
-		}
-		log.Printf("Seeded course category %q", cat.Name)
 	}
 
 	// Distinct category names in use that have no master row yet.
@@ -48,7 +52,7 @@ func SeedCourseCategories() {
 			database.DB.Model(&models.CourseCategory{}).Select("name")).
 		Pluck("category", &orphans).Error; err != nil {
 		// courses lives in backend/schema.sql and may be absent on a
-		// partially loaded database. Not fatal: the five defaults are in.
+		// partially loaded database. Not fatal: the defaults are in.
 		log.Printf("Course category adoption skipped: %v", err)
 		return
 	}

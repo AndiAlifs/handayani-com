@@ -103,6 +103,9 @@ func main() {
 	// NULL token and no QR until the next restart. Each step is guarded, so
 	// running last costs nothing and covers rows created either way.
 	database.RunMigrations()
+	// Needs courses.duration_value, which the migrations above add, and the
+	// course handler's renderer, which the database package cannot import.
+	handlers.RenderLegacyCourseDurations()
 
 	r := gin.Default()
 

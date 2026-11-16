@@ -54,7 +54,17 @@ type CourseCategory struct {
 	// are enrolled — changing it would silently reinterpret their balances,
 	// so UpdateCourseCategory refuses. See the design spec §4.1.
 	QuotaUnit string `gorm:"type:varchar(16);default:'jam'" json:"quotaUnit"`
-	SortOrder int    `json:"sortOrder"`
+	// HoursPerMeeting converts what an hours-based category sells — meetings,
+	// "10 Pertemuan" — into the hours its students' quota is counted in. A
+	// driving meeting is one hour today; the setting exists so that can change
+	// without re-entering every course. Ignored for 'pertemuan' categories.
+	//
+	// Unlike IsActive below, a `default` tag is safe here: GORM omits a zero
+	// value from the INSERT, but zero hours per meeting is invalid anyway, so
+	// the column default of 1 is exactly the right outcome. It is also what
+	// gives every existing row 1 when AutoMigrate adds the column.
+	HoursPerMeeting float64 `gorm:"default:1" json:"hoursPerMeeting"`
+	SortOrder       int     `json:"sortOrder"`
 	// IsActive carries no `default` tag, for the same reason IsPublic below
 	// does not: GORM omits a zero-value field that has one, so creating a
 	// category as hidden would silently have created a visible one. The
