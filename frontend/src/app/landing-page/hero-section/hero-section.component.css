@@ -101,11 +101,6 @@
   max-width: 15ch;
 }
 
-.hero-title .accent-text {
-  color: var(--color-accent-light);
-  font-style: italic;
-}
-
 .hero-subtitle {
   font-size: clamp(1rem, 1.25vw, 1.15rem);
   color: rgba(226, 235, 247, 0.82);

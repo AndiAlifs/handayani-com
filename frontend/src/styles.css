@@ -239,6 +239,15 @@ img {
   color: var(--color-accent);
 }
 
+/* The hero's accent sits on a dark photograph, so it takes the light accent.
+   Global rather than in hero-section.component.css: the title is rendered from
+   a translation via [innerHTML], and markup inserted that way never carries
+   the component's scoping attribute, so a scoped rule cannot reach it. */
+.hero-title .accent-text {
+  color: var(--color-accent-light);
+  font-style: italic;
+}
+
 .tnum { font-variant-numeric: tabular-nums; }
 
 /* Clean minimal card — soft layered depth */
@@ -689,6 +698,31 @@ img {
 
 /* Row actions */
 .actions-cell { white-space: nowrap; }
+
+/* Opt-in for tables whose rows carry several TEXT buttons (Riwayat / Ubah /
+   Nonaktifkan). A wide table scrolls sideways at laptop width, and the actions
+   — the last column — were the part left half off-screen. Pinned to the right
+   edge of the scroll area they stay visible while the data columns scroll
+   under them. Used on the header cell and the row cells alike, so the column
+   keeps its heading.
+
+   The backgrounds are an opaque base under the usual tint: the table's own
+   tints are translucent, and a sticky cell with one shows the scrolled
+   columns through it. */
+.data-table .pinned {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--color-bg-card);
+  box-shadow: -10px 0 10px -10px rgba(0, 0, 0, 0.25);
+}
+
+.data-table th.pinned {
+  z-index: 2;
+  background:
+    linear-gradient(var(--color-table-head, rgba(30, 58, 138, 0.04)), var(--color-table-head, rgba(30, 58, 138, 0.04))),
+    var(--color-bg-card);
+}
 
 .actions-cell .btn-secondary {
   padding: 0.35rem 0.7rem;
