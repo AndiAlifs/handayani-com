@@ -1,0 +1,232 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Manajemen Karyawan</h1>
+      <p class="page-subtitle">
+        Akun login pegawai, instruktur dan manajer
+        {{ isSuperAdmin() ? 'di semua kantor' : 'di kantor yang Anda kelola' }}
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loading()">
+        {{ loading() ? 'Memuat…' : 'Muat Ulang' }}
+      </button>
+      <button type="button" class="btn-primary" (click)="openAdd()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Tambah Karyawan</span>
+      </button>
+    </div>
+  </header>
+
+  @if (error()) { <p class="form-error">{{ error() }}</p> }
+
+  <div class="toolbar">
+    <input class="form-input search-box" type="search" placeholder="Cari nama atau username…"
+           aria-label="Cari karyawan" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    <select class="form-input role-filter" aria-label="Filter peran"
+            [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event)">
+      <option value="all">Semua peran ({{ employees().length }})</option>
+      @for (r of roles; track r) {
+        <option [value]="r">{{ roleLabel(r) }} ({{ roleCount()[r] }})</option>
+      }
+    </select>
+  </div>
+
+  <div class="data-table-container glass-card">
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="name-col">Nama</th>
+            <th>Peran</th>
+            <th>Kantor</th>
+            <th>Dibuat</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr><td colspan="5" class="table-empty">Memuat…</td></tr>
+          }
+          @for (u of filtered(); track u.id) {
+            <tr>
+              <td class="name-col">
+                <span class="font-medium">{{ displayName(u) }}</span>
+                @if (u.id === currentUserId()) { <span class="you-tag">Anda</span> }
+                <span class="sub-line">{{ u.username }}</span>
+              </td>
+              <td>
+                <span class="status-pill" [class.is-info]="u.role === 'manager'"
+                      [class.is-ok]="u.role === 'instructor'" [class.is-muted]="u.role === 'employee'">
+                  {{ roleLabel(u.role) }}
+                </span>
+                @if (u.is_super_admin) { <span class="sub-line">Super admin</span> }
+              </td>
+              <td>{{ officeName(u) }}</td>
+              <td>{{ dateText(u.created_at) }}</td>
+              <td class="text-right actions-cell">
+                @if (canEdit(u)) {
+                  <button type="button" class="btn-secondary" (click)="openEdit(u)">Ubah</button>
+                }
+                @if (u.role !== 'manager') {
+                  <button type="button" class="btn-secondary danger" [disabled]="busyId() === u.id"
+                          (click)="remove(u)">
+                    {{ busyId() === u.id ? 'Menghapus…' : 'Hapus' }}
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+          @if (!loading() && !filtered().length) {
+            <tr>
+              <td colspan="5" class="table-empty">
+                @if (employees().length) {
+                  Tidak ada karyawan yang cocok dengan pencarian atau filter.
+                } @else if (isSuperAdmin()) {
+                  Belum ada karyawan.
+                } @else {
+                  Belum ada karyawan. Anda hanya melihat karyawan yang terdaftar di kantor yang Anda kelola.
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Account-wide setting, below the list it applies to. -->
+  <section class="setting-card glass-card">
+    <label class="form-label" for="kr-login-hours">Durasi login staf (jam)</label>
+    <div class="setting-row">
+      <input id="kr-login-hours" type="number" class="form-input" min="1" max="168" step="1"
+             [(ngModel)]="loginHours" [disabled]="!isSuperAdmin()">
+      @if (isSuperAdmin()) {
+        <button type="button" class="btn-secondary" (click)="saveLoginHours()" [disabled]="savingLoginHours()">
+          {{ savingLoginHours() ? 'Menyimpan…' : 'Simpan' }}
+        </button>
+      }
+    </div>
+    <small class="form-hint">
+      Berapa lama staf tetap masuk sebelum harus login ulang (1–168 jam), kecuali yang memilih
+      "ingat saya". Berlaku untuk login berikutnya.
+      @if (!isSuperAdmin()) { Hanya super admin yang dapat mengubahnya. }
+    </small>
+    @if (loginHoursError()) { <p class="form-error">{{ loginHoursError() }}</p> }
+    @if (loginHoursNotice()) { <p class="text-muted">{{ loginHoursNotice() }}</p> }
+  </section>
+
+  @if (modalOpen()) {
+    <div class="modal-overlay" (click)="closeModal()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ editing() ? 'Ubah Karyawan' : 'Tambah Karyawan' }}</h2>
+          <button type="button" class="close-btn" aria-label="Tutup" (click)="closeModal()">&times;</button>
+        </div>
+
+        <form (ngSubmit)="save()" autocomplete="off">
+          <div class="modal-body">
+            @if (formError()) { <p class="form-error">{{ formError() }}</p> }
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="emp-username">Username</label>
+                <input id="emp-username" class="form-input" type="text" name="username"
+                       autocomplete="off" required [(ngModel)]="form.username" placeholder="Misal: budi" />
+                <small class="form-hint">Dipakai untuk login. Tanpa spasi.</small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="emp-fullname">Nama Lengkap</label>
+                <input id="emp-fullname" class="form-input" type="text" name="full_name"
+                       autocomplete="off" [(ngModel)]="form.full_name" placeholder="Misal: Budi Santoso" />
+              </div>
+
+              <!-- new-password, not current-password: otherwise the browser
+                   autofills the manager's OWN saved password into the edit
+                   form, and saving silently gives the employee that password. -->
+              <div class="form-group full-width">
+                <label class="form-label" for="emp-password">
+                  Password{{ editing() ? ' Baru' : '' }}
+                </label>
+                <input id="emp-password" class="form-input" type="password" name="password"
+                       autocomplete="new-password" [required]="!editing()" [(ngModel)]="form.password"
+                       [placeholder]="editing() ? 'Kosongkan jika tidak diubah' : 'Minimal ' + minPassword + ' karakter'" />
+                @if (editing()) {
+                  <small class="form-hint">Kosongkan agar password tidak berubah. Minimal {{ minPassword }} karakter.</small>
+                }
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="emp-role">Peran</label>
+                <select id="emp-role" class="form-input" name="role" [(ngModel)]="form.role"
+                        [disabled]="roleLocked()">
+                  @for (r of roleOptions(); track r) {
+                    <option [value]="r">{{ roleLabel(r) }}</option>
+                  }
+                </select>
+                @if (roleLockReason()) {
+                  <small class="form-hint">{{ roleLockReason() }}</small>
+                }
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="emp-office">Kantor</label>
+                <select id="emp-office" class="form-input" name="office_id" [(ngModel)]="form.office_id">
+                  @if (showNoOfficeOption()) {
+                    <option [ngValue]="null">— Belum ada kantor —</option>
+                  }
+                  @if (missingCurrentOffice(); as gone) {
+                    <option [ngValue]="gone.id" disabled>{{ gone.name }} (dihapus)</option>
+                  }
+                  @for (o of offices(); track o.id) {
+                    <option [ngValue]="o.id">{{ o.name }}</option>
+                  }
+                </select>
+                @if (!offices().length && !isSuperAdmin()) {
+                  <small class="form-hint warn-hint">
+                    Anda belum mengelola kantor mana pun, jadi akun ini tidak akan muncul di
+                    daftar Anda. Buat kantor di Manajemen Kantor, atau minta super admin
+                    menugaskan kantor kepada Anda.
+                  </small>
+                } @else {
+                  <small class="form-hint">
+                    Menentukan manajer yang melihat akun ini; clock-in dinilai terhadap semua
+                    kantor manajer tersebut.
+                  </small>
+                }
+              </div>
+
+              @if (form.role === 'instructor' && !editing()) {
+                <div class="form-group full-width">
+                  <small class="form-hint warn-hint">
+                    Instruktur sebaiknya dibuat di layar
+                    <a routerLink="/dashboard/instruktur" class="inline-link">Instruktur</a> —
+                    di sana sekaligus diatur profil, kursus yang diajar dan jadwalnya. Instruktur
+                    yang dibuat di sini langsung tampil di landing page dengan jadwal bawaan.
+                  </small>
+                </div>
+              }
+
+              @if (form.role === 'manager' && !editing()) {
+                <div class="form-group full-width">
+                  <small class="form-hint warn-hint">
+                    Manajer baru belum mengelola kantor apa pun, jadi daftar karyawannya kosong
+                    sampai super admin menugaskan kantor di Manajemen Kantor.
+                  </small>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" [disabled]="saving()" (click)="closeModal()">Batal</button>
+            <button type="submit" class="btn-primary" [disabled]="saving() || !form.username.trim()">
+              {{ saving() ? 'Menyimpan…' : 'Simpan' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

@@ -163,7 +163,6 @@ func main() {
 			admin.POST("/employees", handlers.CreateEmployee)
 			admin.PUT("/employees/:id", handlers.UpdateEmployee)
 			admin.DELETE("/employees/:id", handlers.DeleteEmployee)
-			admin.POST("/office-location", handlers.SetOfficeLocation)
 			admin.GET("/pending-clockins", handlers.GetPendingClockIns)
 			admin.PATCH("/clockin/:id", handlers.UpdateClockInStatus)
 			admin.GET("/daily-attendance", handlers.GetDailyAttendanceDashboard)

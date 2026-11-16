@@ -1,0 +1,126 @@
+/* Page, table, form, modal and pill vocabulary is global — see styles.css. */
+
+/* The two panels around the table: "my offices" above, assignment below. */
+.mine,
+.assign {
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.mine-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.section-heading {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0;
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+/* Secondary line inside a cell: the address under the office name. */
+.sub-line {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+/* The name column is nowrap; a long address must still wrap under it. */
+.sub-line.wrap {
+  max-width: 22rem;
+  white-space: normal;
+}
+
+/* For a super admin, marks the offices that also count against their own
+   four — the limit that disables "Tambah Kantor". */
+.you-tag {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.coord {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.map-link {
+  color: var(--color-primary);
+  font-size: 0.8rem;
+  text-decoration: underline;
+}
+
+.assign .section-heading {
+  margin-bottom: 0.35rem;
+}
+
+.assign-note {
+  margin: 0 0 0.9rem;
+}
+
+.notice-ok {
+  color: var(--color-success);
+  font-size: 0.9rem;
+  margin: 0.5rem 0;
+}
+
+/* Manager, office, then the two actions — aligned on the input baseline. */
+.assign-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 1rem;
+  align-items: end;
+}
+
+.assign-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.locate-btn {
+  align-self: flex-start;
+}
+
+.map-frame {
+  width: 100%;
+  height: 240px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 640px) {
+  .assign-row { grid-template-columns: 1fr; }
+}

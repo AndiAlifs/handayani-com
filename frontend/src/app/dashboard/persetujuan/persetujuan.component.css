@@ -1,0 +1,105 @@
+/* Page, table, pill and button vocabulary is global — see styles.css. */
+
+/* Two queues on one screen. A segmented control rather than two routes: a
+   manager clearing approvals works through both in one sitting. */
+.segmented {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-card);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.95rem;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.segment.active {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+/* Pending count. Kept visible on the inactive tab too — the point is to see
+   that the other queue has work waiting. */
+.segment .count {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.segment.active .count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.section-note {
+  margin: 0 0 0.75rem;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.filter-chip {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.filter-chip.active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* Secondary line inside a cell: the username under a full name, the end date
+   under the start. */
+.sub-line {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.reason-cell {
+  max-width: 20rem;
+  min-width: 12rem;
+  white-space: normal;
+  font-size: 0.85rem;
+}
+
+.map-link {
+  color: var(--color-primary);
+  font-size: 0.85rem;
+  text-decoration: underline;
+}
+
+/* Approve reads as the positive action next to the global .danger reject. */
+.btn-secondary.approve {
+  color: var(--color-success, #16a34a);
+  border-color: currentColor;
+}

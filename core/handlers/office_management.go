@@ -5,9 +5,33 @@ import (
 	"handayani-core/models"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
+
+// validateOffice checks an office as it is about to be saved. ClockIn reads
+// the radius and ClockInTime directly: a radius of 0 means nobody is ever
+// inside the office, and a time that does not parse as HH:MM means lateness
+// is silently never computed. UpdateOffice used to save all of these.
+func validateOffice(o models.OfficeLocation) string {
+	if strings.TrimSpace(o.Name) == "" {
+		return "Nama kantor wajib diisi"
+	}
+	if o.Latitude < -90 || o.Latitude > 90 || o.Longitude < -180 || o.Longitude > 180 {
+		return "Koordinat kantor tidak valid"
+	}
+	if o.AllowedRadiusMeters <= 0 {
+		return "Radius kantor harus lebih dari 0 meter"
+	}
+	if o.ClockInTime != "" {
+		if _, err := time.Parse("15:04", o.ClockInTime); err != nil {
+			return "Jam masuk harus berformat JJ:MM, misalnya 08:00"
+		}
+	}
+	return ""
+}
 
 // GetAllOffices - Get all offices (super admin) or manager's assigned offices
 func GetAllOffices(c *gin.Context) {
@@ -85,6 +109,10 @@ func CreateOffice(c *gin.Context) {
 		AllowedRadiusMeters: input.AllowedRadiusMeters,
 		ClockInTime:         input.ClockInTime,
 		IsActive:            true,
+	}
+	if msg := validateOffice(office); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
 	}
 
 	if err := database.DB.Create(&office).Error; err != nil {
@@ -170,6 +198,12 @@ func UpdateOffice(c *gin.Context) {
 	}
 	if input.ClockInTime != nil {
 		office.ClockInTime = *input.ClockInTime
+	}
+	// Judged after the merge, so a partial update is checked against the
+	// office it would leave behind.
+	if msg := validateOffice(office); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
 	}
 
 	if err := database.DB.Save(&office).Error; err != nil {

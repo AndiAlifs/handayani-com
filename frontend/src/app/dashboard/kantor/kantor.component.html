@@ -1,0 +1,252 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Manajemen Kantor</h1>
+      <p class="page-subtitle">
+        Lokasi kantor, radius absensi dan jam masuk. Clock-in di dalam radius dinilai tepat
+        waktu atau terlambat terhadap jam masuk kantor itu.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loading()">
+        {{ loading() ? 'Memuat…' : 'Muat Ulang' }}
+      </button>
+      <button type="button" class="btn-primary" (click)="openAdd()" [disabled]="atLimit()"
+              [title]="atLimit() ? 'Anda sudah mengelola ' + maxOffices + ' kantor (maksimal)' : ''">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Tambah Kantor</span>
+      </button>
+    </div>
+  </header>
+
+  @if (error()) { <p class="form-error">{{ error() }}</p> }
+
+  <section class="mine glass-card">
+    <div class="mine-head">
+      <h2 class="section-heading">Kantor yang saya kelola</h2>
+      <span class="status-pill" [class.is-warn]="atLimit()" [class.is-info]="!atLimit()">
+        {{ myOffices().length }} dari {{ maxOffices }}
+      </span>
+    </div>
+    @if (loadingMine()) {
+      <p class="text-muted">Memuat…</p>
+    } @else if (myOffices().length) {
+      <ul class="chip-list">
+        @for (o of myOffices(); track o.id) {
+          <li class="chip">{{ o.name }}</li>
+        }
+      </ul>
+    } @else {
+      <p class="text-muted">
+        Anda belum mengelola kantor mana pun. Kantor yang Anda buat otomatis menjadi kantor Anda.
+      </p>
+    }
+    @if (atLimit()) {
+      <small class="form-hint warn-hint">
+        Seorang manajer mengelola paling banyak {{ maxOffices }} kantor. Hapus salah satu kantor
+        Anda untuk menambah yang baru.
+      </small>
+    }
+  </section>
+
+  <div class="data-table-container glass-card">
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="name-col">Kantor</th>
+            <th>Koordinat</th>
+            <th class="num">Radius</th>
+            <th class="num">Jam Masuk</th>
+            <th class="num">Akun</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr><td colspan="6" class="table-empty">Memuat…</td></tr>
+          }
+          @for (o of offices(); track o.id) {
+            <tr>
+              <td class="name-col">
+                <span class="font-medium">{{ o.name }}</span>
+                @if (isSuperAdmin() && myOfficeIds().has(o.id)) {
+                  <span class="you-tag">Saya kelola</span>
+                }
+                <span class="sub-line wrap">{{ o.address || 'Alamat belum diisi' }}</span>
+              </td>
+              <td>
+                <span class="coord">{{ coordText(o) }}</span>
+                <a class="map-link" [href]="mapsUrl(o)" target="_blank" rel="noopener">Lihat di peta</a>
+              </td>
+              <td class="num">{{ radiusText(o.allowed_radius_meters) }}</td>
+              <td class="num">{{ o.clock_in_time || '—' }}</td>
+              <td class="num">{{ headcount().get(o.id) ?? 0 }}</td>
+              <td class="text-right actions-cell">
+                <button type="button" class="btn-secondary" (click)="openEdit(o)">Ubah</button>
+                <button type="button" class="btn-secondary danger" [disabled]="busyId() === o.id"
+                        (click)="remove(o)">
+                  {{ busyId() === o.id ? 'Menghapus…' : 'Hapus' }}
+                </button>
+              </td>
+            </tr>
+          }
+          @if (!loading() && !offices().length) {
+            <tr>
+              <td colspan="6" class="table-empty">
+                Belum ada kantor. Tambahkan kantor agar pegawai bisa clock-in di dalam radiusnya.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  @if (isSuperAdmin()) {
+    <section class="assign glass-card">
+      <h2 class="section-heading">Penugasan Kantor ke Manajer</h2>
+      <p class="text-muted assign-note">
+        Manajer hanya melihat pegawai, absensi dan cuti di kantor yang ditugaskan kepadanya.
+        Setiap manajer mengelola 1 sampai {{ maxOffices }} kantor — kantor terakhirnya tidak bisa dilepas.
+      </p>
+
+      @if (assignError()) { <p class="form-error">{{ assignError() }}</p> }
+      @if (assignNotice()) { <p class="notice-ok">{{ assignNotice() }}</p> }
+
+      <div class="assign-row">
+        <div class="form-group">
+          <label class="form-label" for="assign-manager">Manajer</label>
+          <select id="assign-manager" class="form-input" [(ngModel)]="assign.managerId"
+                  (ngModelChange)="assignNotice.set('')">
+            <option [ngValue]="null">— Pilih manajer —</option>
+            @for (m of managers(); track m.id) {
+              <option [ngValue]="m.id">{{ personName(m) }} ({{ m.username }})</option>
+            }
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="assign-office">Kantor</label>
+          <select id="assign-office" class="form-input" [(ngModel)]="assign.officeId"
+                  (ngModelChange)="assignNotice.set('')">
+            <option [ngValue]="null">— Pilih kantor —</option>
+            @for (o of offices(); track o.id) {
+              <option [ngValue]="o.id">{{ o.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="assign-actions">
+          <button type="button" class="btn-primary" (click)="changeAssignment('assign')"
+                  [disabled]="assignBusy() || assign.managerId == null || assign.officeId == null">
+            Tugaskan
+          </button>
+          <button type="button" class="btn-secondary danger" (click)="changeAssignment('unassign')"
+                  [disabled]="assignBusy() || assign.managerId == null || assign.officeId == null">
+            Lepaskan
+          </button>
+        </div>
+      </div>
+    </section>
+  }
+
+  @if (modalOpen()) {
+    <div class="modal-overlay" (click)="closeModal()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ editing() ? 'Ubah Kantor' : 'Tambah Kantor' }}</h2>
+          <button type="button" class="close-btn" aria-label="Tutup" (click)="closeModal()">&times;</button>
+        </div>
+
+        <form (ngSubmit)="save()" autocomplete="off">
+          <div class="modal-body">
+            @if (formError()) { <p class="form-error">{{ formError() }}</p> }
+
+            <div class="form-grid">
+              <div class="form-group full-width">
+                <label class="form-label" for="office-name">Nama Kantor</label>
+                <input id="office-name" class="form-input" type="text" name="name" required
+                       [(ngModel)]="form.name" placeholder="Misal: Kantor Pusat Makassar" />
+              </div>
+
+              <div class="form-group full-width">
+                <label class="form-label" for="office-address">Alamat</label>
+                <input id="office-address" class="form-input" type="text" name="address"
+                       [(ngModel)]="form.address" placeholder="Opsional" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="office-lat">Latitude</label>
+                <input id="office-lat" class="form-input" type="number" name="latitude" step="any"
+                       min="-90" max="90" required [(ngModel)]="form.latitude" placeholder="-5.147665" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="office-lng">Longitude</label>
+                <input id="office-lng" class="form-input" type="number" name="longitude" step="any"
+                       min="-180" max="180" required [(ngModel)]="form.longitude" placeholder="119.432732" />
+              </div>
+
+              <div class="form-group full-width">
+                <button type="button" class="btn-secondary locate-btn" [disabled]="locating()"
+                        (click)="useMyLocation()">
+                  {{ locating() ? 'Mengambil lokasi…' : 'Gunakan lokasi saya' }}
+                </button>
+                @if (locationError()) {
+                  <small class="form-hint warn-hint">{{ locationError() }}</small>
+                } @else if (locationNote()) {
+                  <small class="form-hint">{{ locationNote() }}</small>
+                } @else {
+                  <small class="form-hint">
+                    Paling tepat dipakai saat Anda berada di kantor, dari ponsel. Atau salin
+                    koordinat dari Google Maps (klik kanan pada titik kantor).
+                  </small>
+                }
+              </div>
+
+              @if (previewUrl(); as url) {
+                <div class="form-group full-width">
+                  <iframe class="map-frame" [src]="url" loading="lazy"
+                          referrerpolicy="no-referrer-when-downgrade"
+                          title="Pratinjau lokasi kantor"></iframe>
+                </div>
+              }
+
+              <div class="form-group">
+                <label class="form-label" for="office-radius">Radius Absensi (meter)</label>
+                <input id="office-radius" class="form-input" type="number" name="allowed_radius_meters"
+                       min="1" step="1" required [(ngModel)]="form.allowed_radius_meters" />
+                <small class="form-hint">
+                  Clock-in di luar radius semua kantor tetap tercatat, tetapi tanpa kantor dan
+                  tanpa penilaian terlambat.
+                </small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="office-clockin">Jam Masuk</label>
+                <input id="office-clockin" class="form-input" type="time" name="clock_in_time"
+                       required [(ngModel)]="form.clock_in_time" />
+                <small class="form-hint">Clock-in di dalam radius setelah jam ini tercatat terlambat.</small>
+              </div>
+
+              @if (!editing()) {
+                <div class="form-group full-width">
+                  <small class="form-hint">
+                    Kantor baru otomatis menjadi kantor yang Anda kelola
+                    ({{ myOffices().length }} dari {{ maxOffices }} terpakai).
+                  </small>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" [disabled]="saving()" (click)="closeModal()">Batal</button>
+            <button type="submit" class="btn-primary" [disabled]="saving() || !form.name.trim()">
+              {{ saving() ? 'Menyimpan…' : 'Simpan' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

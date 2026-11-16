@@ -1,0 +1,144 @@
+/* Page, table, pill, form and button vocabulary is global — see styles.css.
+   Only this screen's panels and summary tiles live here. The tiles repeat
+   kehadiran-tim's because component styles are scoped and cannot be shared;
+   if a third screen needs them they belong in styles.css. */
+
+/* Filters and the minimum-hours setting side by side: the setting decides
+   every verdict in the table, so it sits where the manager is already
+   looking rather than on a separate settings screen. */
+.top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .top-grid { grid-template-columns: 1fr; }
+}
+
+/* .glass-card gives only surface and shadow; the border and padding are
+   this screen's. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.panel-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* auto-fit rather than a fixed count: five fields sit on one row on a wide
+   screen and stack on a phone without a breakpoint per size. */
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+/* The global .form-group spacing is for stacked modal forms; inside a grid
+   the gap already separates the fields. */
+.filter-grid .form-group,
+.minimum-form .form-group {
+  margin-bottom: 0;
+}
+
+.panel-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* The global buttons are sized for page headers; inside a panel they would
+   dwarf the inputs they sit next to. */
+.btn-compact {
+  padding: 0.6rem 1.1rem;
+  min-height: 0;
+  font-size: 0.88rem;
+}
+
+.minimum-current {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.minimum-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.minimum-form .form-group {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Summary tiles — same shape as Kehadiran Tim's, so the two attendance
+   screens read as one family. */
+.summary-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--color-border);
+  border-left-width: 3px;
+  border-radius: var(--radius-lg);
+}
+
+.tile-value {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-label {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tile-sub {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+}
+
+/* Colour lives on the left edge only. Tinting the whole tile would make the
+   "Di Bawah Minimum" count read as an error state even when it is zero. */
+.summary-tile.is-ok     { border-left-color: var(--color-accent-green, #1f7a3d); }
+.summary-tile.is-warn   { border-left-color: #9a6700; }
+.summary-tile.is-info   { border-left-color: var(--color-info, #3b82f6); }
+.summary-tile.is-danger { border-left-color: var(--color-danger, #b3261e); }
+
+/* Secondary line inside a cell: the username under a full name, the office
+   (or why there is none) under the distance. */
+.sub-line {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.sub-line.warn {
+  color: #9a6700;
+}
+
+.nowrap {
+  white-space: nowrap;
+}

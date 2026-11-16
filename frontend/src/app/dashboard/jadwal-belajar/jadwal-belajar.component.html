@@ -1,0 +1,431 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Jadwal Belajar</h1>
+      <p class="page-subtitle">
+        Atur jadwal belajar tiap murid, satu per satu atau berulang tiap minggu. Jadwal memesan
+        kuota murid, jadi yang bisa dijadwalkan dibatasi sisa kuotanya.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn-secondary" (click)="openBulk()" [disabled]="!canSchedule()">
+        Jadwal Berulang
+      </button>
+      <button type="button" class="btn-primary" (click)="openCreate()" [disabled]="!canSchedule()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Tambah Jadwal</span>
+      </button>
+    </div>
+  </header>
+
+  @if (loadError()) { <p class="form-error">{{ loadError() }}</p> }
+
+  <!-- Student picker. The instructor filter only narrows the list of
+       students; a student's lessons are always shown whole, because past
+       ones may be filed against an instructor they no longer have. -->
+  <section class="picker-card glass-card">
+    <div class="picker-grid">
+      <div class="form-group">
+        <label class="form-label" for="jb-instructor">Instruktur</label>
+        <select id="jb-instructor" class="form-input"
+                [ngModel]="instructorFilter()" (ngModelChange)="onInstructorFilter($event)">
+          <option [ngValue]="null">Semua instruktur</option>
+          @for (ins of instructors(); track ins.id) {
+            <option [ngValue]="ins.id">{{ personLabel(ins) }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="jb-search">Cari murid</label>
+        <input id="jb-search" type="search" class="form-input" placeholder="Ketik nama murid…"
+               [ngModel]="studentQuery()" (ngModelChange)="studentQuery.set($event)">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="jb-student">Murid</label>
+        <select id="jb-student" class="form-input" [disabled]="loadingStudents()"
+                [ngModel]="selectedStudentId()" (ngModelChange)="selectStudent($event)">
+          <option [ngValue]="null">
+            {{ loadingStudents() ? 'Memuat murid…' : '— Pilih murid (' + filteredStudents().length + ') —' }}
+          </option>
+          @for (s of filteredStudents(); track s.id) {
+            <option [ngValue]="s.id">{{ studentOptionLabel(s) }}</option>
+          }
+        </select>
+        @if (!loadingStudents() && !loadError() && !students().length) {
+          <small class="form-hint">Belum ada murid. Tambahkan murid dulu di menu Murid.</small>
+        } @else if (!loadingStudents() && !filteredStudents().length) {
+          <small class="form-hint">Tidak ada murid yang cocok dengan filter ini.</small>
+        }
+      </div>
+    </div>
+
+    @if (selectedStudent(); as s) {
+      <div class="student-summary">
+        <div class="summary-item">
+          <span class="summary-label">Instruktur</span>
+          <span class="summary-value">{{ studentInstructorName(s) }}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Kursus</span>
+          <span class="summary-value">{{ courseName(s) }}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Sisa kuota</span>
+          <span class="summary-value">
+            {{ qty(s.remaining_quota_hours, selectedUnit()) }}
+            <span class="text-muted">dari {{ qty(s.total_quota_hours, selectedUnit()) }}</span>
+          </span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Sudah terjadwal</span>
+          <span class="summary-value">{{ loadingPlans() ? '…' : qty(committed(), selectedUnit()) }}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Bisa dijadwalkan</span>
+          <span class="summary-value">{{ loadingPlans() ? '…' : qty(available(), selectedUnit()) }}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Status</span>
+          <span class="status-pill" [class.is-ok]="s.is_active" [class.is-muted]="!s.is_active">
+            {{ s.is_active ? 'Aktif' : 'Nonaktif' }}
+          </span>
+        </div>
+      </div>
+      <small class="form-hint">
+        @if (selectedUnit() === 'pertemuan') {
+          Kuota dihitung per pertemuan: setiap jadwal memakai 1 pertemuan, berapa pun lamanya.
+        } @else {
+          Kuota dihitung per jam: setiap jadwal memakai kuota sepanjang durasinya.
+        }
+      </small>
+      @if (scheduleBlockReason()) {
+        <small class="form-hint warn-hint">{{ scheduleBlockReason() }}</small>
+      }
+    }
+  </section>
+
+  @if (notice(); as n) {
+    <div class="page-notice" [class.is-warn]="n.tone === 'warn'" role="status">
+      <span>{{ n.text }}</span>
+      <button type="button" class="notice-close" aria-label="Tutup" (click)="notice.set(null)">&times;</button>
+    </div>
+  }
+
+  @if (selectedStudentId()) {
+    <div class="list-toolbar">
+      <div class="segmented" role="tablist">
+        <button type="button" role="tab" class="segment" [class.active]="tab() === 'upcoming'"
+                [attr.aria-selected]="tab() === 'upcoming'" (click)="tab.set('upcoming')">
+          Akan datang
+          <span class="count">{{ upcomingPlans().length }}</span>
+        </button>
+        <button type="button" role="tab" class="segment" [class.active]="tab() === 'past'"
+                [attr.aria-selected]="tab() === 'past'" (click)="tab.set('past')">
+          Sudah lewat
+          <span class="count">{{ pastPlans().length }}</span>
+        </button>
+      </div>
+      <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loadingPlans()">
+        {{ loadingPlans() ? 'Memuat…' : 'Muat Ulang' }}
+      </button>
+    </div>
+
+    @if (plansError()) { <p class="form-error">{{ plansError() }}</p> }
+
+    <div class="data-table-container glass-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="name-col">Tanggal</th>
+              <th>Hari</th>
+              <th>Waktu</th>
+              <th>Instruktur</th>
+              <th>Status</th>
+              <th class="num">Memakai Kuota</th>
+              <th class="text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (loadingPlans()) {
+              <tr><td colspan="7" class="table-empty">Memuat…</td></tr>
+            } @else {
+              @for (p of visiblePlans(); track p.id) {
+                <tr>
+                  <td class="name-col font-medium">{{ dateText(p) }}</td>
+                  <td>{{ dayName(p) }}</td>
+                  <td class="time-cell">{{ timeText(p) }}</td>
+                  <td>{{ planInstructorName(p) }}</td>
+                  <td><span class="status-pill" [ngClass]="statusTone(p)">{{ statusLabel(p) }}</span></td>
+                  <td class="num">{{ rowCost(p) }}</td>
+                  <td class="text-right actions-cell">
+                    <button type="button" class="btn-secondary" [disabled]="busyPlanId() === p.id"
+                            (click)="openEdit(p)">Ubah</button>
+                    <button type="button" class="btn-secondary danger" [disabled]="busyPlanId() === p.id"
+                            (click)="deletePlan(p)">Hapus</button>
+                  </td>
+                </tr>
+              }
+              @if (!visiblePlans().length && !plansError()) {
+                <tr>
+                  <td colspan="7" class="table-empty">
+                    {{ tab() === 'upcoming'
+                        ? 'Belum ada jadwal mendatang. Klik "Tambah Jadwal" atau "Jadwal Berulang".'
+                        : 'Belum ada jadwal yang sudah lewat.' }}
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else if (!loadingStudents() && students().length) {
+    <p class="text-muted empty-note">Pilih murid di atas untuk melihat dan mengatur jadwalnya.</p>
+  }
+
+  <!-- ── Single lesson: create / edit ──────────────────────────────── -->
+  @if (isPlanModalOpen) {
+    <div class="modal-overlay" (click)="closePlanModal()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ editingPlan ? 'Ubah Jadwal' : 'Tambah Jadwal' }}</h2>
+          <button type="button" class="close-btn" (click)="closePlanModal()">&times;</button>
+        </div>
+
+        <form (ngSubmit)="savePlan()">
+          <div class="modal-body">
+            @if (selectedStudent(); as s) {
+              <p class="text-muted modal-lead">Murid: <span class="font-medium">{{ s.name }}</span></p>
+            }
+
+            <div class="form-grid">
+              <div class="form-group full-width">
+                <label class="form-label" for="jb-date">Tanggal</label>
+                <input id="jb-date" type="date" class="form-input" name="scheduled_date"
+                       [(ngModel)]="planForm.scheduled_date" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="jb-start">Jam mulai</label>
+                <input id="jb-start" type="time" class="form-input" name="start_time"
+                       [(ngModel)]="planForm.start_time" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="jb-end">Jam selesai</label>
+                <input id="jb-end" type="time" class="form-input" name="end_time"
+                       [(ngModel)]="planForm.end_time" required>
+              </div>
+
+              <div class="form-group full-width">
+                <div class="preset-row">
+                  <span class="text-muted">Durasi cepat:</span>
+                  @for (pr of presets(); track pr.hours) {
+                    <button type="button" class="preset-btn" [class.active]="presetActive(planForm, pr.hours)"
+                            [disabled]="!planForm.start_time" (click)="applyPlanPreset(pr.hours)">
+                      {{ pr.label }}
+                    </button>
+                  }
+                  @if (durationText(planForm)) {
+                    <span class="duration-label" [class.is-invalid]="durationInvalid(planForm)">
+                      {{ durationText(planForm) }}
+                      @if (!durationInvalid(planForm) && selectedUnit() === 'pertemuan') {
+                        <span class="text-muted">· dihitung 1 pertemuan</span>
+                      }
+                    </span>
+                  }
+                </div>
+                @if (!planForm.start_time) {
+                  <small class="form-hint">Isi jam mulai, lalu pilih durasi untuk mengisi jam selesai.</small>
+                }
+              </div>
+
+              @if (editingPlan) {
+                <div class="form-group full-width">
+                  <label class="form-label" for="jb-status">Status</label>
+                  <select id="jb-status" class="form-input" name="status" [(ngModel)]="planForm.status">
+                    <option value="planned">Terjadwal</option>
+                    <option value="completed">Selesai</option>
+                    <option value="cancelled">Dibatalkan</option>
+                  </select>
+                  <small class="form-hint">
+                    Menandai selesai tidak memotong kuota — kuota hanya terpotong lewat sesi yang
+                    ditutup instruktur. Membatalkan jadwal mendatang mengembalikan kuota yang dipesannya.
+                  </small>
+                </div>
+              }
+
+              @if (planQuota(); as q) {
+                <div class="form-group full-width">
+                  @if (q.over) {
+                    <small class="form-hint warn-hint">
+                      Kuota tidak cukup: jadwal ini memakai {{ qty(q.need, selectedUnit()) }}, yang masih bisa
+                      dijadwalkan {{ qty(q.avail, selectedUnit()) }}.
+                    </small>
+                  } @else {
+                    <small class="form-hint">
+                      Jadwal ini memakai {{ qty(q.need, selectedUnit()) }} dari {{ qty(q.avail, selectedUnit()) }}
+                      yang masih bisa dijadwalkan.
+                    </small>
+                  }
+                </div>
+              }
+            </div>
+
+            @if (planError()) { <p class="form-error">{{ planError() }}</p> }
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" (click)="closePlanModal()" [disabled]="savingPlan()">Batal</button>
+            <button type="submit" class="btn-primary" [disabled]="savingPlan()">
+              {{ savingPlan() ? 'Menyimpan…' : (editingPlan ? 'Simpan Perubahan' : 'Simpan Jadwal') }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+
+  <!-- ── Recurring ───────────────────────────────────────────────── -->
+  @if (isBulkModalOpen) {
+    <div class="modal-overlay" (click)="closeBulkModal()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2 class="modal-title">Jadwal Berulang</h2>
+          <button type="button" class="close-btn" (click)="closeBulkModal()">&times;</button>
+        </div>
+
+        <form (ngSubmit)="saveBulk()">
+          <div class="modal-body">
+            @if (selectedStudent(); as s) {
+              <p class="text-muted modal-lead">Murid: <span class="font-medium">{{ s.name }}</span></p>
+            }
+
+            <div class="form-grid">
+              <div class="form-group full-width">
+                <span class="form-label">Hari</span>
+                <div class="day-picker">
+                  @for (d of dayOptions; track d.value) {
+                    <label class="day-chip" [class.active]="bulkForm.days.includes(d.value)">
+                      <input type="checkbox" [checked]="bulkForm.days.includes(d.value)"
+                             (change)="toggleDay(d.value)">
+                      {{ d.label }}
+                    </label>
+                  }
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="jb-bulk-start">Jam mulai</label>
+                <input id="jb-bulk-start" type="time" class="form-input" name="bulk_start_time"
+                       [(ngModel)]="bulkForm.start_time" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="jb-bulk-end">Jam selesai</label>
+                <input id="jb-bulk-end" type="time" class="form-input" name="bulk_end_time"
+                       [(ngModel)]="bulkForm.end_time" required>
+              </div>
+
+              <div class="form-group full-width">
+                <div class="preset-row">
+                  <span class="text-muted">Durasi cepat:</span>
+                  @for (pr of presets(); track pr.hours) {
+                    <button type="button" class="preset-btn" [class.active]="presetActive(bulkForm, pr.hours)"
+                            [disabled]="!bulkForm.start_time" (click)="applyBulkPreset(pr.hours)">
+                      {{ pr.label }}
+                    </button>
+                  }
+                  @if (durationText(bulkForm)) {
+                    <span class="duration-label" [class.is-invalid]="durationInvalid(bulkForm)">
+                      {{ durationText(bulkForm) }}
+                      @if (!durationInvalid(bulkForm) && selectedUnit() === 'pertemuan') {
+                        <span class="text-muted">· dihitung 1 pertemuan</span>
+                      }
+                    </span>
+                  }
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="jb-bulk-from">Dari tanggal</label>
+                <input id="jb-bulk-from" type="date" class="form-input" name="from_date"
+                       [(ngModel)]="bulkForm.from_date" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="jb-bulk-to">Sampai tanggal</label>
+                <input id="jb-bulk-to" type="date" class="form-input" name="to_date"
+                       [(ngModel)]="bulkForm.to_date" [min]="bulkForm.from_date" required>
+              </div>
+            </div>
+
+            @if (bulkPreview(); as pv) {
+              <div class="quota-banner" [class.is-over]="pv.overQuota">
+                <p>
+                  @if (pv.unit === 'pertemuan') {
+                    Sisa {{ qty(pv.available, 'pertemuan') }} → maks <strong>{{ pv.maxByQuota }} sesi</strong>
+                    (1 pertemuan per sesi, berapa pun lamanya).
+                  } @else if (pv.perLesson > 0) {
+                    Sisa {{ qty(pv.available, 'jam') }}, sesi {{ qty(pv.perLesson, 'jam') }} → maks
+                    <strong>{{ pv.maxByQuota }} sesi</strong>.
+                  } @else {
+                    Sisa {{ qty(pv.available, 'jam') }}. Isi jam mulai dan selesai untuk menghitung jumlah sesi.
+                  }
+                </p>
+                @if (committed() > 0) {
+                  <p class="banner-sub">
+                    Sisa kuota {{ qty(selectedStudent()?.remaining_quota_hours ?? 0, pv.unit) }} dikurangi
+                    {{ qty(committed(), pv.unit) }} yang sudah terjadwal.
+                  </p>
+                }
+                @if (pv.available <= 0) {
+                  <p class="banner-sub">Kuota murid sudah habis terjadwal — tidak ada sesi yang bisa ditambahkan.</p>
+                } @else if (pv.dates > 0 && (pv.unit === 'pertemuan' || pv.perLesson > 0)) {
+                  <p class="banner-sub">
+                    Rentang ini: {{ pv.dates }} tanggal{{ pv.conflicts ? ', ' + pv.conflicts + ' bentrok dengan jadwal yang sudah ada' : '' }}
+                    → {{ pv.willCreate }} sesi baru.
+                    @if (pv.trimmed > 0) {
+                      <strong>{{ pv.trimmed }} sesi melebihi kuota dan tidak akan dibuat</strong> (yang paling akhir).
+                    }
+                  </p>
+                }
+              </div>
+            }
+
+            @if (currentConflict(); as c) {
+              <div class="conflict-box">
+                <p class="font-medium">
+                  {{ c.dates.length }} tanggal bentrok dengan jadwal murid ini yang sudah ada:
+                </p>
+                <div class="date-chips">
+                  @for (d of c.dates; track d) {
+                    <span class="date-chip">{{ shortDate(d) }}</span>
+                  }
+                </div>
+                <p class="text-muted">
+                  Lewati tanggal-tanggal itu dan buat {{ c.wouldCreate }} jadwal lainnya?{{ conflictQuotaNote(c) }}
+                </p>
+                <button type="button" class="btn-secondary" (click)="skipConflicts()" [disabled]="savingBulk()">
+                  {{ savingBulk() ? 'Menyimpan…' : 'Lewati yang bentrok' }}
+                </button>
+              </div>
+            }
+
+            @if (bulkError()) { <p class="form-error">{{ bulkError() }}</p> }
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" (click)="closeBulkModal()" [disabled]="savingBulk()">Batal</button>
+            <button type="submit" class="btn-primary" [disabled]="savingBulk()">
+              {{ savingBulk() ? 'Menyimpan…' : 'Buat Jadwal' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

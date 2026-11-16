@@ -121,6 +121,48 @@ export const routes: Routes = [
         canActivate: [roleGuard],
         data: { roles: ['manager'] },
         loadComponent: () => import('./dashboard/kehadiran-tim/kehadiran-tim.component').then(m => m.KehadiranTimComponent)
+      },
+      {
+        // Out-of-radius clock-ins and leave requests waiting on a manager.
+        // /api/admin/pending-clockins, /leaves and both decision PATCHes are
+        // behind ManagerMiddleware.
+        path: 'persetujuan',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/persetujuan/persetujuan.component').then(m => m.PersetujuanComponent)
+      },
+      {
+        // Attendance history over a date range, CSV export, and the minimum
+        // work hours setting. /api/admin/records and /settings/* are
+        // manager-only.
+        path: 'laporan-absensi',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/laporan-absensi/laporan-absensi.component').then(m => m.LaporanAbsensiComponent)
+      },
+      {
+        // Per-student lesson calendar: single and recurring bookings, held
+        // to the student's quota in their own unit (hours or meetings).
+        path: 'jadwal-belajar',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/jadwal-belajar/jadwal-belajar.component').then(m => m.JadwalBelajarComponent)
+      },
+      {
+        // Staff accounts. Role changes are super-admin only; the screen hides
+        // what the gateway would refuse.
+        path: 'karyawan',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/karyawan/karyawan.component').then(m => m.KaryawanComponent)
+      },
+      {
+        // Office locations, radius and clock-in time — what clock-in is
+        // checked against — and which manager runs which office.
+        path: 'kantor',
+        canActivate: [roleGuard],
+        data: { roles: ['manager'] },
+        loadComponent: () => import('./dashboard/kantor/kantor.component').then(m => m.KantorComponent)
       }
     ]
   },

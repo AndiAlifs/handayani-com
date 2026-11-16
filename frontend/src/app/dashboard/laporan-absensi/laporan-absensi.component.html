@@ -1,0 +1,242 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Laporan Absensi</h1>
+      <p class="page-subtitle">
+        Riwayat absensi pegawai di kantor Anda untuk rentang tanggal tertentu. Jam kerja
+        dinilai terhadap minimum {{ hoursText(minimumWorkHours()) }} jam.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loading()">
+        {{ loading() ? 'Memuat…' : 'Muat Ulang' }}
+      </button>
+      <button type="button" class="btn-primary" (click)="exportCsv()"
+              [disabled]="loading() || !filtered().length">
+        Ekspor CSV
+      </button>
+    </div>
+  </header>
+
+  @if (error()) { <p class="form-error">{{ error() }}</p> }
+
+  <div class="top-grid">
+    <!-- Filters apply instantly: the whole history is already in the browser,
+         so there is no "Terapkan" step to forget. -->
+    <section class="panel glass-card" aria-label="Filter laporan">
+      <h2 class="panel-title">Filter</h2>
+      <div class="filter-grid">
+        <div class="form-group">
+          <label class="form-label" for="lap-from">Dari tanggal</label>
+          <input id="lap-from" type="date" class="form-input"
+                 [ngModel]="fromDate()" (ngModelChange)="fromDate.set($event || '')">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lap-to">Sampai tanggal</label>
+          <input id="lap-to" type="date" class="form-input"
+                 [ngModel]="toDate()" (ngModelChange)="toDate.set($event || '')">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lap-employee">Pegawai</label>
+          <select id="lap-employee" class="form-input"
+                  [ngModel]="employeeId()" (ngModelChange)="employeeId.set($event)">
+            <option [ngValue]="null">Semua pegawai</option>
+            @for (e of employeeOptions(); track e.id) {
+              <option [ngValue]="e.id">{{ e.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lap-office">Kantor</label>
+          <select id="lap-office" class="form-input"
+                  [ngModel]="officeId()" (ngModelChange)="officeId.set($event)">
+            <option [ngValue]="null">Semua kantor</option>
+            @for (o of officeOptions(); track o.id) {
+              <option [ngValue]="o.id">{{ o.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lap-status">Status</label>
+          <select id="lap-status" class="form-input"
+                  [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+            <option ngValue="all">Semua status</option>
+            <option ngValue="approved">Disetujui</option>
+            <option ngValue="pending">Menunggu</option>
+            <option ngValue="rejected">Ditolak</option>
+          </select>
+        </div>
+      </div>
+      @if (rangeInvalid()) {
+        <p class="form-error">Tanggal awal jatuh setelah tanggal akhir.</p>
+      }
+      <div class="panel-footer">
+        <span class="form-hint">
+          Absensi di luar radius dikelompokkan ke kantor asal pegawainya.
+        </span>
+        <button type="button" class="btn-secondary btn-compact" (click)="resetFilters()">
+          Reset Filter
+        </button>
+      </div>
+    </section>
+
+    <!-- The setting lives beside the report because every "Jam Kerja" verdict
+         below is judged by it; changing it re-judges the table on the spot. -->
+    <section class="panel glass-card" aria-label="Minimum jam kerja">
+      <h2 class="panel-title">Minimum jam kerja</h2>
+      <p class="minimum-current">
+        <span class="tile-value">{{ loadingMinimum() ? '…' : hoursText(minimumWorkHours()) }}</span>
+        <span class="text-muted">jam per hari</span>
+      </p>
+      <form class="minimum-form" (ngSubmit)="saveMinimum()">
+        <div class="form-group">
+          <label class="form-label" for="lap-minimum">Ubah minimum (jam)</label>
+          <input id="lap-minimum" name="minimum" type="number" class="form-input"
+                 min="1" max="24" step="0.5"
+                 [ngModel]="minimumDraft()" (ngModelChange)="minimumDraft.set($event)"
+                 [disabled]="loadingMinimum() || savingMinimum()">
+        </div>
+        <button type="submit" class="btn-primary btn-compact"
+                [disabled]="loadingMinimum() || savingMinimum()">
+          {{ savingMinimum() ? 'Menyimpan…' : 'Simpan' }}
+        </button>
+      </form>
+      @if (minimumError()) { <p class="form-error">{{ minimumError() }}</p> }
+      @if (minimumSaved()) { <p class="text-muted">{{ minimumSaved() }}</p> }
+      <span class="form-hint">
+        Pengaturan akun Anda, bukan seluruh sistem: dipakai untuk menilai jam kerja di
+        laporan ini dan di Kehadiran Tim. Manajer lain menyimpan minimumnya sendiri.
+        Data absensi tidak ikut berubah.
+      </span>
+    </section>
+  </div>
+
+  <!-- Summary of what the filters currently show, not of the whole history:
+       the numbers and the export must always describe the same rows. -->
+  <div class="summary-row">
+    <div class="summary-tile glass-card">
+      <span class="tile-value">{{ summary().total }}</span>
+      <span class="tile-label">Total Catatan</span>
+      <span class="tile-sub">{{ summary().employees }} pegawai</span>
+    </div>
+    <div class="summary-tile glass-card is-ok">
+      <span class="tile-value">{{ summary().onTime }}</span>
+      <span class="tile-label">Tepat Waktu</span>
+      <span class="tile-sub">{{ numberText(summary().onTimePct) }}% dari yang dinilai</span>
+    </div>
+    <div class="summary-tile glass-card is-warn">
+      <span class="tile-value">{{ summary().late }}</span>
+      <span class="tile-label">Terlambat</span>
+      <span class="tile-sub">rata-rata {{ numberText(summary().avgLateMinutes) }} mnt</span>
+    </div>
+    <div class="summary-tile glass-card is-info">
+      <span class="tile-value">{{ numberText(summary().totalHours) }}</span>
+      <span class="tile-label">Total Jam Kerja</span>
+      <span class="tile-sub">rata-rata {{ numberText(summary().avgHours, 2) }} jam</span>
+    </div>
+    <div class="summary-tile glass-card is-danger">
+      <span class="tile-value">{{ summary().belowMinimum }}</span>
+      <span class="tile-label">Di Bawah Minimum</span>
+      <span class="tile-sub">dari {{ summary().worked }} yang sudah clock-out</span>
+    </div>
+  </div>
+
+  @if (summary().unrated) {
+    <p class="text-muted">
+      {{ summary().unrated }} absensi di luar radius, tanpa GPS, atau milik instruktur tidak
+      dinilai ketepatan waktunya — keterlambatan hanya dihitung untuk clock-in di dalam radius
+      kantor.
+    </p>
+  }
+
+  <div class="data-table-container glass-card">
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="name-col">Pegawai</th>
+            <th>Tanggal</th>
+            <th>Masuk</th>
+            <th>Keluar</th>
+            <th class="num">Jam Kerja</th>
+            <th>Min. {{ hoursText(minimumWorkHours()) }} jam</th>
+            <th>Ketepatan</th>
+            <th>Status</th>
+            <th class="num">Jarak dari Kantor</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr><td colspan="9" class="table-empty">Memuat…</td></tr>
+          } @else {
+            @for (row of filtered(); track row.id) {
+              <tr>
+                <td class="name-col">
+                  <span class="font-medium">{{ personName(row.user) }}</span>
+                  @if (row.user?.full_name) { <span class="sub-line">{{ row.user?.username }}</span> }
+                </td>
+                <td class="nowrap">{{ dateText(row.clock_in_time) }}</td>
+                <td>{{ timeText(row.clock_in_time) }}</td>
+                <td>
+                  @if (row.clock_out_time) {
+                    {{ timeText(row.clock_out_time) }}
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+                <td class="num">{{ workHoursText(row) }}</td>
+                <td>
+                  @switch (verdict(row)) {
+                    @case ('ok') { <span class="status-pill is-ok">{{ verdictLabel(row) }}</span> }
+                    @case ('short') { <span class="status-pill is-danger">{{ verdictLabel(row) }}</span> }
+                    @default { <span class="text-muted">—</span> }
+                  }
+                </td>
+                <td>
+                  @if (row.is_late) {
+                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} mnt</span>
+                  } @else if (lateRated(row)) {
+                    <span class="status-pill is-ok">Tepat waktu</span>
+                  } @else {
+                    <span class="text-muted" title="Keterlambatan hanya dihitung untuk clock-in di dalam radius kantor">—</span>
+                  }
+                </td>
+                <td>
+                  <span class="status-pill" [class.is-ok]="row.status === 'approved'"
+                        [class.is-warn]="row.status === 'pending'" [class.is-danger]="row.status === 'rejected'">
+                    {{ statusLabel(row.status) }}
+                  </span>
+                </td>
+                <td class="num">
+                  {{ distanceText(row) }}
+                  @if (locationNote(row)) {
+                    <span class="sub-line warn">{{ locationNote(row) }}</span>
+                  } @else {
+                    <span class="sub-line">{{ officeName(row.approved_office_id ?? null) }}</span>
+                  }
+                </td>
+              </tr>
+            }
+            @if (!filtered().length) {
+              <tr>
+                <td colspan="9" class="table-empty">
+                  @if (records().length) {
+                    Tidak ada absensi yang cocok dengan filter ini.
+                  } @else {
+                    Belum ada data absensi untuk kantor Anda.
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  @if (!loading() && filtered().length) {
+    <p class="text-muted">
+      Menampilkan {{ filtered().length }} dari {{ records().length }} catatan absensi.
+    </p>
+  }
+</div>

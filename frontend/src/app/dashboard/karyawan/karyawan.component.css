@@ -1,0 +1,63 @@
+/* Page, table, form, modal and pill vocabulary is global — see styles.css. */
+
+/* Search and role filter share one row; the search takes the slack. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.toolbar .search-box {
+  flex: 1 1 16rem;
+  width: auto;
+}
+
+.toolbar .role-filter {
+  flex: 0 1 14rem;
+  width: auto;
+}
+
+/* Secondary line inside a cell: the username under a full name, the
+   super-admin note under the role pill. */
+.sub-line {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+/* Marks the signed-in manager's own row — the one whose role is locked. */
+.you-tag {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.inline-link {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+/* The login-duration setting under the list. */
+.setting-card {
+  margin-top: 1rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  max-width: 34rem;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.setting-row .form-input {
+  max-width: 8rem;
+}

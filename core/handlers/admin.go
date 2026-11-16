@@ -117,6 +117,8 @@ func GetAllLeaveRequests(c *gin.Context) {
 		EndDate   time.Time `json:"end_date"`
 		Reason    string    `json:"reason"`
 		Status    string    `json:"status"`
+		// When it was submitted: the approval screen orders and dates by it.
+		CreatedAt time.Time `json:"created_at"`
 		User      struct {
 			ID       uint   `json:"id"`
 			Username string `json:"username"`
@@ -124,7 +126,7 @@ func GetAllLeaveRequests(c *gin.Context) {
 		} `json:"user"`
 	}
 
-	var response []LeaveResponse
+	response := make([]LeaveResponse, 0, len(leaves))
 	for _, leave := range leaves {
 		lr := LeaveResponse{
 			ID:        leave.ID,
@@ -133,6 +135,7 @@ func GetAllLeaveRequests(c *gin.Context) {
 			EndDate:   leave.EndDate,
 			Reason:    leave.Reason,
 			Status:    leave.Status,
+			CreatedAt: leave.CreatedAt,
 		}
 		lr.User.ID = leave.User.ID
 		lr.User.Username = leave.User.Username
@@ -265,6 +268,14 @@ func CreateEmployee(c *gin.Context) {
 		return
 	}
 
+	// Minting a manager is a role grant, so it follows UpdateEmployee's rule:
+	// super admins only. Otherwise a regular manager who may not promote
+	// anyone could simply create a second manager account instead.
+	if input.Role == "manager" && !manager.IsSuperAdmin {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat membuat akun manager"})
+		return
+	}
+
 	// Determine which office to assign the employee to
 	var officeID *uint
 	if input.OfficeID != nil {
@@ -357,6 +368,15 @@ func UpdateEmployee(c *gin.Context) {
 		return
 	}
 
+	// Another manager's account is a super admin's to manage, as DeleteEmployee
+	// already holds. Office scoping alone let a manager who shares an office
+	// set a fellow manager's (or a super admin's) password and sign in as them
+	// — and so also sidestep CreateEmployee's super-admin-only manager rule.
+	if (user.Role == "manager" || user.IsSuperAdmin) && !manager.IsSuperAdmin && user.ID != userID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat mengubah akun manager lain"})
+		return
+	}
+
 	// Update username if provided
 	if input.Username != "" {
 		// Check if new username already exists
@@ -373,8 +393,13 @@ func UpdateEmployee(c *gin.Context) {
 		user.FullName = input.FullName
 	}
 
-	// Update password if provided
+	// Update password if provided — held to the same minimum as create, which
+	// binds min=6; a reset could otherwise set a one-character password.
 	if input.Password != "" {
+		if len(input.Password) < 6 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Password minimal 6 karakter"})
+			return
+		}
 		hashedPassword, err := hashPassword(input.Password)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
@@ -728,6 +753,7 @@ type UpdateClockInStatusInput struct {
 }
 
 func UpdateClockInStatus(c *gin.Context) {
+	userID := c.MustGet("userID").(uint)
 	id := c.Param("id")
 	var input UpdateClockInStatusInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -735,9 +761,28 @@ func UpdateClockInStatus(c *gin.Context) {
 		return
 	}
 
+	var manager models.User
+	if err := database.DB.First(&manager, userID).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		return
+	}
+
 	var attendance models.Attendance
 	if result := database.DB.First(&attendance, id); result.Error != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Clock-in record not found"})
+		return
+	}
+
+	// Only decide clock-ins for a user this manager scopes, as UpdateLeaveStatus
+	// does. GetPendingClockIns already lists only those, but the id in the URL
+	// is the client's to choose.
+	var attendanceUser models.User
+	if err := database.DB.First(&attendanceUser, attendance.UserID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Clock-in record not found"})
+		return
+	}
+	if !managerScopesUser(userID, manager, attendanceUser) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengubah absensi di luar kantor Anda"})
 		return
 	}
 

@@ -1,0 +1,292 @@
+/* Page, table, form, modal and pill vocabulary is global — see styles.css. */
+
+/* ── Student picker ─────────────────────────────────────────────────── */
+.picker-card {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+/* The student select is the widest: its options carry the instructor and
+   the remaining quota so a manager can pick without opening anything. */
+.picker-grid {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(10rem, 1fr) minmax(14rem, 2fr);
+  gap: 1rem;
+}
+
+.student-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0.25rem 0 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.summary-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.summary-value {
+  font-weight: 600;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-item .status-pill {
+  align-self: flex-start;
+}
+
+/* Stacked hints under the summary: the unit rule, then any block reason. */
+.picker-card .form-hint + .form-hint {
+  margin-top: 0.4rem;
+}
+
+.empty-note {
+  margin: 0;
+  padding: 1.5rem;
+  text-align: center;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+/* ── Result notice ──────────────────────────────────────────────────── */
+/* Outlives the modal that produced it: a recurring block's result (how many
+   were made, how many quota trimmed) is read after the modal has closed. */
+.page-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-accent-green);
+  border-radius: var(--radius-md);
+  color: var(--color-accent-green);
+  font-size: 0.9rem;
+}
+
+.page-notice.is-warn {
+  border-color: var(--color-warning);
+  color: var(--color-warning);
+}
+
+.notice-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* ── Lesson list ────────────────────────────────────────────────────── */
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Upcoming / past. Same control as persetujuan; redefined because component
+   styles are scoped. */
+.segmented {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-card);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.95rem;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.segment.active {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.segment .count {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.segment.active .count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.time-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Modals ─────────────────────────────────────────────────────────── */
+.modal-lead {
+  margin: 0 0 1rem;
+}
+
+/* Duration shortcuts. The active one is whichever matches the times as
+   entered, so it also lights up for a range typed by hand. */
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.preset-btn {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.preset-btn.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.preset-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.duration-label {
+  margin-left: auto;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.duration-label.is-invalid {
+  color: var(--color-danger);
+}
+
+/* Real checkboxes inside the chips: the day set is a multi-select, and a
+   checkbox says so to keyboards and screen readers. */
+.day-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.day-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  font-size: 0.88rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.day-chip.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.quota-banner {
+  margin-top: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-bg);
+  font-size: 0.88rem;
+  color: var(--color-text);
+}
+
+.quota-banner p {
+  margin: 0;
+}
+
+.quota-banner.is-over {
+  border-left-color: var(--color-danger);
+}
+
+.quota-banner.is-over strong {
+  color: var(--color-danger);
+}
+
+.quota-banner .banner-sub {
+  margin-top: 0.35rem;
+  color: var(--color-text-secondary);
+}
+
+.conflict-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+}
+
+.conflict-box p {
+  margin: 0;
+}
+
+.date-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.date-chip {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-full);
+  color: var(--color-warning);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .picker-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

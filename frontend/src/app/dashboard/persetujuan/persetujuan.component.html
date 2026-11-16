@@ -1,0 +1,154 @@
+<div class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Persetujuan</h1>
+      <p class="page-subtitle">
+        Pengajuan cuti dan absensi lama yang masih menunggu keputusan Anda
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn-secondary" (click)="reload()"
+              [disabled]="loadingClockIns() || loadingLeaves()">
+        {{ loadingClockIns() || loadingLeaves() ? 'Memuat…' : 'Muat Ulang' }}
+      </button>
+    </div>
+  </header>
+
+  @if (error()) { <p class="form-error">{{ error() }}</p> }
+
+  <div class="segmented" role="tablist">
+    <button type="button" role="tab" class="segment" [class.active]="tab() === 'leave'"
+            [attr.aria-selected]="tab() === 'leave'" (click)="tab.set('leave')">
+      Cuti
+      <span class="count">{{ pendingLeaveCount() }}</span>
+    </button>
+    <button type="button" role="tab" class="segment" [class.active]="tab() === 'clockin'"
+            [attr.aria-selected]="tab() === 'clockin'" (click)="tab.set('clockin')">
+      Absensi menunggu
+      <span class="count">{{ clockIns().length }}</span>
+    </button>
+  </div>
+
+  @if (tab() === 'clockin') {
+    <p class="text-muted section-note">
+      Clock-in sekarang langsung tercatat, di dalam maupun di luar radius kantor — yang di luar
+      radius bisa ditinjau di Laporan Absensi. Di sini hanya absensi lama yang masih berstatus
+      menunggu. Periksa lokasinya di peta sebelum memutuskan.
+    </p>
+    <div class="data-table-container glass-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="name-col">Pegawai</th>
+              <th>Waktu Clock-In</th>
+              <th class="num">Jarak dari Kantor</th>
+              <th>Lokasi</th>
+              <th>Ketepatan</th>
+              <th class="text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (loadingClockIns()) {
+              <tr><td colspan="6" class="table-empty">Memuat…</td></tr>
+            }
+            @for (row of clockIns(); track row.id) {
+              <tr>
+                <td class="name-col">
+                  <span class="font-medium">{{ personName(row.user) }}</span>
+                  @if (row.user.full_name) { <span class="sub-line">{{ row.user.username }}</span> }
+                </td>
+                <td>{{ dateTimeText(row.clock_in_time) }}</td>
+                <td class="num">{{ distanceText(row.distance) }}</td>
+                <td>
+                  <a class="map-link" [href]="mapsUrl(row)" target="_blank" rel="noopener">Lihat di peta</a>
+                </td>
+                <td>
+                  @if (row.is_late) {
+                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} mnt</span>
+                  } @else {
+                    <span class="status-pill is-ok">Tepat waktu</span>
+                  }
+                </td>
+                <td class="text-right actions-cell">
+                  <button type="button" class="btn-secondary approve" [disabled]="busyKey() === 'c' + row.id"
+                          (click)="decideClockIn(row, 'approved')">Setujui</button>
+                  <button type="button" class="btn-secondary danger" [disabled]="busyKey() === 'c' + row.id"
+                          (click)="decideClockIn(row, 'rejected')">Tolak</button>
+                </td>
+              </tr>
+            }
+            @if (!loadingClockIns() && !clockIns().length) {
+              <tr><td colspan="6" class="table-empty">Tidak ada absensi yang menunggu persetujuan.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else {
+    <div class="filter-row">
+      @for (f of ['pending', 'approved', 'rejected', 'all']; track f) {
+        <button type="button" class="filter-chip" [class.active]="leaveFilter() === f"
+                (click)="leaveFilter.set($any(f))">
+          {{ f === 'all' ? 'Semua' : leaveStatusLabel($any(f)) }}
+        </button>
+      }
+    </div>
+    <div class="data-table-container glass-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="name-col">Pegawai</th>
+              <th>Tanggal</th>
+              <th class="num">Durasi</th>
+              <th>Alasan</th>
+              <th>Diajukan</th>
+              <th>Status</th>
+              <th class="text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (loadingLeaves()) {
+              <tr><td colspan="7" class="table-empty">Memuat…</td></tr>
+            }
+            @for (row of filteredLeaves(); track row.id) {
+              <tr>
+                <td class="name-col">
+                  <span class="font-medium">{{ personName(row.user) }}</span>
+                  @if (row.user.full_name) { <span class="sub-line">{{ row.user.username }}</span> }
+                </td>
+                <td>
+                  {{ dateText(row.start_date) }}
+                  @if (leaveDays(row) > 1) { <span class="sub-line">s.d. {{ dateText(row.end_date) }}</span> }
+                </td>
+                <td class="num">{{ leaveDays(row) }} hari</td>
+                <td class="reason-cell">{{ row.reason || '—' }}</td>
+                <td>{{ dateTimeText(row.created_at) }}</td>
+                <td>
+                  <span class="status-pill" [class.is-warn]="row.status === 'pending'"
+                        [class.is-ok]="row.status === 'approved'" [class.is-danger]="row.status === 'rejected'">
+                    {{ leaveStatusLabel(row.status) }}
+                  </span>
+                </td>
+                <td class="text-right actions-cell">
+                  @if (row.status === 'pending') {
+                    <button type="button" class="btn-secondary approve" [disabled]="busyKey() === 'l' + row.id"
+                            (click)="decideLeave(row, 'approved')">Setujui</button>
+                    <button type="button" class="btn-secondary danger" [disabled]="busyKey() === 'l' + row.id"
+                            (click)="decideLeave(row, 'rejected')">Tolak</button>
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+              </tr>
+            }
+            @if (!loadingLeaves() && !filteredLeaves().length) {
+              <tr><td colspan="7" class="table-empty">Tidak ada pengajuan cuti di sini.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</div>

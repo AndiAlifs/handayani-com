@@ -54,10 +54,15 @@ export class DashboardLayoutComponent {
     { labelKey: 'DASHBOARD.NAV_CRM', icon: 'crm', route: '/dashboard/crm', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
     { labelKey: 'DASHBOARD.NAV_STUDENTS', icon: 'students', route: '/dashboard/murid', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
     { labelKey: 'DASHBOARD.NAV_MATERIALS', icon: 'materials', route: '/dashboard/materi', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_SCHEDULE', icon: 'schedule', route: '/dashboard/jadwal-belajar', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_EMPLOYEES', icon: 'employees', route: '/dashboard/karyawan', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
+    { labelKey: 'DASHBOARD.NAV_OFFICES', icon: 'offices', route: '/dashboard/kantor', roles: ['manager'], section: 'DASHBOARD.SECTION_MANAGEMENT' },
 
     { labelKey: 'DASHBOARD.NAV_SESSIONS', icon: 'sessions', route: '/dashboard/sesi', roles: ['manager', 'instructor'], section: 'DASHBOARD.SECTION_OPERATIONS' },
     { labelKey: 'DASHBOARD.NAV_SCAN', icon: 'scan', route: '/dashboard/sesi-murid', roles: ['manager', 'instructor'], section: 'DASHBOARD.SECTION_OPERATIONS' },
     { labelKey: 'DASHBOARD.NAV_TEAM', icon: 'team', route: '/dashboard/kehadiran-tim', roles: ['manager'], section: 'DASHBOARD.SECTION_OPERATIONS' },
+    { labelKey: 'DASHBOARD.NAV_APPROVALS', icon: 'approvals', route: '/dashboard/persetujuan', roles: ['manager'], section: 'DASHBOARD.SECTION_OPERATIONS' },
+    { labelKey: 'DASHBOARD.NAV_REPORTS', icon: 'reports', route: '/dashboard/laporan-absensi', roles: ['manager'], section: 'DASHBOARD.SECTION_OPERATIONS' },
     { labelKey: 'DASHBOARD.NAV_WHATSAPP', icon: 'whatsapp', route: '/dashboard/whatsapp', roles: ['manager'], section: 'DASHBOARD.SECTION_OPERATIONS' },
     { labelKey: 'DASHBOARD.NAV_NOTIFICATIONS', icon: 'bell', route: '/dashboard/notifikasi', roles: ['manager'], section: 'DASHBOARD.SECTION_OPERATIONS' },
 
