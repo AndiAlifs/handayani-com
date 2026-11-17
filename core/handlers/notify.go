@@ -203,14 +203,18 @@ func NotifyLeadSignup(lead models.StudentCrm) bool {
 }
 
 // waConnected reports whether a message queued now should go out soon: a WAHA
-// client is configured and the last status WAHA reported for the session is
-// WORKING. Best effort — the stored status trails WAHA by one webhook.
+// client is configured and the last status WAHA reported for ITS session is
+// WORKING. Rows are kept per session name, and a session configured earlier
+// keeps its last status forever, so only the current one counts. Best effort
+// — the stored status trails WAHA by one webhook.
 func waConnected() bool {
-	if WA() == nil {
+	client := WA()
+	if client == nil {
 		return false
 	}
 	var n int64
-	database.DB.Model(&models.WhatsAppSession{}).Where("status = ?", "WORKING").Count(&n)
+	database.DB.Model(&models.WhatsAppSession{}).
+		Where("session_name = ? AND status = ?", client.Session, "WORKING").Count(&n)
 	return n > 0
 }
 

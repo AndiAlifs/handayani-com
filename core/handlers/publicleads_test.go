@@ -188,6 +188,21 @@ func TestPublicCreateLeadDoesNotPromiseWhenWhatsAppIsDown(t *testing.T) {
 	}
 }
 
+// A WORKING row left by a previously configured session must not count: only
+// the session the gateway is using now says whether the greeting will go out.
+func TestPublicCreateLeadIgnoresStaleSessionRow(t *testing.T) {
+	db := setupLeadDB(t)
+	enableLeadWelcome(t, db)
+	fakeWAHA(t, okSend) // configured session "default"
+	t.Cleanup(func() { SetWAClient(nil) })
+	db.Create(&models.WhatsAppSession{SessionName: "old-session", Status: "WORKING"})
+	db.Create(&models.WhatsAppSession{SessionName: "default", Status: "SCAN_QR_CODE"})
+
+	if code, out := postLead(t, `{"name":"Budi","whatsapp":"081234567890"}`); code != http.StatusCreated || out.MessageQueued {
+		t.Fatalf("got %d %+v; a stale session's WORKING must not promise the greeting", code, out)
+	}
+}
+
 // "Not sure yet" must not leave "Kursus yang Anda minati: " hanging.
 func TestPublicCreateLeadWithoutCourse(t *testing.T) {
 	db := setupLeadDB(t)

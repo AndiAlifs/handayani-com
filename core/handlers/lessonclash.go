@@ -14,6 +14,7 @@ package handlers
 // sqlite test database, so the rules are tested without one.
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -24,7 +25,41 @@ import (
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
+
+// errBookingRefused unwinds a booking transaction whose handler has already
+// written its refusal (a 409, 400 or 500) to the response.
+var errBookingRefused = errors.New("booking refused")
+
+// withInstructorLock runs fn in a transaction that first locks the
+// instructor's users row, so bookings for one instructor happen one at a
+// time. A check-then-insert without it let two bookings made at the same
+// moment both see a free slot and both insert. Checks inside fn may read
+// through database.DB: once the lock is held, every competing booking has
+// committed. instructorID 0, or a database other than MySQL (the sqlite test
+// suite), runs a plain transaction.
+func withInstructorLock(instructorID uint, fn func(tx *gorm.DB) error) error {
+	return database.DB.Transaction(func(tx *gorm.DB) error {
+		if instructorID != 0 && tx.Dialector.Name() == "mysql" {
+			var locked uint
+			if err := tx.Raw("SELECT id FROM users WHERE id = ? FOR UPDATE", instructorID).
+				Scan(&locked).Error; err != nil {
+				return err
+			}
+		}
+		return fn(tx)
+	})
+}
+
+// upcomingLessonsQuery selects the lessons that follow a student to a new
+// instructor: planned, from today on. moveFuturePlansTx moves exactly these
+// and respondIfInstructorMoveClashes checks exactly these, so the two cannot
+// drift apart.
+func upcomingLessonsQuery(db *gorm.DB, studentID uint) *gorm.DB {
+	return db.Model(&models.LearningPlan{}).
+		Where("student_id = ? AND scheduled_date >= ? AND status = ?", studentID, localMidnight(time.Now()), "planned")
+}
 
 // lessonClash is a booked lesson that a new one would overlap.
 type lessonClash struct {
@@ -101,19 +136,28 @@ func localMidnight(t time.Time) time.Time {
 	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.Local)
 }
 
-// slotLessons loads the lessons that can block a booking in [from, to): the
-// student's and the instructor's, either of which may be 0 for "none".
-// Cancelled lessons are left out; they free their slot.
-func slotLessons(studentID, instructorID uint, from, to time.Time) ([]models.LearningPlan, error) {
-	q := database.DB.Where("status <> ? AND scheduled_date >= ? AND scheduled_date < ?", "cancelled", from, to)
+// slotLessonsQuery selects the lessons that can block a booking in [from,
+// to): the student's and the instructor's, either of which may be 0 for
+// "none" (nil when both are). Cancelled lessons are left out; they free their
+// slot. The OR is parenthesised so the date range applies to both sides.
+func slotLessonsQuery(db *gorm.DB, studentID, instructorID uint, from, to time.Time) *gorm.DB {
+	q := db.Model(&models.LearningPlan{}).
+		Where("status <> ? AND scheduled_date >= ? AND scheduled_date < ?", "cancelled", from, to)
 	switch {
 	case studentID != 0 && instructorID != 0:
-		q = q.Where("(student_id = ? OR instructor_id = ?)", studentID, instructorID)
+		return q.Where("(student_id = ? OR instructor_id = ?)", studentID, instructorID)
 	case studentID != 0:
-		q = q.Where("student_id = ?", studentID)
+		return q.Where("student_id = ?", studentID)
 	case instructorID != 0:
-		q = q.Where("instructor_id = ?", instructorID)
-	default:
+		return q.Where("instructor_id = ?", instructorID)
+	}
+	return nil
+}
+
+// slotLessons loads what slotLessonsQuery selects.
+func slotLessons(studentID, instructorID uint, from, to time.Time) ([]models.LearningPlan, error) {
+	q := slotLessonsQuery(database.DB, studentID, instructorID, from, to)
+	if q == nil {
 		return nil, nil
 	}
 	var plans []models.LearningPlan
@@ -155,23 +199,39 @@ func respondIfLessonClash(c *gin.Context, studentID, instructorID uint, day time
 }
 
 // respondIfInstructorMoveClashes answers 409 and returns true when moving the
-// student's upcoming lessons to newInstructorID would double-book them. Uses
-// the same lessons moveFuturePlansTx moves: planned, from today.
+// student's upcoming lessons to newInstructorID would double-book them. Call
+// it under withInstructorLock(newInstructorID, ...) together with the move.
 func respondIfInstructorMoveClashes(c *gin.Context, studentID, newInstructorID uint) bool {
-	today := localMidnight(time.Now())
-	var moving, theirs []models.LearningPlan
-	if err := database.DB.Where("student_id = ? AND scheduled_date >= ? AND status = ?",
-		studentID, today, "planned").Find(&moving).Error; err != nil {
+	var moving []models.LearningPlan
+	if err := upcomingLessonsQuery(database.DB, studentID).Find(&moving).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal murid"})
 		return true
 	}
 	if len(moving) == 0 {
 		return false
 	}
-	if err := database.DB.Where("instructor_id = ? AND student_id <> ? AND scheduled_date >= ? AND status = ?",
-		newInstructorID, studentID, today, "planned").Find(&theirs).Error; err != nil {
+	// Only the days the student's lessons fall on can clash, so the new
+	// instructor's calendar is read for that span and no further.
+	from, to := localMidnight(moving[0].ScheduledDate), localMidnight(moving[0].ScheduledDate)
+	for _, m := range moving[1:] {
+		d := localMidnight(m.ScheduledDate)
+		if d.Before(from) {
+			from = d
+		}
+		if d.After(to) {
+			to = d
+		}
+	}
+	instructors, err := slotLessons(0, newInstructorID, from, to.AddDate(0, 0, 1))
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal instruktur"})
 		return true
+	}
+	theirs := instructors[:0]
+	for _, p := range instructors {
+		if p.StudentID != studentID {
+			theirs = append(theirs, p)
+		}
 	}
 	days := instructorMoveClashes(moving, theirs)
 	if len(days) == 0 {
