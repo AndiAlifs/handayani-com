@@ -25,6 +25,8 @@ import (
 
 	"handayani-core/database"
 	"handayani-core/models"
+
+	"gorm.io/gorm"
 )
 
 // NormalizeQuotaUnit maps anything unrecognised — a blank column, a category
@@ -94,11 +96,17 @@ func PlanCommitmentFor(unit, startTime, endTime string) float64 {
 // not be blocked from closing because their course was deleted — that would
 // leave the lesson open and the quota never deducted.
 func QuotaUnitFor(student models.Student) string {
+	return QuotaUnitIn(database.DB, student)
+}
+
+// QuotaUnitIn is QuotaUnitFor read through db, for a booking that holds
+// withInstructorLock and must keep every read on its own transaction.
+func QuotaUnitIn(db *gorm.DB, student models.Student) string {
 	if student.CourseID == nil || *student.CourseID == 0 {
 		return models.QuotaUnitHours
 	}
 	var course models.Course
-	if err := database.DB.Select("category").
+	if err := db.Select("category").
 		Where("id = ?", *student.CourseID).Limit(1).Find(&course).Error; err != nil {
 		return models.QuotaUnitHours
 	}
@@ -106,7 +114,7 @@ func QuotaUnitFor(student models.Student) string {
 		return models.QuotaUnitHours
 	}
 	var category models.CourseCategory
-	if err := database.DB.Select("quota_unit").
+	if err := db.Select("quota_unit").
 		Where("name = ?", course.Category).Limit(1).Find(&category).Error; err != nil {
 		return models.QuotaUnitHours
 	}

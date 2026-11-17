@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -143,7 +142,7 @@ func AdminCreateStudent(c *gin.Context) {
 	// cannot take the slot, and a clash refuses the whole request instead of
 	// leaving a student without the lesson the manager asked for.
 	if err := withInstructorLock(input.InstructorID, func(tx *gorm.DB) error {
-		if initialDate != nil && respondIfLessonClash(c, 0, input.InstructorID, *initialDate, start, end, 0) {
+		if initialDate != nil && respondIfLessonClash(c, tx, 0, input.InstructorID, *initialDate, start, end, 0) {
 			return errBookingRefused
 		}
 		if err := tx.Create(&student).Error; err != nil {
@@ -161,9 +160,7 @@ func AdminCreateStudent(c *gin.Context) {
 			Status:        "planned",
 		}).Error
 	}); err != nil {
-		if !errors.Is(err, errBookingRefused) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat data murid"})
-		}
+		respondBookingFailure(c, err, "Gagal membuat data murid")
 		return
 	}
 
@@ -234,6 +231,7 @@ func AdminUpdateStudent(c *gin.Context) {
 	student.MeetingPoint = input.MeetingPoint
 
 	instructorChanged := false
+	var previousInstructor uint
 	if input.InstructorID != 0 {
 		var instructor models.User
 		if err := database.DB.Where("id = ? AND role = ?", input.InstructorID, "instructor").First(&instructor).Error; err != nil {
@@ -248,6 +246,7 @@ func AdminUpdateStudent(c *gin.Context) {
 				c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
 				return
 			}
+			previousInstructor = student.InstructorID
 			student.InstructorID = input.InstructorID
 			instructorChanged = true
 		}
@@ -279,13 +278,15 @@ func AdminUpdateStudent(c *gin.Context) {
 	}
 
 	// A new instructor takes the student's upcoming lessons, so they must fit
-	// that instructor's calendar: checked and moved under their lock.
-	lockID := uint(0)
+	// that instructor's calendar: checked and moved under the locks of both
+	// instructors, so a booking that read the student before the move waits
+	// for it and then sees the change.
+	var locks []uint
 	if instructorChanged {
-		lockID = student.InstructorID
+		locks = []uint{previousInstructor, student.InstructorID}
 	}
-	if err := withInstructorLock(lockID, func(tx *gorm.DB) error {
-		if instructorChanged && respondIfInstructorMoveClashes(c, student.ID, student.InstructorID) {
+	if err := withInstructorLocks(locks, func(tx *gorm.DB) error {
+		if instructorChanged && respondIfInstructorMoveClashes(c, tx, student.ID, student.InstructorID) {
 			return errBookingRefused
 		}
 		// The profile columns only. A full-row Save from the copy read at the
@@ -306,9 +307,7 @@ func AdminUpdateStudent(c *gin.Context) {
 		}
 		return moveFuturePlansTx(tx, student.ID, student.InstructorID)
 	}); err != nil {
-		if !errors.Is(err, errBookingRefused) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui data murid"})
-		}
+		respondBookingFailure(c, err, "Gagal memperbarui data murid")
 		return
 	}
 
@@ -424,8 +423,8 @@ func AdminReassignStudent(c *gin.Context) {
 	}
 
 	moving := input.InstructorID != student.InstructorID
-	if err := withInstructorLock(input.InstructorID, func(tx *gorm.DB) error {
-		if moving && respondIfInstructorMoveClashes(c, student.ID, input.InstructorID) {
+	if err := withInstructorLocks([]uint{student.InstructorID, input.InstructorID}, func(tx *gorm.DB) error {
+		if moving && respondIfInstructorMoveClashes(c, tx, student.ID, input.InstructorID) {
 			return errBookingRefused
 		}
 		// Just the instructor, for the same reason as AdminUpdateStudent: a
@@ -437,9 +436,7 @@ func AdminReassignStudent(c *gin.Context) {
 		student.InstructorID = input.InstructorID
 		return moveFuturePlansTx(tx, student.ID, input.InstructorID)
 	}); err != nil {
-		if !errors.Is(err, errBookingRefused) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memindahkan murid"})
-		}
+		respondBookingFailure(c, err, "Gagal memindahkan murid")
 		return
 	}
 
@@ -547,29 +544,35 @@ func AdminCreateLearningPlan(c *gin.Context) {
 
 	// The quota and clash checks and the insert run under the instructor's
 	// lock, so a booking made at the same moment cannot slip in between.
-	if err := withInstructorLock(student.InstructorID, func(tx *gorm.DB) error {
+	lockedInstructor := student.InstructorID
+	if err := withInstructorLock(lockedInstructor, func(tx *gorm.DB) error {
+		// Re-read under the lock: a session closed meanwhile changes the
+		// balance the quota check needs, and a move to another instructor
+		// changes whose calendar this lesson would go on.
+		if err := tx.First(&student, student.ID).Error; err != nil {
+			return err
+		}
+		if student.InstructorID != lockedInstructor {
+			c.JSON(http.StatusConflict, gin.H{"error": instructorChangedText})
+			return errBookingRefused
+		}
 		if status != "planned" {
 			return tx.Create(&plan).Error
-		}
-		// Re-read under the lock: a session closed meanwhile changes the
-		// balance the quota check needs.
-		if err := database.DB.First(&student, student.ID).Error; err != nil {
-			return err
 		}
 		// This handler once performed NO quota check, so a student could be
 		// booked for any number of lessons regardless of the hours they had
 		// paid for. Reserve against availableQuotaHoursFor, which already
 		// excludes lessons on the calendar, not against remaining_quota_hours.
-		available, err := availableQuotaHoursFor(student)
+		available, err := availableQuotaHoursIn(tx, student)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
 			return errBookingRefused
 		}
-		// availableQuotaHoursFor answers in the student's quota unit, so the
+		// availableQuotaHoursIn answers in the student's quota unit, so the
 		// lesson is costed in that unit too: its length under 'jam', one
 		// meeting under 'pertemuan'. Comparing clock hours against a meetings
 		// balance refused a 2-hour class to a student with a meeting left.
-		cost := PlanCommitmentFor(QuotaUnitFor(student), input.StartTime, input.EndTime)
+		cost := PlanCommitmentFor(QuotaUnitIn(tx, student), input.StartTime, input.EndTime)
 		if cost > available {
 			c.JSON(http.StatusConflict, gin.H{
 				"error":           "Kuota murid tidak cukup untuk jadwal ini",
@@ -578,14 +581,12 @@ func AdminCreateLearningPlan(c *gin.Context) {
 			})
 			return errBookingRefused
 		}
-		if respondIfLessonClash(c, student.ID, student.InstructorID, scheduledDate, input.StartTime, input.EndTime, 0) {
+		if respondIfLessonClash(c, tx, student.ID, student.InstructorID, scheduledDate, input.StartTime, input.EndTime, 0) {
 			return errBookingRefused
 		}
 		return tx.Create(&plan).Error
 	}); err != nil {
-		if !errors.Is(err, errBookingRefused) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat jadwal belajar"})
-		}
+		respondBookingFailure(c, err, "Gagal membuat jadwal belajar")
 		return
 	}
 
@@ -647,14 +648,11 @@ func AdminGetLearningPlans(c *gin.Context) {
 func AdminUpdateLearningPlan(c *gin.Context) {
 	planID := c.Param("id")
 
-	var plan models.LearningPlan
-	if err := database.DB.First(&plan, planID).Error; err != nil {
+	var found models.LearningPlan
+	if err := database.DB.First(&found, planID).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan"})
 		return
 	}
-	// What the lesson reserved before this edit, freed again in the quota
-	// check below.
-	before := plan
 
 	var input UpdateLearningPlanInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -662,54 +660,81 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 		return
 	}
 
+	// Formats first: pure, so a malformed request never takes the lock.
+	var newDate *time.Time
 	if input.ScheduledDate != "" {
-		scheduledDate, err := parseLessonDate(input.ScheduledDate)
+		d, err := parseLessonDate(input.ScheduledDate)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Format scheduled_date harus YYYY-MM-DD"})
 			return
 		}
-		plan.ScheduledDate = scheduledDate
+		newDate = &d
 	}
 	if input.StartTime != "" {
 		if _, err := time.Parse("15:04", input.StartTime); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Format start_time harus HH:MM"})
 			return
 		}
-		plan.StartTime = input.StartTime
 	}
 	if input.EndTime != "" {
 		if _, err := time.Parse("15:04", input.EndTime); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Format end_time harus HH:MM"})
 			return
 		}
-		plan.EndTime = input.EndTime
 	}
-	if input.Status != "" {
-		if input.Status != "planned" && input.Status != "completed" && input.Status != "cancelled" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Status tidak valid"})
-			return
-		}
-		plan.Status = input.Status
-	}
-
-	// An edit can lengthen a lesson, move it to a later date, or turn a
-	// cancelled one back to planned — each reserves quota, and this handler
-	// used to check none of it. Same rules as create: the end must follow the
-	// start, and a lesson still to come must fit in what the student can
-	// book, counting the lesson's own previous reservation as freed.
-	if planDurationHours(plan.StartTime, plan.EndTime) <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai harus setelah jam mulai"})
+	if input.Status != "" && input.Status != "planned" && input.Status != "completed" && input.Status != "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Status tidak valid"})
 		return
 	}
+
 	today := time.Now().Format("2006-01-02")
 	reserves := func(p models.LearningPlan) bool {
 		return p.Status == "planned" && p.ScheduledDate.Format("2006-01-02") >= today
 	}
-	// Checks and save under the instructor's lock, as on create.
-	if err := withInstructorLock(plan.InstructorID, func(tx *gorm.DB) error {
+
+	var plan models.LearningPlan
+	if err := withInstructorLock(found.InstructorID, func(tx *gorm.DB) error {
+		// Re-read under the lock and apply the edit to that copy. The copy
+		// read above may be stale — material planned by the instructor, a
+		// reminder sent, a move to another instructor — and writing it back
+		// would undo whichever happened meanwhile.
+		if err := tx.First(&plan, found.ID).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan"})
+			return errBookingRefused
+		}
+		if plan.InstructorID != found.InstructorID {
+			c.JSON(http.StatusConflict, gin.H{"error": "Jadwal ini baru saja dipindah ke instruktur lain. Muat ulang halaman lalu coba lagi."})
+			return errBookingRefused
+		}
+		// What the lesson reserved before this edit, freed again in the
+		// quota check below.
+		before := plan
+		if newDate != nil {
+			plan.ScheduledDate = *newDate
+		}
+		if input.StartTime != "" {
+			plan.StartTime = input.StartTime
+		}
+		if input.EndTime != "" {
+			plan.EndTime = input.EndTime
+		}
+		if input.Status != "" {
+			plan.Status = input.Status
+		}
+
+		// An edit can lengthen a lesson, move it to a later date, or turn a
+		// cancelled one back to planned — each reserves quota, and this
+		// handler used to check none of it. Same rules as create: the end
+		// must follow the start, and a lesson still to come must fit in what
+		// the student can book, counting the lesson's own previous
+		// reservation as freed.
+		if planDurationHours(plan.StartTime, plan.EndTime) <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai harus setelah jam mulai"})
+			return errBookingRefused
+		}
 		if reserves(plan) {
 			var student models.Student
-			if err := database.DB.First(&student, plan.StudentID).Error; err != nil {
+			if err := tx.First(&student, plan.StudentID).Error; err != nil {
 				c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
 				return errBookingRefused
 			}
@@ -717,8 +742,8 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 				c.JSON(http.StatusConflict, gin.H{"error": "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."})
 				return errBookingRefused
 			}
-			unit := QuotaUnitFor(student)
-			available, err := availableQuotaHoursFor(student)
+			unit := QuotaUnitIn(tx, student)
+			available, err := availableQuotaHoursIn(tx, student)
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
 				return errBookingRefused
@@ -741,14 +766,26 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 		// that day, nor of its instructor's with someone else; the lesson
 		// being edited is excluded from the comparison.
 		if plan.Status == "planned" &&
-			respondIfLessonClash(c, plan.StudentID, plan.InstructorID, plan.ScheduledDate, plan.StartTime, plan.EndTime, plan.ID) {
+			respondIfLessonClash(c, tx, plan.StudentID, plan.InstructorID, plan.ScheduledDate, plan.StartTime, plan.EndTime, plan.ID) {
 			return errBookingRefused
 		}
-		return tx.Save(&plan).Error
-	}); err != nil {
-		if !errors.Is(err, errBookingRefused) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui jadwal"})
+
+		// The columns this form edits, nothing else.
+		updates := map[string]interface{}{
+			"scheduled_date": plan.ScheduledDate,
+			"start_time":     plan.StartTime,
+			"end_time":       plan.EndTime,
+			"status":         plan.Status,
 		}
+		// A lesson moved to another day or time is owed a fresh reminder:
+		// one already sent named the old slot, and leaving reminder_sent set
+		// meant the student was never reminded of the new one.
+		if !plan.ScheduledDate.Equal(before.ScheduledDate) || plan.StartTime != before.StartTime {
+			updates["reminder_sent"] = false
+		}
+		return tx.Model(&models.LearningPlan{}).Where("id = ?", plan.ID).Updates(updates).Error
+	}); err != nil {
+		respondBookingFailure(c, err, "Gagal memperbarui jadwal")
 		return
 	}
 
@@ -843,13 +880,23 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 	)
 	// The clash scan, the quota trim and the inserts run under the
 	// instructor's lock, as on a single booking.
-	if err := withInstructorLock(student.InstructorID, func(tx *gorm.DB) error {
+	lockedInstructor := student.InstructorID
+	if err := withInstructorLock(lockedInstructor, func(tx *gorm.DB) error {
+		// Re-read under the lock, as on a single booking: the balance for the
+		// quota trim, and the instructor the lessons go to.
+		if err := tx.First(&student, student.ID).Error; err != nil {
+			return err
+		}
+		if student.InstructorID != lockedInstructor {
+			c.JSON(http.StatusConflict, gin.H{"error": instructorChangedText})
+			return errBookingRefused
+		}
 		// The lessons in range that can block a date: the student's and the
 		// instructor's with other students, by day. Through the END of toDate
 		// (exclusive next midnight), and without cancelled lessons: a
 		// cancelled slot is free again, and counting it used to make that
 		// date impossible to rebook here.
-		existing, err := slotLessons(student.ID, student.InstructorID, fromDate, toDate.AddDate(0, 0, 1))
+		existing, err := slotLessons(tx, student.ID, student.InstructorID, fromDate, toDate.AddDate(0, 0, 1))
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal"})
 			return errBookingRefused
@@ -901,10 +948,7 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		// over different date ranges booked more hours than the student had
 		// paid for. Reserve against availableQuotaHoursFor instead, which
 		// subtracts existing future plans.
-		if err := database.DB.First(&student, student.ID).Error; err != nil {
-			return err
-		}
-		availableHours, err := availableQuotaHoursFor(student)
+		availableHours, err := availableQuotaHoursIn(tx, student)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
 			return errBookingRefused
@@ -913,7 +957,7 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 			// Per-lesson cost in the student's unit, matching the single-create
 			// check above. Dividing a meetings balance by clock hours capped a
 			// student with 8 meetings left at 4 two-hour classes.
-			perLesson := PlanCommitmentFor(QuotaUnitFor(student), input.StartTime, input.EndTime)
+			perLesson := PlanCommitmentFor(QuotaUnitIn(tx, student), input.StartTime, input.EndTime)
 			maxByQuota := lessonsThatFit(availableHours, perLesson)
 			if maxByQuota < len(createDates) {
 				quotaLimited = len(createDates) - maxByQuota
@@ -940,9 +984,7 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		}
 		return nil
 	}); err != nil {
-		if !errors.Is(err, errBookingRefused) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat jadwal berulang"})
-		}
+		respondBookingFailure(c, err, "Gagal membuat jadwal berulang")
 		return
 	}
 

@@ -12,6 +12,8 @@ import (
 
 	"handayani-core/database"
 	"handayani-core/models"
+
+	"gorm.io/gorm"
 )
 
 // lessonSlot is a scheduled lesson's clock times, as stored — start_time and
@@ -127,11 +129,18 @@ func lessonsThatFit(available, perLesson float64) int {
 // Only lessons from today onward count: past lessons have either been taught
 // (already deducted from the balance by EndStudentSession) or missed.
 func availableQuotaHoursFor(student models.Student) (float64, error) {
+	return availableQuotaHoursIn(database.DB, student)
+}
+
+// availableQuotaHoursIn is availableQuotaHoursFor read through db, so a
+// booking holding withInstructorLock checks the quota inside its own
+// transaction.
+func availableQuotaHoursIn(db *gorm.DB, student models.Student) (float64, error) {
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
 	var plans []models.LearningPlan
-	if err := database.DB.
+	if err := db.
 		Where("student_id = ? AND status = ? AND scheduled_date >= ?", student.ID, "planned", today).
 		Find(&plans).Error; err != nil {
 		return 0, err
@@ -141,5 +150,5 @@ func availableQuotaHoursFor(student models.Student) (float64, error) {
 	for _, p := range plans {
 		slots = append(slots, lessonSlot{StartTime: p.StartTime, EndTime: p.EndTime})
 	}
-	return availableQuota(QuotaUnitFor(student), student.RemainingQuotaHours, slots), nil
+	return availableQuota(QuotaUnitIn(db, student), student.RemainingQuotaHours, slots), nil
 }

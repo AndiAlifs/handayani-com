@@ -32,20 +32,55 @@ import (
 // written its refusal (a 409, 400 or 500) to the response.
 var errBookingRefused = errors.New("booking refused")
 
+// instructorChangedText answers a booking that read the student before a move
+// to another instructor committed: the lesson would land on a calendar that
+// is no longer theirs.
+const instructorChangedText = "Instruktur murid ini baru saja diganti. Muat ulang halaman lalu coba lagi."
+
+// respondBookingFailure finishes a handler whose locked booking returned err:
+// a refusal has already been written, anything else is a 500 with msg.
+func respondBookingFailure(c *gin.Context, err error, msg string) {
+	if !errors.Is(err, errBookingRefused) {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+	}
+}
+
 // withInstructorLock runs fn in a transaction that first locks the
 // instructor's users row, so bookings for one instructor happen one at a
 // time. A check-then-insert without it let two bookings made at the same
-// moment both see a free slot and both insert. Checks inside fn may read
-// through database.DB: once the lock is held, every competing booking has
-// committed. instructorID 0, or a database other than MySQL (the sqlite test
-// suite), runs a plain transaction.
+// moment both see a free slot and both insert.
+//
+// fn must read through tx, not database.DB: the checks then share the
+// transaction's one connection, so a capped pool cannot leave the lock holder
+// waiting for a second connection that the bookings queued behind it hold.
+// instructorID 0, or a database other than MySQL (the sqlite test suite),
+// runs a plain transaction.
 func withInstructorLock(instructorID uint, fn func(tx *gorm.DB) error) error {
+	return withInstructorLocks([]uint{instructorID}, fn)
+}
+
+// withInstructorLocks is withInstructorLock for several instructors at once,
+// as moving a student needs: the old instructor (so a booking that read the
+// student before the move waits for it) and the new one. Locks are taken in
+// ascending id order, so two moves in opposite directions cannot deadlock.
+func withInstructorLocks(instructorIDs []uint, fn func(tx *gorm.DB) error) error {
+	ids := make([]uint, 0, len(instructorIDs))
+	seen := map[uint]bool{}
+	for _, id := range instructorIDs {
+		if id != 0 && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	return database.DB.Transaction(func(tx *gorm.DB) error {
-		if instructorID != 0 && tx.Dialector.Name() == "mysql" {
-			var locked uint
-			if err := tx.Raw("SELECT id FROM users WHERE id = ? FOR UPDATE", instructorID).
-				Scan(&locked).Error; err != nil {
-				return err
+		if tx.Dialector.Name() == "mysql" {
+			for _, id := range ids {
+				var locked uint
+				if err := tx.Raw("SELECT id FROM users WHERE id = ? FOR UPDATE", id).
+					Scan(&locked).Error; err != nil {
+					return err
+				}
 			}
 		}
 		return fn(tx)
@@ -154,9 +189,9 @@ func slotLessonsQuery(db *gorm.DB, studentID, instructorID uint, from, to time.T
 	return nil
 }
 
-// slotLessons loads what slotLessonsQuery selects.
-func slotLessons(studentID, instructorID uint, from, to time.Time) ([]models.LearningPlan, error) {
-	q := slotLessonsQuery(database.DB, studentID, instructorID, from, to)
+// slotLessons loads what slotLessonsQuery selects, through db.
+func slotLessons(db *gorm.DB, studentID, instructorID uint, from, to time.Time) ([]models.LearningPlan, error) {
+	q := slotLessonsQuery(db, studentID, instructorID, from, to)
 	if q == nil {
 		return nil, nil
 	}
@@ -167,14 +202,14 @@ func slotLessons(studentID, instructorID uint, from, to time.Time) ([]models.Lea
 
 // lessonClashMessage says what a clash is with, in Indonesian. The other
 // student is named: the manager needs to know which booking to move.
-func lessonClashMessage(clash lessonClash) string {
+func lessonClashMessage(db *gorm.DB, clash lessonClash) string {
 	if clash.SameStudent {
 		return fmt.Sprintf("Bentrok dengan jadwal murid ini pukul %s–%s di hari yang sama",
 			clash.Plan.StartTime, clash.Plan.EndTime)
 	}
 	name := "murid lain"
 	var other models.Student
-	if err := database.DB.Select("name").First(&other, clash.Plan.StudentID).Error; err == nil && other.Name != "" {
+	if err := db.Select("name").First(&other, clash.Plan.StudentID).Error; err == nil && other.Name != "" {
 		name = other.Name
 	}
 	return fmt.Sprintf("Instruktur sudah mengajar %s pukul %s–%s di hari yang sama",
@@ -182,10 +217,11 @@ func lessonClashMessage(clash lessonClash) string {
 }
 
 // respondIfLessonClash answers 409 and returns true when start–end on day
-// overlaps a lesson of the student's or of the instructor's.
-func respondIfLessonClash(c *gin.Context, studentID, instructorID uint, day time.Time, start, end string, excludeID uint) bool {
+// overlaps a lesson of the student's or of the instructor's. Reads through db,
+// the booking's locked transaction.
+func respondIfLessonClash(c *gin.Context, db *gorm.DB, studentID, instructorID uint, day time.Time, start, end string, excludeID uint) bool {
 	from := localMidnight(day)
-	plans, err := slotLessons(studentID, instructorID, from, from.AddDate(0, 0, 1))
+	plans, err := slotLessons(db, studentID, instructorID, from, from.AddDate(0, 0, 1))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal"})
 		return true
@@ -194,16 +230,17 @@ func respondIfLessonClash(c *gin.Context, studentID, instructorID uint, day time
 	if !ok {
 		return false
 	}
-	c.JSON(http.StatusConflict, gin.H{"error": lessonClashMessage(clash)})
+	c.JSON(http.StatusConflict, gin.H{"error": lessonClashMessage(db, clash)})
 	return true
 }
 
 // respondIfInstructorMoveClashes answers 409 and returns true when moving the
 // student's upcoming lessons to newInstructorID would double-book them. Call
-// it under withInstructorLock(newInstructorID, ...) together with the move.
-func respondIfInstructorMoveClashes(c *gin.Context, studentID, newInstructorID uint) bool {
+// it with the move's transaction, under withInstructorLocks of both the old
+// and the new instructor.
+func respondIfInstructorMoveClashes(c *gin.Context, db *gorm.DB, studentID, newInstructorID uint) bool {
 	var moving []models.LearningPlan
-	if err := upcomingLessonsQuery(database.DB, studentID).Find(&moving).Error; err != nil {
+	if err := upcomingLessonsQuery(db, studentID).Find(&moving).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal murid"})
 		return true
 	}
@@ -222,7 +259,7 @@ func respondIfInstructorMoveClashes(c *gin.Context, studentID, newInstructorID u
 			to = d
 		}
 	}
-	instructors, err := slotLessons(0, newInstructorID, from, to.AddDate(0, 0, 1))
+	instructors, err := slotLessons(db, 0, newInstructorID, from, to.AddDate(0, 0, 1))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal instruktur"})
 		return true
