@@ -27,6 +27,9 @@ import (
 const (
 	AudienceStudent    = "student"
 	AudienceInstructor = "instructor"
+	// AudienceLead is a prospect from the website sign-up form: a CRM row, not
+	// a student, so none of the student tokens (instructor, link, quota) exist.
+	AudienceLead = "lead"
 )
 
 // Triggers. An event kind fires from a code path; a schedule kind needs the
@@ -68,6 +71,27 @@ var (
 // Order is the order the settings screen renders, grouped loosely by when in a
 // student's life they fire.
 var NotificationCatalog = []NotificationKind{
+	{
+		Type:         NotifyLeadWelcome,
+		Label:        "Sapaan Calon Murid (Website)",
+		Description:  "Dikirim otomatis saat calon murid mengisi formulir pendaftaran di website. Mereka juga masuk ke kolom Prospek di CRM Siswa untuk ditindaklanjuti tim.",
+		Audience:     AudienceLead,
+		Trigger:      TriggerEvent,
+		Placeholders: []string{"{nama}", "{kursus}"},
+		// The number came from an anonymous web form, so it may not be the
+		// sender's own. The closing line gives whoever actually owns it a
+		// one-word way out, and STOP is honoured by the webhook before
+		// anything else reads the reply.
+		Default: `Halo {nama}, terima kasih sudah mendaftar di YPA Handayani Kendari!
+
+Kursus yang Anda minati: {kursus}
+
+Saya Yani, asisten AI dari YPA Handayani. Tim kami akan segera menghubungi Anda di nomor ini untuk membantu memilih jadwal dan menyelesaikan pendaftaran.
+
+Ada pertanyaan soal kursus, biaya, atau jadwal? Balas saja pesan ini.
+
+Bukan Anda yang mendaftar? Balas STOP dan kami tidak akan mengirim pesan lagi.`,
+	},
 	{
 		Type:         NotifyWelcome,
 		Label:        "Sambutan Murid Baru",
@@ -201,6 +225,7 @@ Hubungi kantor YPA Handayani untuk menambah kuota agar jadwal Anda tidak terputu
 // Notification type keys. Constants so a sender and the catalogue cannot drift
 // apart via a typo, and so the message-log context matches the type exactly.
 const (
+	NotifyLeadWelcome      = "lead_welcome"
 	NotifyWelcome          = "welcome"
 	NotifyStudentLink      = "student_link"
 	NotifySessionReminder  = "session_reminder"

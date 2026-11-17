@@ -266,3 +266,18 @@
   font-size: 0.85rem;
   color: var(--color-text-muted);
 }
+
+/* Marks a lead who signed up on the landing page, as opposed to one staff
+   typed in. Lives on the card rather than in the notes because staff
+   overwrite the notes with their own follow-up. */
+.source-badge {
+  flex-shrink: 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

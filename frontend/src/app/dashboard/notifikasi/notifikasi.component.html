@@ -38,7 +38,8 @@
             <h2>{{ item.label }}</h2>
             <div class="notif-badges">
               <span class="status-pill" [class.is-ok]="item.audience === 'student'"
-                    [class.is-info]="item.audience === 'instructor'">
+                    [class.is-info]="item.audience === 'instructor'"
+                    [class.is-warn]="item.audience === 'lead'">
                 {{ audienceLabel(item.audience) }}
               </span>
               <span class="status-pill is-muted">{{ triggerLabel(item.trigger) }}</span>

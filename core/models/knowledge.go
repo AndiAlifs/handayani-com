@@ -66,12 +66,23 @@ type StudentCrm struct {
 	Status        string  `gorm:"column:status" json:"status"`
 	ProgressScore int     `gorm:"column:progress_score" json:"progressScore"`
 	Notes         string  `gorm:"column:notes" json:"notes"`
+	// Source is where the lead came from: LeadSourceManual (staff added it)
+	// or LeadSourceWebsite (the landing-page sign-up form). Set once on
+	// create and never rewritten by the dashboard's update, so a web lead
+	// stays recognisable after staff have overwritten its notes.
+	Source string `gorm:"column:source" json:"source"`
 	// createdAt is projected as a 'YYYY-MM-DD' string by the read query; a
 	// pointer so the POST echo can emit null (matching the Python default).
 	CreatedAt *string `gorm:"column:created_at" json:"createdAt"`
 }
 
 func (StudentCrm) TableName() string { return "students_crm" }
+
+// Lead sources.
+const (
+	LeadSourceManual  = "manual"
+	LeadSourceWebsite = "website"
+)
 
 // Session — sessions table (CRM tooling + AI analysis).
 //

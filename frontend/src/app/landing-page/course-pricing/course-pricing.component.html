@@ -64,11 +64,11 @@
             </div>
           </div>
 
-          <a [href]="enquiryUrl(course)"
-             target="_blank" rel="noopener" class="btn-cta card-cta" [attr.id]="'cta-course-' + course.id">
-            <app-icon name="whatsapp" [size]="18"></app-icon>
+          <button type="button" (click)="signUp(course)"
+                  class="btn-cta card-cta" [attr.id]="'cta-course-' + course.id">
             {{ 'COURSES.CTA' | translate }}
-          </a>
+            <app-icon name="arrow-right" [size]="18"></app-icon>
+          </button>
         </div>
       </div>
     }

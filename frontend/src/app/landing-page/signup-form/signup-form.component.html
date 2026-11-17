@@ -1,0 +1,104 @@
+<div class="signup" id="daftar">
+  <div class="signup-pitch">
+    <span class="signup-badge">{{ 'CTA.BADGE' | translate }}</span>
+    <h2 class="signup-title" [innerHTML]="'CTA.TITLE' | translate"></h2>
+    <p class="signup-subtitle">{{ 'CTA.SUBTITLE' | translate }}</p>
+
+    <ol class="signup-steps">
+      <li><span class="step-num">1</span>{{ 'SIGNUP.STEP_1' | translate }}</li>
+      <li><span class="step-num">2</span>{{ 'SIGNUP.STEP_2' | translate }}</li>
+      <li><span class="step-num">3</span>{{ 'SIGNUP.STEP_3' | translate }}</li>
+    </ol>
+
+    <div class="signup-direct">
+      <p class="direct-label">{{ 'SIGNUP.DIRECT' | translate }}</p>
+      <div class="direct-buttons">
+        <a href="https://wa.me/6282191927620" target="_blank" rel="noopener" class="btn-outline-light" id="cta-wa-1">
+          <app-icon name="whatsapp" [size]="18"></app-icon>
+          0821-9192-7620
+        </a>
+        <a href="https://wa.me/6282193234971" target="_blank" rel="noopener" class="btn-outline-light" id="cta-wa-2">
+          <app-icon name="whatsapp" [size]="18"></app-icon>
+          0821-9323-4971
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div #panel class="signup-panel">
+    @if (done(); as d) {
+      <div class="signup-done" role="status">
+        <span class="done-icon"><app-icon name="check" [size]="28"></app-icon></span>
+        <h3 class="panel-title">{{ 'SIGNUP.DONE_TITLE' | translate: { name: d.name } }}</h3>
+        <p class="done-text">
+          {{ (d.messageQueued ? 'SIGNUP.DONE_QUEUED' : 'SIGNUP.DONE') | translate: { phone: d.phone } }}
+        </p>
+        <button type="button" class="btn-secondary" (click)="again()">{{ 'SIGNUP.DONE_AGAIN' | translate }}</button>
+      </div>
+    } @else {
+      <form (ngSubmit)="submit()" novalidate>
+        <h3 class="panel-title">{{ 'SIGNUP.FORM_TITLE' | translate }}</h3>
+
+        <div class="field">
+          <label class="form-label" for="signup-name">{{ 'SIGNUP.NAME_LABEL' | translate }}</label>
+          <input #nameInput id="signup-name" name="name" type="text" class="form-input"
+                 autocomplete="name" maxlength="60"
+                 [placeholder]="'SIGNUP.NAME_PLACEHOLDER' | translate"
+                 [(ngModel)]="name"
+                 [attr.aria-invalid]="nameError() ? 'true' : null"
+                 [attr.aria-describedby]="nameError() ? 'signup-name-error' : null">
+          @if (nameError()) {
+            <p class="field-error" id="signup-name-error">{{ nameError() | translate }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <label class="form-label" for="signup-phone">{{ 'SIGNUP.PHONE_LABEL' | translate }}</label>
+          <input #phoneInput id="signup-phone" name="whatsapp" type="tel" inputmode="tel" class="form-input"
+                 autocomplete="tel" maxlength="20" placeholder="0812 3456 7890"
+                 [(ngModel)]="whatsapp"
+                 [attr.aria-invalid]="phoneError() ? 'true' : null"
+                 [attr.aria-describedby]="phoneError() ? 'signup-phone-error' : 'signup-phone-hint'">
+          @if (phoneError()) {
+            <p class="field-error" id="signup-phone-error">{{ phoneError() | translate }}</p>
+          } @else {
+            <p class="field-hint" id="signup-phone-hint">{{ 'SIGNUP.PHONE_HINT' | translate }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <label class="form-label" for="signup-course">{{ 'SIGNUP.COURSE_LABEL' | translate }}</label>
+          <select id="signup-course" name="courseId" class="form-input" [(ngModel)]="courseId">
+            <option [ngValue]="0">{{ 'SIGNUP.COURSE_UNSURE' | translate }}</option>
+            @for (group of courseGroups(); track group.category) {
+              <optgroup [label]="group.label">
+                @for (course of group.courses; track course.id) {
+                  <option [ngValue]="course.id">{{ courseOption(course) }}</option>
+                }
+              </optgroup>
+            }
+          </select>
+        </div>
+
+        <!-- Honeypot. Off-screen rather than display:none, which some bots
+             skip; out of the tab order and hidden from screen readers so no
+             person ever fills it. -->
+        <div class="hp" aria-hidden="true">
+          <label for="signup-website">Website</label>
+          <input id="signup-website" name="website" type="text" tabindex="-1" autocomplete="off"
+                 [(ngModel)]="website">
+        </div>
+
+        @if (error()) {
+          <p class="form-error" role="alert">{{ error() }}</p>
+        }
+
+        <button type="submit" class="btn-cta signup-submit" [disabled]="sending()">
+          {{ (sending() ? 'SIGNUP.SENDING' : 'SIGNUP.SUBMIT') | translate }}
+          @if (!sending()) { <app-icon name="arrow-right" [size]="18"></app-icon> }
+        </button>
+        <p class="consent">{{ 'SIGNUP.CONSENT' | translate }}</p>
+      </form>
+    }
+  </div>
+</div>

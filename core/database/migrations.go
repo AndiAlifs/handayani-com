@@ -360,6 +360,19 @@ var migrations = []migration{
 		},
 	},
 	{
+		name: "add students_crm.source",
+		run: func(db *gorm.DB) error {
+			// students_crm's DDL belongs to backend/schema.sql, so the column
+			// needs a step here for databases created before it existed.
+			// Existing rows were all added by staff, which the default says.
+			if hasColumn(db, "students_crm", "source") {
+				return nil
+			}
+			return db.Exec(`ALTER TABLE students_crm
+				ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'manual' AFTER notes`).Error
+		},
+	},
+	{
 		name: "notification templates: quota unit placeholder",
 		run: func(db *gorm.DB) error {
 			// The session-finished and low-quota templates used to hardcode

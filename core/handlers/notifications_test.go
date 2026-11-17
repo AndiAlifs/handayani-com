@@ -16,8 +16,8 @@ func TestCatalogIsInternallyConsistent(t *testing.T) {
 		}
 		seen[k.Type] = true
 
-		if k.Audience != AudienceStudent && k.Audience != AudienceInstructor {
-			t.Errorf("%s: audience %q is neither student nor instructor", k.Type, k.Audience)
+		if k.Audience != AudienceStudent && k.Audience != AudienceInstructor && k.Audience != AudienceLead {
+			t.Errorf("%s: audience %q is not student, instructor or lead", k.Type, k.Audience)
 		}
 		if k.Trigger != TriggerEvent && k.Trigger != TriggerSchedule {
 			t.Errorf("%s: trigger %q is neither event nor schedule", k.Type, k.Trigger)
@@ -41,7 +41,7 @@ func TestCatalogIsInternallyConsistent(t *testing.T) {
 	}
 	// The senders address types by constant; every one must be in the catalogue.
 	for _, want := range []string{
-		NotifyWelcome, NotifyStudentLink, NotifySessionReminder, NotifySessionStarted,
+		NotifyLeadWelcome, NotifyWelcome, NotifyStudentLink, NotifySessionReminder, NotifySessionStarted,
 		NotifySessionDone, NotifyFeedbackRequest, NotifyFeedbackReceived,
 		NotifyQuotaLow, NotifyDailySchedule,
 	} {

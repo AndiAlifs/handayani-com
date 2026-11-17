@@ -1,0 +1,206 @@
+/* One card, two halves: the pitch on the navy the hero uses, the form on
+   paper. Took over the old "Siap memulai?" box in the contact section, so it
+   keeps that box's bottom gap before the footer. */
+.signup {
+  display: grid;
+  grid-template-columns: 5fr 6fr;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-border);
+  margin-bottom: 6rem;
+}
+
+/* ── Pitch ─────────────────────────────────── */
+.signup-pitch {
+  background: var(--gradient-hero);
+  color: #ffffff;
+  padding: clamp(2rem, 4vw, 3.25rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.signup-badge {
+  align-self: flex-start;
+  padding: 0.35rem 0.9rem;
+  border-radius: var(--radius-full);
+  background: rgba(230, 193, 90, 0.16);
+  border: 1px solid rgba(230, 193, 90, 0.4);
+  color: var(--color-accent-light);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.signup-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 3.4vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.signup-subtitle {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 1.02rem;
+  line-height: 1.6;
+}
+
+.signup-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0.5rem 0;
+}
+
+.signup-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  font-weight: 600;
+}
+
+.step-num {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--gradient-gold);
+  color: #3a2a05;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.signup-direct {
+  margin-top: auto;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.direct-label {
+  font-size: var(--fs-sm);
+  color: rgba(255, 255, 255, 0.7);
+  margin-bottom: 0.75rem;
+}
+
+.direct-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.direct-buttons .btn-outline-light {
+  padding: 0.6rem 1.1rem;
+  min-height: 44px;
+  font-size: 0.95rem;
+}
+
+/* ── Form ──────────────────────────────────── */
+.signup-panel {
+  background: var(--color-bg-card);
+  padding: clamp(2rem, 4vw, 3.25rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  /* Clears the fixed navbar when a pricing card scrolls the form into view. */
+  scroll-margin-top: 6rem;
+}
+
+.panel-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  color: var(--color-ink);
+  margin-bottom: 1.5rem;
+}
+
+:host-context(.dark) .panel-title { color: var(--color-text); }
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1.15rem;
+}
+
+.field .form-input {
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+.field .form-input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.field-error,
+.field-hint {
+  font-size: var(--fs-caption);
+}
+
+.field-error { color: var(--color-danger); font-weight: 600; }
+.field-hint { color: var(--color-text-muted); }
+
+.signup-submit {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.signup-submit:disabled {
+  opacity: 0.7;
+  cursor: progress;
+  transform: none;
+}
+
+.consent {
+  margin-top: 0.9rem;
+  font-size: var(--fs-caption);
+  color: var(--color-text-muted);
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* Off-screen, not display:none — some bots skip hidden inputs. */
+.hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* ── Sent ──────────────────────────────────── */
+.signup-done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.done-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: rgba(31, 122, 61, 0.12);
+  color: var(--color-accent-green);
+  margin-bottom: 1rem;
+}
+
+.signup-done .panel-title { margin-bottom: 0.5rem; }
+
+.done-text {
+  color: var(--color-text-secondary);
+  line-height: 1.65;
+  margin-bottom: 1.5rem;
+}
+
+@media (max-width: 900px) {
+  .signup { grid-template-columns: 1fr; margin-bottom: 4rem; }
+}

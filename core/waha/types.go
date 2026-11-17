@@ -78,5 +78,9 @@ func NormalizePhone(phone string) string {
 	if !strings.HasPrefix(phone, "62") {
 		phone = "62" + phone
 	}
+	// "+62 0812…": drop the trunk zero, as handlers.normalizeWhatsApp does.
+	if strings.HasPrefix(phone, "620") {
+		phone = "62" + phone[3:]
+	}
 	return phone
 }

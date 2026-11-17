@@ -40,19 +40,23 @@ func renderTemplate(tmpl string, vars notifyVars) string {
 	return strings.NewReplacer(pairs...).Replace(tmpl)
 }
 
-// notify renders and sends one notification if its kind is enabled.
+// notify renders and sends one notification if its kind is enabled, and
+// reports whether it was queued.
 //
-// Returns quietly when disabled or when the recipient has no number — both are
-// ordinary states, not errors worth logging.
-func notify(notifyType, phone string, refID *uint, vars notifyVars) {
+// Returns false quietly when disabled or when the recipient has no number —
+// both are ordinary states, not errors worth logging. Queued is not delivered:
+// the worker sends later, and its outcome lands in the message log.
+func notify(notifyType, phone string, refID *uint, vars notifyVars) bool {
 	s, ok := notificationSetting(notifyType)
 	if !ok || !s.Enabled || strings.TrimSpace(phone) == "" {
-		return
+		return false
 	}
 	chatID := normalizeWhatsApp(phone) + "@c.us"
 	if _, err := SendAndLog(chatID, renderTemplate(s.TemplateText, vars), notifyType, refID); err != nil {
 		log.Printf("[notify] %s to %s failed: %v", notifyType, phone, err)
+		return false
 	}
+	return true
 }
 
 // notifyWithQR is notify for the two kinds that carry the student's QR as an
@@ -174,6 +178,41 @@ func sessionMaterialText(session models.StudentSession) string {
 }
 
 // ==================== EVENT SENDERS ====================
+
+// leadNoCourseText fills {kursus} for a prospect who picked "not sure yet",
+// so the greeting never reads "Kursus yang Anda minati: " with nothing after.
+const leadNoCourseText = "belum dipilih — tim kami akan membantu memilihkan"
+
+// NotifyLeadSignup greets a prospect who signed up on the website, and reports
+// whether they should expect the message soon, so the form only promises one
+// that is on its way.
+//
+// The greeting is queued whether or not WhatsApp is connected — the queue
+// sends it once the session is back, and the log shows it either way — but
+// it is only promised while the session is up.
+func NotifyLeadSignup(lead models.StudentCrm) bool {
+	kursus := lead.CourseName
+	if strings.TrimSpace(kursus) == "" {
+		kursus = leadNoCourseText
+	}
+	queued := notify(NotifyLeadWelcome, lead.Phone, &lead.ID, notifyVars{
+		"{nama}":   lead.Name,
+		"{kursus}": kursus,
+	})
+	return queued && waConnected()
+}
+
+// waConnected reports whether a message queued now should go out soon: a WAHA
+// client is configured and the last status WAHA reported for the session is
+// WORKING. Best effort — the stored status trails WAHA by one webhook.
+func waConnected() bool {
+	if WA() == nil {
+		return false
+	}
+	var n int64
+	database.DB.Model(&models.WhatsAppSession{}).Where("status = ?", "WORKING").Count(&n)
+	return n > 0
+}
 
 // NotifyStudentWelcome greets a newly registered student, QR included.
 func NotifyStudentWelcome(student models.Student) {

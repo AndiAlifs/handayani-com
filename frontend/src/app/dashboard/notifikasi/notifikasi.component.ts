@@ -9,7 +9,8 @@ export interface NotificationSetting {
   type: string;
   label: string;
   description: string;
-  audience: 'student' | 'instructor';
+  /** 'lead' is a website sign-up: a CRM prospect, not yet a student. */
+  audience: 'student' | 'instructor' | 'lead';
   trigger: 'event' | 'schedule';
   placeholders: string[];
   usesLeadTime: boolean;
@@ -74,7 +75,11 @@ export class NotifikasiComponent implements OnInit {
   }
 
   audienceLabel(a: string): string {
-    return a === 'instructor' ? 'Instruktur' : 'Murid';
+    switch (a) {
+      case 'instructor': return 'Instruktur';
+      case 'lead': return 'Calon Murid';
+      default: return 'Murid';
+    }
   }
 
   triggerLabel(t: string): string {

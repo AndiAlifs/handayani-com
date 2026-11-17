@@ -6,7 +6,7 @@ import { Course } from '../models/course.model';
 import { Instructor, InstructorInput, ScheduleSlot } from '../models/instructor.model';
 import { CourseCategory } from '../models/course-category.model';
 import { Mechanism } from '../models/mechanism.model';
-import { StudentCrm } from '../models/student-crm.model';
+import { LeadSignupInput, LeadSignupResult, StudentCrm } from '../models/student-crm.model';
 import { Session } from '../models/session.model';
 import {
   WhatsAppStatus,
@@ -46,20 +46,27 @@ export class ApiService {
   // ──────────────────────────────────────────
   // COURSES  (Epic 2)
   // ──────────────────────────────────────────
-  getCourses(): Observable<Course[]> {
-    return this.getCoursesForAdmin().pipe(
-      catchError(() => of(MOCK_COURSES))
-    );
-  }
-
   /**
    * The catalogue with no mock fallback, for screens that edit courses or
    * write a course id. The bundled courses reuse ids 1–13, so a fallback after
    * one failed read would offer rows whose writes land on different real
-   * courses. Content reads (the landing page) keep getCourses.
+   * courses. The landing page reads getCoursesForLanding instead.
    */
   getCoursesForAdmin(): Observable<Course[]> {
     return this.http.get<Course[]>(`${this.baseUrl}/api/courses`);
+  }
+
+  /**
+   * The landing page's catalogue: falls back to the bundled sample so the page
+   * renders with the gateway down, and says which one it is. The sign-up form
+   * needs the difference — a sample course id written into a real lead would
+   * file the prospect under whatever real course shares that id.
+   */
+  getCoursesForLanding(): Observable<{ courses: Course[]; live: boolean }> {
+    return this.getCoursesForAdmin().pipe(
+      map(courses => ({ courses: courses ?? [], live: true })),
+      catchError(() => of({ courses: MOCK_COURSES, live: false }))
+    );
   }
 
   // Admin writes surface their errors instead of echoing the payload back.
@@ -244,6 +251,13 @@ export class ApiService {
 
   deleteStudentCrm(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/api/crm/students/${id}`);
+  }
+
+  /** The landing page's sign-up form. Public (authInterceptor skips
+   *  /api/public/*) and, like every write, no fallback: a sign-up that only
+   *  looked sent would be a prospect nobody ever calls. */
+  submitLeadSignup(input: LeadSignupInput): Observable<LeadSignupResult> {
+    return this.http.post<LeadSignupResult>(`${this.baseUrl}/api/public/leads`, input);
   }
 
   getSessions(): Observable<Session[]> {

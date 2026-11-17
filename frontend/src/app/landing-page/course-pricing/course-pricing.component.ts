@@ -1,9 +1,9 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { Course } from '../../core/models/course.model';
-import { CourseCategory } from '../../core/models/course-category.model';
+import { LandingCatalogService } from '../landing-catalog.service';
 import { IconComponent, IconName } from '../../shared/components/icon/icon.component';
 import { RevealDirective } from '../../shared/directives/reveal.directive';
 
@@ -35,88 +35,50 @@ function bundledDrivingVariant(categoryImage: string, specifics: string | undefi
   templateUrl: './course-pricing.component.html',
   styleUrl: './course-pricing.component.css',
 })
-export class CoursePricingComponent implements OnInit {
+export class CoursePricingComponent {
   private api = inject(ApiService);
   private translate = inject(TranslateService);
+  private catalog = inject(LandingCatalogService);
 
-  courses = signal<Course[]>([]);
-  categories = signal<CourseCategory[]>([]);
-  activeCategory = signal('');
+  /** The tabs, in the master's order. Shared with the sign-up form. */
+  visibleCategories = this.catalog.visibleCategories;
 
-  ngOnInit(): void {
-    // Categories first: they carry the tab order, so building the tabs from
-    // the course list would order them by whatever the catalogue happened to
-    // return. Courses in a category with no master row are still shown — the
-    // gateway's seeder adopts orphans, but a category added between the two
-    // requests would otherwise disappear from the page entirely.
-    this.api.getCourseCategories().subscribe(cats => {
-      this.categories.set(cats ?? []);
-      this.syncActiveCategory();
-    });
-    this.api.getCourses().subscribe(courses => {
-      this.courses.set(courses ?? []);
-      this.syncActiveCategory();
-    });
-  }
+  /** The tab the visitor clicked; '' until they click one. */
+  private selectedCategory = signal('');
 
-  /** The tabs: active categories that actually have courses, in the order the
-   *  master defines, followed by any category name in use without a row. */
-  visibleCategories(): string[] {
-    const used = new Set(this.courses().map(c => c.category));
-    const ordered = this.categories()
-      .filter(cat => cat.isActive && used.has(cat.name))
-      .map(cat => cat.name);
-    const known = new Set(this.categories().map(c => c.name));
-    const orphans = [...used].filter(name => name && !known.has(name));
-    return [...ordered, ...orphans];
-  }
-
-  private syncActiveCategory(): void {
+  /** The tab shown: the visitor's pick while it is still on offer, else the
+   *  first. Derived rather than synced, so it is right whichever of the two
+   *  catalogue requests lands first. */
+  activeCategory = computed(() => {
     const available = this.visibleCategories();
-    if (!available.length) return;
-    if (!available.includes(this.activeCategory())) {
-      this.activeCategory.set(available[0]);
-    }
-  }
+    const picked = this.selectedCategory();
+    return available.includes(picked) ? picked : (available[0] ?? '');
+  });
 
   filteredCourses(): Course[] {
-    return this.courses().filter(c => c.category === this.activeCategory());
+    return this.catalog.coursesIn(this.activeCategory());
   }
 
   setCategory(cat: string): void {
-    this.activeCategory.set(cat);
-  }
-
-  private categoryOf(name: string): CourseCategory | undefined {
-    return this.categories().find(c => c.name === name);
+    this.selectedCategory.set(cat);
   }
 
   private isEnglish(): boolean {
     return this.translate.currentLang === 'en';
   }
 
-  /**
-   * Category copy lives in the database, so it cannot go in the i18n files
-   * with the rest of the translations — the English name and tagline are
-   * columns on the master, falling back to the Indonesian when blank.
-   */
   categoryName(name: string): string {
-    const cat = this.categoryOf(name);
-    if (this.isEnglish() && cat?.nameEn) return cat.nameEn;
-    return cat?.name ?? name;
+    return this.catalog.categoryName(name, this.isEnglish());
   }
 
   categoryTagline(name: string): string {
-    const cat = this.categoryOf(name);
-    if (!cat) return '';
-    if (this.isEnglish() && cat.taglineEn) return cat.taglineEn;
-    return cat.tagline;
+    return this.catalog.categoryTagline(name, this.isEnglish());
   }
 
   /** The icon for a category, from the master. An unrecognised key would
    *  render nothing, so it falls back rather than leaving a gap in the tab. */
   categoryIcon(name: string): IconName {
-    const icon = this.categoryOf(name)?.icon as IconName | undefined;
+    const icon = this.catalog.categoryOf(name)?.icon as IconName | undefined;
     return icon || 'book';
   }
 
@@ -127,7 +89,7 @@ export class CoursePricingComponent implements OnInit {
    */
   courseImage(course: Course): string {
     if (course.imageName) return this.api.courseImageUrl(course);
-    const categoryImage = this.categoryOf(course.category)?.imageName;
+    const categoryImage = this.catalog.categoryOf(course.category)?.imageName;
     if (categoryImage) {
       return `assets/images/courses/${bundledDrivingVariant(categoryImage, course.specifics)}`;
     }
@@ -142,9 +104,20 @@ export class CoursePricingComponent implements OnInit {
     }).format(price);
   }
 
-  /** WhatsApp enquiry text, in the visitor's language. */
-  enquiryUrl(course: Course): string {
+  /**
+   * "Daftar Sekarang": opens the sign-up form with this course chosen, so the
+   * enquiry lands in CRM instead of a phone nobody logs.
+   *
+   * With the gateway down the page is showing the sample catalogue and the
+   * form cannot be sent, so the button does what it always did before the
+   * form existed: a WhatsApp chat with the course already named.
+   */
+  signUp(course: Course): void {
+    if (this.catalog.coursesLive()) {
+      this.catalog.chooseCourse(course.id);
+      return;
+    }
     const text = this.translate.instant('COURSES.ENQUIRY', { course: course.specifics });
-    return `https://wa.me/6282191927620?text=${encodeURIComponent(text)}`;
+    window.open(`https://wa.me/6282191927620?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   }
 }

@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS students_crm (
   status         VARCHAR(16)  NOT NULL DEFAULT 'lead',
   progress_score INT          NOT NULL DEFAULT 0,
   notes          TEXT         NOT NULL,
+  -- 'manual' (added by staff) or 'website' (the landing-page sign-up form).
+  source         VARCHAR(16)  NOT NULL DEFAULT 'manual',
   created_at     TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 

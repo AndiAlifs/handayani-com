@@ -177,10 +177,39 @@
     "SUBTITLE": "See our latest activities, student graduations and driving tips on Instagram.",
     "FOLLOW": "Follow @ypahandayanikendari"
   },
+  "SIGNUP": {
+    "STEP_1": "Fill in this short form",
+    "STEP_2": "We say hello on WhatsApp",
+    "STEP_3": "Pick a schedule and start learning",
+    "DIRECT": "Rather chat right away?",
+    "FORM_TITLE": "Sign up now",
+    "NAME_LABEL": "Full name",
+    "NAME_PLACEHOLDER": "Your name",
+    "PHONE_LABEL": "WhatsApp number",
+    "PHONE_HINT": "We will contact you on this number.",
+    "COURSE_LABEL": "Course you are interested in",
+    "COURSE_UNSURE": "Not sure yet — help me choose",
+    "SUBMIT": "Send sign-up",
+    "SENDING": "Sending…",
+    "CONSENT": "By sending this form you agree to be contacted by YPA Handayani on WhatsApp.",
+    "ERR_NAME_REQUIRED": "Enter your name.",
+    "ERR_NAME_SHORT": "That name is too short.",
+    "ERR_NAME_LONG": "Names can be at most 60 letters.",
+    "ERR_NAME_CHARS": "Names can only contain letters, spaces, full stops, commas, apostrophes and hyphens.",
+    "ERR_PHONE_REQUIRED": "Enter your WhatsApp number.",
+    "ERR_PHONE_INVALID": "Use an Indonesian mobile number, for example 0812 3456 7890.",
+    "ERROR_RATE": "Too many sign-ups from this network. Try again later, or chat with us directly on WhatsApp.",
+    "ERROR_NETWORK": "Could not reach the server. Check your internet connection, or chat with us directly on WhatsApp.",
+    "ERROR_GENERIC": "Your sign-up was not sent. Try again, or chat with us directly on WhatsApp.",
+    "DONE_TITLE": "Thank you, {{name}}!",
+    "DONE_QUEUED": "We have your sign-up. Yani, our WhatsApp assistant, will message {{phone}}, and then our team will contact you to arrange a schedule.",
+    "DONE": "We have your sign-up. Our team will contact you on WhatsApp at {{phone}} to arrange a schedule.",
+    "DONE_AGAIN": "Sign up someone else"
+  },
   "CTA": {
     "BADGE": "Enrolment is open",
     "TITLE": "Ready to start your <span class=\"accent-text\">journey</span>?",
-    "SUBTITLE": "Get in touch for enrolment details and help choosing the right programme for you."
+    "SUBTITLE": "Leave your name and WhatsApp number. We will get in touch to help you choose the right course and schedule."
   },
   "FOOTER": {
     "DESC": "A trusted training centre for driving, sewing, computing and languages.",

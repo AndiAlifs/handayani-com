@@ -27,6 +27,9 @@
           <div class="crm-card glass-card">
             <div class="card-header">
               <h4 class="student-name">{{ student.name }}</h4>
+              @if (student.source === 'website') {
+                <span class="source-badge" title="Mendaftar sendiri lewat formulir di website">Website</span>
+              }
             </div>
             <div class="card-body">
               <div class="info-row">

@@ -16,7 +16,7 @@ func ListStudentsCrm(c *gin.Context) {
 	students := make([]models.StudentCrm, 0)
 	// Project created_at as a date string to match the Python wire format.
 	if err := database.DB.Model(&models.StudentCrm{}).
-		Select("id, name, phone, course_id, course_name, status, progress_score, notes, " +
+		Select("id, name, phone, course_id, course_name, status, progress_score, notes, source, " +
 			"DATE_FORMAT(created_at, '%Y-%m-%d') AS created_at").
 		Order("created_at DESC, id DESC").
 		Find(&students).Error; err != nil {
@@ -37,9 +37,11 @@ func CreateStudentCrm(c *gin.Context) {
 	}
 	student.ID = 0
 	student.CreatedAt = nil // let the DB default fill created_at
+	// Staff add leads by hand here; only the public sign-up writes "website".
+	student.Source = models.LeadSourceManual
 	// Select only the writable columns so GORM doesn't try to insert created_at.
 	if err := database.DB.Select(
-		"name", "phone", "course_id", "course_name", "status", "progress_score", "notes",
+		"name", "phone", "course_id", "course_name", "status", "progress_score", "notes", "source",
 	).Create(&student).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create student"})
 		return
@@ -65,7 +67,7 @@ func UpdateStudentCrm(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Student not found"})
 		return
 	}
-	// Update the 7 writable columns; never touch created_at.
+	// Update the 7 writable columns; never touch created_at or source.
 	if err := database.DB.Model(&models.StudentCrm{}).Where("id = ?", id).Updates(map[string]interface{}{
 		"name":           student.Name,
 		"phone":          student.Phone,

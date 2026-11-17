@@ -177,10 +177,39 @@
     "SUBTITLE": "Lihat aktivitas terbaru, kelulusan siswa, dan tips mengemudi langsung di Instagram kami.",
     "FOLLOW": "Follow @ypahandayanikendari"
   },
+  "SIGNUP": {
+    "STEP_1": "Isi formulir singkat ini",
+    "STEP_2": "Kami menyapa Anda di WhatsApp",
+    "STEP_3": "Pilih jadwal dan mulai belajar",
+    "DIRECT": "Lebih suka chat langsung?",
+    "FORM_TITLE": "Daftar sekarang",
+    "NAME_LABEL": "Nama lengkap",
+    "NAME_PLACEHOLDER": "Nama Anda",
+    "PHONE_LABEL": "Nomor WhatsApp",
+    "PHONE_HINT": "Kami menghubungi Anda lewat nomor ini.",
+    "COURSE_LABEL": "Kursus yang diminati",
+    "COURSE_UNSURE": "Belum yakin — bantu saya memilih",
+    "SUBMIT": "Kirim Pendaftaran",
+    "SENDING": "Mengirim…",
+    "CONSENT": "Dengan mengirim formulir ini, Anda setuju dihubungi YPA Handayani lewat WhatsApp.",
+    "ERR_NAME_REQUIRED": "Isi nama Anda.",
+    "ERR_NAME_SHORT": "Nama terlalu pendek.",
+    "ERR_NAME_LONG": "Nama paling banyak 60 huruf.",
+    "ERR_NAME_CHARS": "Nama hanya boleh berisi huruf, spasi, titik, koma, tanda petik dan tanda hubung.",
+    "ERR_PHONE_REQUIRED": "Isi nomor WhatsApp Anda.",
+    "ERR_PHONE_INVALID": "Gunakan nomor HP Indonesia, misalnya 0812 3456 7890.",
+    "ERROR_RATE": "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti, atau chat kami langsung lewat WhatsApp.",
+    "ERROR_NETWORK": "Tidak dapat terhubung ke server. Periksa koneksi internet Anda, atau chat kami langsung lewat WhatsApp.",
+    "ERROR_GENERIC": "Pendaftaran belum terkirim. Coba lagi, atau chat kami langsung lewat WhatsApp.",
+    "DONE_TITLE": "Terima kasih, {{name}}!",
+    "DONE_QUEUED": "Pendaftaran Anda sudah kami terima. Yani, asisten WhatsApp kami, akan mengirim pesan ke {{phone}}, lalu tim kami menghubungi Anda untuk mengatur jadwal.",
+    "DONE": "Pendaftaran Anda sudah kami terima. Tim kami akan menghubungi Anda lewat WhatsApp di {{phone}} untuk mengatur jadwal.",
+    "DONE_AGAIN": "Daftarkan orang lain"
+  },
   "CTA": {
     "BADGE": "Pendaftaran Dibuka",
     "TITLE": "Siap Memulai <span class=\"accent-text\">Perjalanan</span> Anda?",
-    "SUBTITLE": "Hubungi kami sekarang untuk informasi pendaftaran dan konsultasi program kursus yang tepat untuk Anda."
+    "SUBTITLE": "Tinggalkan nama dan nomor WhatsApp Anda. Kami yang menghubungi untuk membantu memilih kursus dan jadwal yang pas."
   },
   "FOOTER": {
     "DESC": "Pusat Kursus & Pelatihan terpercaya untuk mengemudi, menjahit, komputer, dan bahasa.",

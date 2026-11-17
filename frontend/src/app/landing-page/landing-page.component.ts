@@ -8,6 +8,7 @@ import { CtaFooterComponent } from './cta-footer/cta-footer.component';
 
 import { VideoTestimonialComponent } from './video-testimonial/video-testimonial.component';
 import { InstagramFeedComponent } from './instagram-feed/instagram-feed.component';
+import { LandingCatalogService } from './landing-catalog.service';
 
 @Component({
   selector: 'app-landing-page',
@@ -22,6 +23,9 @@ import { InstagramFeedComponent } from './instagram-feed/instagram-feed.componen
     ChatBotComponent,
     CtaFooterComponent
   ],
+  // One catalogue for the page, shared by the pricing tabs and the sign-up
+  // form. Provided here rather than in root so it is refetched per visit.
+  providers: [LandingCatalogService],
   templateUrl: './landing-page.component.html',
   styleUrl: './landing-page.component.css'
 })

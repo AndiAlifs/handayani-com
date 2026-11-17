@@ -287,6 +287,11 @@ func main() {
 		pub.POST("/students/:token/session/start", handlers.PublicStudentStartSession)
 		pub.POST("/students/:token/sessions/:id/feedback", handlers.PublicStudentSubmitFeedback)
 		pub.GET("/students/:token/material-files/:id", handlers.PublicStudentMaterialFile)
+
+		// The landing page's sign-up form: creates a CRM lead and, when the
+		// lead_welcome notification is on, has Yani greet them on WhatsApp.
+		// Has its own per-IP cap on successful sign-ups on top of this group's.
+		pub.POST("/leads", handlers.PublicCreateLead)
 	}
 
 	// Courses & mechanisms — GET is public (the landing page reads them); writes

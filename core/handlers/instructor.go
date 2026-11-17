@@ -579,5 +579,11 @@ func normalizeWhatsApp(phone string) string {
 	default:
 		d = "62" + d
 	}
+	// "+62 0812…" — the country code AND the trunk zero, a common way to
+	// write an Indonesian number. No number continues 62 with 0, so the zero
+	// is always the trunk prefix and must go, or the chat id is undeliverable.
+	if strings.HasPrefix(d, "620") {
+		d = "62" + d[3:]
+	}
 	return d
 }

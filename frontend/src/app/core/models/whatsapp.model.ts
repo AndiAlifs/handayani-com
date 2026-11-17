@@ -121,6 +121,7 @@ export const MESSAGE_CONTEXTS = [
   // 'welcome' and 'student_link' are the automated student messages: the
   // registration greeting and a re-sent page link. Separate so a genuine new
   // student is distinguishable from someone who just lost their link.
-  'manual', 'chatbot', 'welcome', 'student_link',
+  // 'lead_welcome' greets a prospect from the website sign-up form.
+  'manual', 'chatbot', 'lead_welcome', 'welcome', 'student_link',
   'reminder', 'payslip', 'notification', 'upsell',
 ] as const;

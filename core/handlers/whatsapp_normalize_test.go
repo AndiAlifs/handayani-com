@@ -11,6 +11,8 @@ func TestNormalizeWhatsApp(t *testing.T) {
 		{"81234567890", "6281234567890"},      // bare, no prefix
 		{"(0812) 3456-7890", "6281234567890"}, // punctuated
 		{" 0812 3456 7890 ", "6281234567890"}, // spaced
+		{"+62 0812 3456 7890", "6281234567890"}, // country code plus trunk zero
+		{"62081234567890", "6281234567890"},
 	}
 	for _, c := range cases {
 		if got := normalizeWhatsApp(c.in); got != c.want {
