@@ -106,19 +106,19 @@ type publicActiveSession struct {
 }
 
 type publicStudentPage struct {
-	Name                string            `json:"name"`
-	QRCode              string            `json:"qr_code"`
-	InstructorName      string            `json:"instructor_name"`
-	RemainingQuotaHours float64           `json:"remaining_quota_hours"`
-	TotalQuotaHours     float64           `json:"total_quota_hours"`
+	Name                string  `json:"name"`
+	QRCode              string  `json:"qr_code"`
+	InstructorName      string  `json:"instructor_name"`
+	RemainingQuotaHours float64 `json:"remaining_quota_hours"`
+	TotalQuotaHours     float64 `json:"total_quota_hours"`
 	// QuotaUnit is 'jam' or 'pertemuan'. Sent because this page does NOT go
 	// through ApiService and has no catalogue of its own to derive it from —
 	// and telling a sewing student they have "8 jam" left is exactly the kind
 	// of fabricated number this page is built to avoid.
-	QuotaUnit string `json:"quota_unit"`
-	IsActive            bool              `json:"is_active"`
-	NextLesson          *publicNextLesson `json:"next_lesson"`
-	Sessions            []publicSession   `json:"sessions"`
+	QuotaUnit  string            `json:"quota_unit"`
+	IsActive   bool              `json:"is_active"`
+	NextLesson *publicNextLesson `json:"next_lesson"`
+	Sessions   []publicSession   `json:"sessions"`
 
 	// MeetingNumber is which meeting the NEXT session will be, so the student
 	// can see "Pertemuan ke-4" alongside their remaining quota.

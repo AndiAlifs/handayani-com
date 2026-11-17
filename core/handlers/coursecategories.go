@@ -272,12 +272,12 @@ func UpdateCourseCategory(c *gin.Context) {
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&models.CourseCategory{}).Where("id = ?", current.ID).
 			Updates(map[string]interface{}{
-				"name":       input.Name,
-				"name_en":    input.NameEn,
-				"icon":       input.Icon,
-				"tagline":    input.Tagline,
-				"tagline_en": input.TaglineEn,
-				"image_name": input.ImageName,
+				"name":              input.Name,
+				"name_en":           input.NameEn,
+				"icon":              input.Icon,
+				"tagline":           input.Tagline,
+				"tagline_en":        input.TaglineEn,
+				"image_name":        input.ImageName,
 				"quota_unit":        input.QuotaUnit,
 				"hours_per_meeting": input.HoursPerMeeting,
 				"sort_order":        input.SortOrder,

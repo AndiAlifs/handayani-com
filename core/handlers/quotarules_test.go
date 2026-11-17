@@ -14,11 +14,11 @@ func TestPlanDurationHours(t *testing.T) {
 		{"08:00", "10:00", 2},
 		{"08:00", "09:30", 1.5},
 		{"13:15", "14:00", 0.75},
-		{"08:00", "08:00", 0},  // zero-length
-		{"10:00", "08:00", 0},  // reversed: not negative hours
-		{"", "10:00", 0},       // unparseable
-		{"08:00", "", 0},       // unparseable
-		{"garbage", "x", 0},    // unparseable
+		{"08:00", "08:00", 0}, // zero-length
+		{"10:00", "08:00", 0}, // reversed: not negative hours
+		{"", "10:00", 0},      // unparseable
+		{"08:00", "", 0},      // unparseable
+		{"garbage", "x", 0},   // unparseable
 		{"00:00", "23:59", 23.98},
 	}
 	for _, c := range cases {

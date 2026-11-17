@@ -19,12 +19,12 @@ func TestValidateOffice(t *testing.T) {
 	}
 
 	bad := map[string]func(o *models.OfficeLocation){
-		"blank name":       func(o *models.OfficeLocation) { o.Name = "   " },
-		"zero radius":      func(o *models.OfficeLocation) { o.AllowedRadiusMeters = 0 },
-		"negative radius":  func(o *models.OfficeLocation) { o.AllowedRadiusMeters = -5 },
-		"latitude > 90":    func(o *models.OfficeLocation) { o.Latitude = 91 },
-		"longitude < -180": func(o *models.OfficeLocation) { o.Longitude = -181 },
-		"time not HH:MM":   func(o *models.OfficeLocation) { o.ClockInTime = "8 pagi" },
+		"blank name":        func(o *models.OfficeLocation) { o.Name = "   " },
+		"zero radius":       func(o *models.OfficeLocation) { o.AllowedRadiusMeters = 0 },
+		"negative radius":   func(o *models.OfficeLocation) { o.AllowedRadiusMeters = -5 },
+		"latitude > 90":     func(o *models.OfficeLocation) { o.Latitude = 91 },
+		"longitude < -180":  func(o *models.OfficeLocation) { o.Longitude = -181 },
+		"time not HH:MM":    func(o *models.OfficeLocation) { o.ClockInTime = "8 pagi" },
 		"time out of range": func(o *models.OfficeLocation) { o.ClockInTime = "25:00" },
 	}
 	for name, mutate := range bad {
