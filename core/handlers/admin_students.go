@@ -84,6 +84,19 @@ func AdminCreateStudent(c *gin.Context) {
 		return
 	}
 
+	// The optional first lesson is checked against the instructor's calendar
+	// BEFORE the student exists, so a clash refuses the whole request rather
+	// than leaving a student created without the lesson the manager asked for.
+	var initialDate *time.Time
+	if input.InitialScheduleDate != "" && input.InitialStartTime != "" && input.InitialEndTime != "" {
+		if d, err := parseLessonDate(input.InitialScheduleDate); err == nil {
+			initialDate = &d
+			if respondIfLessonClash(c, 0, input.InstructorID, d, input.InitialStartTime, input.InitialEndTime, 0) {
+				return
+			}
+		}
+	}
+
 	student := models.Student{
 		Name:                input.Name,
 		InstructorID:        input.InstructorID,
@@ -113,18 +126,16 @@ func AdminCreateStudent(c *gin.Context) {
 		log.Printf("create student: WhatsApp welcome send failed for student %d: %v", student.ID, err)
 	}
 
-	if input.InitialScheduleDate != "" && input.InitialStartTime != "" && input.InitialEndTime != "" {
-		if scheduledDate, err := parseLessonDate(input.InitialScheduleDate); err == nil {
-			plan := models.LearningPlan{
-				InstructorID:  input.InstructorID,
-				StudentID:     student.ID,
-				ScheduledDate: scheduledDate,
-				StartTime:     input.InitialStartTime,
-				EndTime:       input.InitialEndTime,
-				Status:        "planned",
-			}
-			database.DB.Create(&plan)
+	if initialDate != nil {
+		plan := models.LearningPlan{
+			InstructorID:  input.InstructorID,
+			StudentID:     student.ID,
+			ScheduledDate: *initialDate,
+			StartTime:     input.InitialStartTime,
+			EndTime:       input.InitialEndTime,
+			Status:        "planned",
 		}
+		database.DB.Create(&plan)
 	}
 
 	database.DB.Preload("Instructor").First(&student, student.ID)
@@ -201,6 +212,11 @@ func AdminUpdateStudent(c *gin.Context) {
 				c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
 				return
 			}
+			// The upcoming lessons move with the student, so they must fit
+			// the new instructor's calendar.
+			if respondIfInstructorMoveClashes(c, student.ID, input.InstructorID) {
+				return
+			}
 			student.InstructorID = input.InstructorID
 			instructorChanged = true
 		}
@@ -256,35 +272,6 @@ func AdminUpdateStudent(c *gin.Context) {
 
 	database.DB.Preload("Instructor").First(&student, student.ID)
 	c.JSON(http.StatusOK, gin.H{"message": "Data murid berhasil diperbarui", "data": student})
-}
-
-// respondIfLessonClash answers 409 and returns true when the student already
-// has a lesson that day overlapping start–end. Cancelled lessons free their
-// slot, and excludeID (the lesson being edited) is not compared with itself.
-//
-// The same rule the recurring form applies, so a single booking or an edit
-// cannot put two lessons on top of each other either.
-func respondIfLessonClash(c *gin.Context, studentID uint, day time.Time, start, end string, excludeID uint) bool {
-	d := day.In(time.Local)
-	dayStart := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.Local)
-	var sameDay []models.LearningPlan
-	if err := database.DB.Where(
-		"student_id = ? AND status <> ? AND id <> ? AND scheduled_date >= ? AND scheduled_date < ?",
-		studentID, "cancelled", excludeID, dayStart, dayStart.AddDate(0, 0, 1),
-	).Find(&sameDay).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal murid"})
-		return true
-	}
-	for _, other := range sameDay {
-		if lessonsOverlap(start, end, other.StartTime, other.EndTime) {
-			c.JSON(http.StatusConflict, gin.H{
-				"error": fmt.Sprintf("Bentrok dengan jadwal murid ini pukul %s–%s di hari yang sama",
-					other.StartTime, other.EndTime),
-			})
-			return true
-		}
-	}
-	return false
 }
 
 // hasOpenSession reports whether the student has a session checked in and not
@@ -395,6 +382,11 @@ func AdminReassignStudent(c *gin.Context) {
 
 	if hasOpenSession(student.ID) {
 		c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
+		return
+	}
+
+	if input.InstructorID != student.InstructorID &&
+		respondIfInstructorMoveClashes(c, student.ID, input.InstructorID) {
 		return
 	}
 
@@ -526,7 +518,7 @@ func AdminCreateLearningPlan(c *gin.Context) {
 			})
 			return
 		}
-		if respondIfLessonClash(c, student.ID, scheduledDate, input.StartTime, input.EndTime, 0) {
+		if respondIfLessonClash(c, student.ID, student.InstructorID, scheduledDate, input.StartTime, input.EndTime, 0) {
 			return
 		}
 	}
@@ -692,9 +684,10 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 		}
 	}
 	// A planned lesson must not sit on top of another of the student's that
-	// day; the lesson being edited is excluded from the comparison.
+	// day, nor of its instructor's with someone else; the lesson being edited
+	// is excluded from the comparison.
 	if plan.Status == "planned" &&
-		respondIfLessonClash(c, plan.StudentID, plan.ScheduledDate, plan.StartTime, plan.EndTime, plan.ID) {
+		respondIfLessonClash(c, plan.StudentID, plan.InstructorID, plan.ScheduledDate, plan.StartTime, plan.EndTime, plan.ID) {
 		return
 	}
 
@@ -787,34 +780,27 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		return
 	}
 
-	// The student's lessons in range, by day, for the clash check. Through the
-	// END of toDate (exclusive next midnight), and without cancelled lessons:
-	// a cancelled slot is free again, and counting it used to make that date
-	// impossible to rebook here.
-	var existing []models.LearningPlan
-	database.DB.Where(
-		"student_id = ? AND status <> ? AND scheduled_date >= ? AND scheduled_date < ?",
-		input.StudentID, "cancelled", fromDate, toDate.AddDate(0, 0, 1),
-	).Find(&existing)
-
+	// The lessons in range that can block a date: the student's and the
+	// instructor's with other students, by day. Through the END of toDate
+	// (exclusive next midnight), and without cancelled lessons: a cancelled
+	// slot is free again, and counting it used to make that date impossible
+	// to rebook here.
+	existing, err := slotLessons(student.ID, student.InstructorID, fromDate, toDate.AddDate(0, 0, 1))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal"})
+		return
+	}
 	existingByDay := make(map[string][]models.LearningPlan)
 	for _, e := range existing {
-		day := e.ScheduledDate.In(time.Local).Format("2006-01-02")
+		day := lessonDay(e)
 		existingByDay[day] = append(existingByDay[day], e)
 	}
-	// A clash is any time overlap with a lesson that day — not only an
-	// identical start time, which let 09:00–11:00 be booked on top of
-	// 08:00–20:00.
-	clashes := func(day string) bool {
-		for _, e := range existingByDay[day] {
-			if lessonsOverlap(input.StartTime, input.EndTime, e.StartTime, e.EndTime) {
-				return true
-			}
-		}
-		return false
-	}
 
-	var conflictDates []string
+	// conflictDates are every date skipped; instructorConflictDates the ones
+	// where only the instructor is busy (with another student), so the screen
+	// can say why.
+	conflictDates := []string{}
+	instructorConflictDates := []string{}
 	var createDates []time.Time
 
 	current := fromDate
@@ -828,8 +814,12 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		}
 
 		if daySet[ourDay] {
-			if day := current.Format("2006-01-02"); clashes(day) {
+			day := current.Format("2006-01-02")
+			if clash, ok := findLessonClash(student.ID, input.StartTime, input.EndTime, existingByDay[day], 0); ok {
 				conflictDates = append(conflictDates, day)
+				if !clash.SameStudent {
+					instructorConflictDates = append(instructorConflictDates, day)
+				}
 			} else {
 				createDates = append(createDates, current)
 			}
@@ -840,8 +830,9 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 	if len(conflictDates) > 0 && !input.Force {
 		c.JSON(http.StatusConflict, gin.H{
 			"error":        fmt.Sprintf("Terdapat %d jadwal yang bentrok", len(conflictDates)),
-			"conflicts":    conflictDates,
-			"would_create": len(createDates),
+			"conflicts":            conflictDates,
+			"instructor_conflicts": instructorConflictDates,
+			"would_create":         len(createDates),
 		})
 		return
 	}
@@ -893,8 +884,9 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{
 		"message":       "Jadwal berulang berhasil dibuat",
 		"created":       created,
-		"skipped":       len(conflictDates),
-		"quota_limited": quotaLimited,
+		"skipped":            len(conflictDates),
+		"skipped_instructor": len(instructorConflictDates),
+		"quota_limited":      quotaLimited,
 	})
 }
 

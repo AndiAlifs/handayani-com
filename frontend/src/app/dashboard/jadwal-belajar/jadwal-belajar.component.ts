@@ -59,6 +59,10 @@ interface BulkPayload {
 interface BulkConflict {
   payload: BulkPayload;
   dates: string[];
+  /** The subset where only the instructor is busy, with another student.
+   *  The preview cannot see those — it reads this student's lessons only —
+   *  so they first appear here. */
+  instructorDates: string[];
   wouldCreate: number;
 }
 
@@ -871,6 +875,7 @@ export class JadwalBelajarComponent implements OnInit {
           this.bulkConflict.set({
             payload,
             dates: e.error.conflicts,
+            instructorDates: Array.isArray(e.error.instructor_conflicts) ? e.error.instructor_conflicts : [],
             wouldCreate: Number(e.error.would_create) || 0,
           });
           return;
@@ -885,9 +890,14 @@ export class JadwalBelajarComponent implements OnInit {
   private bulkResultNotice(r: any): Notice {
     const created = Number(r?.created) || 0;
     const skipped = Number(r?.skipped) || 0;
+    const skippedInstructor = Number(r?.skipped_instructor) || 0;
     const limited = Number(r?.quota_limited) || 0;
     const parts = [`${created} jadwal berhasil dibuat.`];
-    if (skipped) parts.push(`${skipped} tanggal dilewati karena bentrok dengan jadwal lain murid ini.`);
+    const own = skipped - skippedInstructor;
+    if (own > 0) parts.push(`${own} tanggal dilewati karena bentrok dengan jadwal lain murid ini.`);
+    if (skippedInstructor) {
+      parts.push(`${skippedInstructor} tanggal dilewati karena instrukturnya sudah mengajar murid lain di jam itu.`);
+    }
     if (limited) parts.push(`${limited} sesi tidak dibuat karena kuota murid tidak cukup.`);
     return { text: parts.join(' '), tone: limited || !created ? 'warn' : 'ok' };
   }

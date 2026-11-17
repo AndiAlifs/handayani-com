@@ -386,7 +386,7 @@
                   <p class="banner-sub">Kuota murid sudah habis terjadwal — tidak ada sesi yang bisa ditambahkan.</p>
                 } @else if (pv.dates > 0 && (pv.unit === 'pertemuan' || pv.perLesson > 0)) {
                   <p class="banner-sub">
-                    Rentang ini: {{ pv.dates }} tanggal{{ pv.conflicts ? ', ' + pv.conflicts + ' bentrok dengan jadwal yang sudah ada' : '' }}
+                    Rentang ini: {{ pv.dates }} tanggal{{ pv.conflicts ? ', ' + pv.conflicts + ' bentrok dengan jadwal murid ini' : '' }}
                     → {{ pv.willCreate }} sesi baru.
                     @if (pv.trimmed > 0) {
                       <strong>{{ pv.trimmed }} sesi melebihi kuota dan tidak akan dibuat</strong> (yang paling akhir).
@@ -399,8 +399,14 @@
             @if (currentConflict(); as c) {
               <div class="conflict-box">
                 <p class="font-medium">
-                  {{ c.dates.length }} tanggal bentrok dengan jadwal murid ini yang sudah ada:
+                  {{ c.dates.length }} tanggal bentrok dengan jadwal yang sudah ada:
                 </p>
+                @if (c.instructorDates.length) {
+                  <p class="text-muted">
+                    {{ c.instructorDates.length === c.dates.length ? 'Semuanya' : c.instructorDates.length + ' di antaranya' }}
+                    karena instrukturnya sudah mengajar murid lain di jam itu.
+                  </p>
+                }
                 <div class="date-chips">
                   @for (d of c.dates; track d) {
                     <span class="date-chip">{{ shortDate(d) }}</span>
