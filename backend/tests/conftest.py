@@ -1,0 +1,76 @@
+"""Shared setup for the AI-service tests.
+
+Everything is hermetic: no MySQL, no Go gateway, no Gemini. Each test starts
+with the service's environment variables cleared (a developer's backend/.env is
+loaded by app.database at import time and must not leak in), an empty RAG token
+cache, no FastAPI dependency overrides, and tripwires on pymysql.connect and on
+the RAG module's HTTP client so an accidental real connection fails loudly.
+"""
+import sys
+
+import pytest
+
+from tests._py39_compat import install as _install_py39_compat
+
+
+def _ensure_pyjwt() -> None:
+    """Use the stdlib PyJWT stand-in only if the installed ``jwt`` is not PyJWT."""
+    try:
+        import jwt
+
+        if all(hasattr(jwt, name) for name in ("encode", "decode", "PyJWTError")):
+            return
+    except ImportError:
+        pass
+    from tests import _pyjwt_fallback
+
+    sys.modules["jwt"] = _pyjwt_fallback
+
+
+# Both must run before anything imports app.* (see the two modules for why).
+_install_py39_compat()
+_ensure_pyjwt()
+
+_SERVICE_ENV = (
+    "JWT_SECRET",
+    "GEMINI_API_KEY",
+    "GEMINI_MODEL",
+    "RAG_SERVICE_USERNAME",
+    "RAG_SERVICE_PASSWORD",
+    "DB_HOST",
+    "DB_PORT",
+    "DB_USER",
+    "DB_PASSWORD",
+    "DB_NAME",
+)
+
+
+class _NoNetworkHttpx:
+    """Replaces rag.httpx: a test that wants HTTP installs a MockTransport."""
+
+    from httpx import HTTPError
+
+    @staticmethod
+    def Client(**_kwargs):
+        raise AssertionError("test tried to reach the Go gateway without a fake transport")
+
+
+@pytest.fixture(autouse=True)
+def _hermetic(monkeypatch):
+    import pymysql
+
+    from app.main import app
+    from app.routers import rag
+
+    for name in _SERVICE_ENV:
+        monkeypatch.delenv(name, raising=False)
+
+    def _no_mysql(**_kwargs):
+        raise AssertionError("test tried to open a real MySQL connection")
+
+    monkeypatch.setattr(pymysql, "connect", _no_mysql)
+    monkeypatch.setattr(rag, "httpx", _NoNetworkHttpx)
+    monkeypatch.setattr(rag, "_token_cache", {"token": None, "exp": 0.0})
+    app.dependency_overrides.clear()
+    yield
+    app.dependency_overrides.clear()

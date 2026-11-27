@@ -1,0 +1,264 @@
+"""POST /api/sessions/{id}/analyze and the row <-> Session mapping."""
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app.database as database
+import app.routers.sessions as sessions
+from app.main import app
+from app.models import AiAnalysis
+from tests.fakes import FakeConnection, bearer, make_token
+
+STUB_FOCUS = "Fokus pada teknik parkir paralel dan mundur di area sempit."
+
+
+def _row(**overrides):
+    row = {
+        "id": 5,
+        "studentId": 1,
+        "studentName": "Budi Santoso",
+        "instructorId": 2,
+        "instructorName": "Pak Joko",
+        "courseId": 3,
+        "courseName": "SIM A Reguler",
+        "startTime": "2026-11-20T08:00:00",
+        "endTime": "2026-11-20T09:00:00",
+        "status": "scheduled",
+        "sessionNumber": 4,
+        "totalSessions": 10,
+        "rawNotes": None,
+        "aiStrengths": None,
+        "aiWeaknesses": None,
+        "aiNextFocus": None,
+        "aiUpsell": None,
+    }
+    row.update(overrides)
+    return row
+
+
+# ── _as_list / _row_to_session ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (None, []),
+        ('["a", "b"]', ["a", "b"]),  # PyMySQL returns JSON columns as strings
+        ("[]", []),
+        (["x"], ["x"]),
+        (("y", "z"), ["y", "z"]),
+    ],
+)
+def test_as_list(value, expected):
+    assert sessions._as_list(value) == expected
+
+
+def test_row_without_analysis_maps_to_null_ai_analysis():
+    s = sessions._row_to_session(_row())
+    assert s.aiAnalysis is None
+    assert s.model_dump(exclude={"aiAnalysis"}) == {
+        "id": 5,
+        "studentId": 1,
+        "studentName": "Budi Santoso",
+        "instructorId": 2,
+        "instructorName": "Pak Joko",
+        "courseId": 3,
+        "courseName": "SIM A Reguler",
+        "startTime": "2026-11-20T08:00:00",
+        "endTime": "2026-11-20T09:00:00",
+        "status": "scheduled",
+        "sessionNumber": 4,
+        "totalSessions": 10,
+        "rawNotes": None,
+    }
+
+
+def test_stored_empty_arrays_still_map_to_null_ai_analysis():
+    # "[]" is a truthy string; the gate must test the parsed lists.
+    row = _row(aiStrengths="[]", aiWeaknesses="[]", aiNextFocus="", aiUpsell="  ")
+    assert sessions._row_to_session(row).aiAnalysis is None
+
+
+@pytest.mark.parametrize(
+    "overrides,expected",
+    [
+        (
+            {"aiStrengths": '["Setir stabil"]'},
+            AiAnalysis(strengths=["Setir stabil"]),
+        ),
+        (
+            {"aiWeaknesses": '["Parkir"]'},
+            AiAnalysis(weaknesses=["Parkir"]),
+        ),
+        (
+            {"aiNextFocus": "Tanjakan"},
+            AiAnalysis(recommendedNextFocus="Tanjakan"),
+        ),
+        # An upsell-only analysis is real content and must not be dropped.
+        (
+            {"aiUpsell": "Tambah 3 sesi"},
+            AiAnalysis(upsellRecommendation="Tambah 3 sesi"),
+        ),
+    ],
+)
+def test_any_stored_ai_column_produces_an_analysis(overrides, expected):
+    assert sessions._row_to_session(_row(**overrides)).aiAnalysis == expected
+
+
+def test_select_doubles_percent_signs_for_pymysql_formatting():
+    # PyMySQL interpolates params with `sql % args`, so DATE_FORMAT's % must be doubled.
+    sql = sessions._SELECT + " WHERE id=%s"
+    rendered = sql % ("5",)
+    assert "DATE_FORMAT(start_time, '%Y-%m-%dT%H:%i:%s') AS startTime" in rendered
+    assert "DATE_FORMAT(end_time, '%Y-%m-%dT%H:%i:%s') AS endTime" in rendered
+    assert rendered.endswith("FROM sessions WHERE id=5")
+
+
+def test_fetch_one_queries_by_id():
+    conn = FakeConnection([("FROM sessions", [_row()])])
+    assert sessions._fetch_one(conn, 5) == _row()
+    assert conn.executed == [(sessions._SELECT + " WHERE id=%s", (5,))]
+    assert sessions._fetch_one(FakeConnection(), 6) is None
+
+
+# ── POST /api/sessions/{id}/analyze ──────────────────────────────────────────
+
+
+@pytest.fixture
+def db(monkeypatch):
+    """The real get_db over a fake connection, so commit/rollback is observable."""
+    conn = FakeConnection([("FROM sessions", [_row(sessionNumber=9)]), ("FROM ai_configs", [])])
+    monkeypatch.setattr(database, "get_connection", lambda: conn)
+    return conn
+
+
+def _analyze(session_id=5, notes="Masih ragu parkir.", token=None, **kwargs):
+    headers = bearer(token or make_token(role="instructor", user_id=2))
+    return TestClient(app).post(
+        f"/api/sessions/{session_id}/analyze", json={"rawNotes": notes}, headers=headers, **kwargs
+    )
+
+
+def test_analyze_persists_stub_analysis_and_returns_completed_session(db):
+    r = _analyze()
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["id"] == 5
+    assert body["status"] == "completed"
+    assert body["rawNotes"] == "Masih ragu parkir."
+    assert body["aiAnalysis"] == {
+        "strengths": ["Kontrol kemudi dasar", "Kepatuhan instruksi"],
+        "weaknesses": ["Perlu perbaikan pada saat parkir", "Masih ragu saat perpindahan gigi"],
+        "recommendedNextFocus": STUB_FOCUS,
+        # Session 9 of 10 is near the end of the package.
+        "upsellRecommendation": (
+            "Siswa hampir menyelesaikan paket namun masih ada kekurangan teknis. "
+            "Tawarkan paket top-up 3 sesi tambahan."
+        ),
+    }
+
+    select_sql, select_params = db.executed[0]
+    assert select_sql.endswith("FROM sessions WHERE id=%s") and select_params == (5,)
+    assert "FROM ai_configs" in db.executed[1][0]
+    [(update_sql, params)] = db.sql_matching("UPDATE sessions")
+    assert update_sql == (
+        "UPDATE sessions SET raw_notes=%(notes)s, status='completed', "
+        "ai_strengths=%(strengths)s, ai_weaknesses=%(weaknesses)s, "
+        "ai_recommended_next_focus=%(focus)s, ai_upsell_recommendation=%(upsell)s "
+        "WHERE id=%(id)s"
+    )
+    assert params == {
+        "notes": "Masih ragu parkir.",
+        "strengths": json.dumps(["Kontrol kemudi dasar", "Kepatuhan instruksi"]),
+        "weaknesses": json.dumps(["Perlu perbaikan pada saat parkir", "Masih ragu saat perpindahan gigi"]),
+        "focus": STUB_FOCUS,
+        "upsell": body["aiAnalysis"]["upsellRecommendation"],
+        "id": 5,
+    }
+    update_sql % params  # every named placeholder has a value
+    assert (db.commits, db.rollbacks, db.closed) == (1, 0, True)
+
+
+def test_analyze_uses_stored_ai_settings(monkeypatch, db):
+    db.results[1] = (
+        "FROM ai_configs",
+        [{"chat_enabled": 0, "model": "gemini-db", "api_key": "db-key", "persona": "", "contact_info": ""}],
+    )
+    seen = {}
+
+    def fake_analyze(current, notes, cfg):
+        seen.update(current=current, notes=notes, cfg=cfg)
+        return AiAnalysis(strengths=["Rem halus"], recommendedNextFocus="Tanjakan")
+
+    monkeypatch.setattr(sessions, "analyze_session_notes", fake_analyze)
+    r = _analyze(notes="Catatan baru")
+
+    assert r.status_code == 200
+    assert r.json()["aiAnalysis"] == {
+        "strengths": ["Rem halus"],
+        "weaknesses": [],
+        "recommendedNextFocus": "Tanjakan",
+        "upsellRecommendation": None,
+    }
+    assert (seen["cfg"].api_key, seen["cfg"].model) == ("db-key", "gemini-db")
+    assert seen["notes"] == "Catatan baru"
+    assert seen["current"].sessionNumber == 9
+    [(_, params)] = db.sql_matching("UPDATE sessions")
+    assert (params["weaknesses"], params["upsell"]) == ("[]", None)
+
+
+def test_analyze_overwrites_previous_analysis_in_response(db):
+    db.results[0] = (
+        "FROM sessions",
+        [_row(rawNotes="lama", aiStrengths='["lama"]', aiNextFocus="lama", status="completed")],
+    )
+    body = _analyze(notes="baru").json()
+    assert body["rawNotes"] == "baru"
+    assert body["aiAnalysis"]["strengths"] == ["Kontrol kemudi dasar", "Kepatuhan instruksi"]
+
+
+def test_analyze_unknown_session_is_404_and_rolls_back(db):
+    db.results[0] = ("FROM sessions", [])
+    r = _analyze(session_id=999)
+    assert (r.status_code, r.json()) == (404, {"detail": "Session not found"})
+    assert db.sql_matching("UPDATE") == []
+    assert (db.commits, db.rollbacks, db.closed) == (0, 1, True)
+
+
+def test_analyze_db_error_rolls_back_and_propagates(db):
+    import pymysql
+
+    db.results.insert(0, ("UPDATE sessions", pymysql.err.OperationalError(2013, "Lost connection")))
+    with pytest.raises(pymysql.err.OperationalError):
+        _analyze()
+    assert (db.commits, db.rollbacks, db.closed) == (0, 1, True)
+
+
+@pytest.mark.parametrize(
+    "token,detail",
+    [
+        (None, "Not authenticated"),
+        ("garbage", "Invalid or expired token"),
+        (make_token(exp_in=-5), "Invalid or expired token"),
+        (make_token(secret="not-the-shared-secret"), "Invalid or expired token"),
+    ],
+)
+def test_analyze_requires_a_valid_token(db, token, detail):
+    headers = bearer(token) if token else {}
+    r = TestClient(app).post("/api/sessions/5/analyze", json={"rawNotes": "x"}, headers=headers)
+    assert (r.status_code, r.json()) == (401, {"detail": detail})
+    assert db.sql_matching("UPDATE") == []
+
+
+def test_analyze_accepts_any_role(db):
+    for role in ("employee", "manager", "instructor"):
+        assert _analyze(token=make_token(role=role)).status_code == 200
+
+
+def test_analyze_validates_path_and_body(db):
+    client = TestClient(app)
+    headers = bearer(make_token())
+    assert client.post("/api/sessions/abc/analyze", json={"rawNotes": "x"}, headers=headers).status_code == 422
+    assert client.post("/api/sessions/5/analyze", json={}, headers=headers).status_code == 422
