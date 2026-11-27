@@ -136,3 +136,22 @@ def test_sdk_error_degrades_to_stub(monkeypatch):
 def test_missing_sdk_degrades_to_stub(monkeypatch):
     block_genai(monkeypatch)
     assert analyze_session_notes(_session(8), "n", _cfg()) == _stub_for(8)
+
+
+def test_bare_string_for_a_list_becomes_one_item(monkeypatch):
+    # Gemini sometimes answers a one-item list with a bare string. list() on
+    # it used to save one character per bullet.
+    install_fake_genai(
+        monkeypatch,
+        text=json.dumps({"strengths": "Kontrol setir baik", "weaknesses": "  ", "recommendedNextFocus": "Parkir"}),
+    )
+    out = analyze_session_notes(_session(2), "catatan", _cfg())
+    assert out.strengths == ["Kontrol setir baik"]
+    assert out.weaknesses == []
+    assert out.recommendedNextFocus == "Parkir"
+
+
+@pytest.mark.parametrize("value", [5, {"a": 1}, True])
+def test_non_list_strengths_still_degrade_to_stub(monkeypatch, value):
+    install_fake_genai(monkeypatch, text=json.dumps({"strengths": value}))
+    assert analyze_session_notes(_session(9), "catatan", _cfg()) == _stub_for(9)

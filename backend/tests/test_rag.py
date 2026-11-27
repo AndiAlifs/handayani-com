@@ -437,3 +437,40 @@ def test_knowledge_sync_db_failure_rolls_back(monkeypatch):
     with pytest.raises(pymysql.err.OperationalError):
         TestClient(app).get("/api/rag/knowledge-sync")
     assert (conn.commits, conn.rollbacks, conn.closed) == (0, 1, True)
+
+
+@pytest.mark.parametrize("body", [b"[]", b"null", b'"token"'], ids=["array", "null", "string"])
+def test_login_body_that_is_not_an_object_has_no_token(body):
+    # Raw bytes: httpx's json=None would send an empty body, not "null".
+    go = FakeGo({LOGIN: httpx.Response(200, content=body, headers={"content-type": "application/json"})})
+    with _client(go) as cx:
+        assert rag._service_token(cx, "u", "p") is None
+    assert rag._token_cache == {"token": None, "exp": 0.0}
+
+
+@pytest.mark.parametrize("body", [b"[]", b"null"], ids=["array", "null"])
+def test_instructor_body_that_is_not_an_object_degrades(monkeypatch, service_account, body):
+    # Valid JSON that is not an object used to raise AttributeError past the
+    # handler and fail the whole sync.
+    _install_go(
+        monkeypatch,
+        {
+            LOGIN: httpx.Response(200, json={"token": "t"}),
+            INSTRUCTORS_GET: httpx.Response(200, content=body, headers={"content-type": "application/json"}),
+        },
+    )
+    assert rag._instructor_chunks() == []
+
+
+def test_relogin_without_token_omits_section_without_bearer_none(monkeypatch, service_account, caplog):
+    monkeypatch.setattr(rag, "_token_cache", {"token": "stale", "exp": time.time() + 3600})
+    go = _install_go(
+        monkeypatch,
+        {LOGIN: httpx.Response(200, json={}), INSTRUCTORS_GET: httpx.Response(401, json={"error": "expired"})},
+    )
+    with caplog.at_level(logging.WARNING, logger=rag.logger.name):
+        assert rag._instructor_chunks() == []
+    assert "re-login" in caplog.text and "returned no token" in caplog.text
+    # One request with the stale token, none with "Bearer None".
+    [only] = go.calls(*INSTRUCTORS_GET)
+    assert only.headers["Authorization"] == "Bearer stale"

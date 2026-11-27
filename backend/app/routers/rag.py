@@ -127,7 +127,10 @@ def _service_token(cx: httpx.Client, user: str, pwd: str) -> Optional[str]:
         json={"username": user, "password": pwd, "remember_me": True},
     )
     resp.raise_for_status()
-    token = resp.json().get("token")
+    body = resp.json()
+    # A body that is valid JSON but not an object has no token; .get on it
+    # used to raise AttributeError, which nothing caught.
+    token = body.get("token") if isinstance(body, dict) else None
     if token:
         # Go issues a 7-day token for remember_me; refresh well before then.
         _token_cache["token"] = token
@@ -156,9 +159,19 @@ def _instructor_chunks() -> list[KbChunk]:
             if resp.status_code == 401:  # stale token — re-login once
                 _token_cache["token"] = None
                 token = _service_token(cx, user, pwd)
+                if not token:
+                    # Not "Bearer None" and a misleading 401 in the log.
+                    logger.warning(
+                        "RAG instructor section omitted: service-account re-login to %s returned no token",
+                        GO_BACKEND_URL,
+                    )
+                    return []
                 resp = cx.get(url, headers=headers | {"Authorization": f"Bearer {token}"})
             resp.raise_for_status()
-            rows = resp.json().get("data") or []
+            body = resp.json()
+            # Valid JSON that is not an object ([] or null) degrades like any
+            # other bad answer instead of crashing the whole sync.
+            rows = (body.get("data") if isinstance(body, dict) else None) or []
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         # Silent degradation is intentional, but log so a misconfigured service
         # account (e.g. a non-manager → HTTP 403) is diagnosable rather than

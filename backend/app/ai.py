@@ -46,6 +46,22 @@ def _stub(session: Session, raw_notes: str) -> AiAnalysis:
     )
 
 
+def _as_list(value) -> list:
+    """A model field that should be a list of strings, as one.
+
+    Gemini sometimes answers a one-item list with a bare string. ``list()`` on
+    that string split it into single characters, which were then saved to
+    sessions.ai_* and shown as one letter per bullet. Anything else that is
+    not a list (null, a number, an object) is still unusable output: it raises,
+    and the caller degrades to the deterministic stub as before.
+    """
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    raise TypeError(f"expected a list, got {type(value).__name__}")
+
+
 def analyze_session_notes(
     session: Session, raw_notes: str, cfg: AIConfig | None = None
 ) -> AiAnalysis:
@@ -80,8 +96,8 @@ def analyze_session_notes(
         if isinstance(upsell, str) and upsell.strip().lower() in ("null", "none", ""):
             upsell = None
         return AiAnalysis(
-            strengths=list(data.get("strengths", [])),
-            weaknesses=list(data.get("weaknesses", [])),
+            strengths=_as_list(data.get("strengths", [])),
+            weaknesses=_as_list(data.get("weaknesses", [])),
             recommendedNextFocus=data.get("recommendedNextFocus", ""),
             upsellRecommendation=upsell,
         )
