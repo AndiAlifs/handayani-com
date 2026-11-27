@@ -207,7 +207,7 @@ func CreateOptOut(c *gin.Context) {
 
 // DeleteOptOut subscribes a number back in.
 func DeleteOptOut(c *gin.Context) {
-	if err := database.DB.Delete(&models.WhatsAppOptOut{}, c.Param("id")).Error; err != nil {
+	if err := deleteByIDParam(c, &models.WhatsAppOptOut{}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus"})
 		return
 	}

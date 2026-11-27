@@ -181,8 +181,12 @@ func sanitizeHeaderFilename(name string) string {
 }
 
 // findMaterialFile loads a file row by its path parameter.
-func findMaterialFile(id string) (models.MaterialFile, bool) {
+func findMaterialFile(rawID string) (models.MaterialFile, bool) {
 	var file models.MaterialFile
+	id, ok := parseID(rawID) // never the raw string: see idParam
+	if !ok {
+		return file, false
+	}
 	if err := database.DB.First(&file, id).Error; err != nil {
 		return file, false
 	}
@@ -194,7 +198,7 @@ func findMaterialFile(id string) (models.MaterialFile, bool) {
 // AdminUploadMaterialFile attaches a pre-read file to a curriculum item.
 func AdminUploadMaterialFile(c *gin.Context) {
 	var material models.CourseMaterial
-	if err := database.DB.First(&material, c.Param("id")).Error; err != nil {
+	if err := firstByIDParam(c, &material).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Materi tidak ditemukan"})
 		return
 	}
@@ -338,7 +342,7 @@ func AdminCreateMaterial(c *gin.Context) {
 // AdminUpdateMaterial edits a curriculum item.
 func AdminUpdateMaterial(c *gin.Context) {
 	var material models.CourseMaterial
-	if err := database.DB.First(&material, c.Param("id")).Error; err != nil {
+	if err := firstByIDParam(c, &material).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Materi tidak ditemukan"})
 		return
 	}

@@ -2,9 +2,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +29,11 @@ func setupLeadDB(t *testing.T) *gorm.DB {
 		&models.WhatsAppMessageLog{}, &models.WhatsAppOptOut{}, &models.WhatsAppSendPolicy{},
 		&models.WhatsAppSession{}); err != nil {
 		t.Fatal(err)
+	}
+	// One connection: each new connection to ":memory:" is a new, empty
+	// database, and the parallel tests below would otherwise open several.
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDB.SetMaxOpenConns(1)
 	}
 	database.DB = db
 	// The limiter is process-global; a previous test's sign-ups must not
@@ -351,5 +358,94 @@ func TestPublicCreateLeadHonoursOptOut(t *testing.T) {
 	var msg models.WhatsAppMessageLog
 	if err := db.First(&msg).Error; err != nil || msg.Status != statusBlocked {
 		t.Errorf("want one blocked log row, got %+v (%v)", msg, err)
+	}
+}
+
+// postLeadsAtOnce fires bodies concurrently and returns the status codes.
+func postLeadsAtOnce(t *testing.T, bodies []string) []int {
+	t.Helper()
+	codes := make([]int, len(bodies))
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i, body := range bodies {
+		wg.Add(1)
+		go func(i int, body string) {
+			defer wg.Done()
+			<-start
+			codes[i], _ = postLead(t, body)
+		}(i, body)
+	}
+	close(start)
+	wg.Wait()
+	return codes
+}
+
+// The same number sent many times at once is still one card and one
+// greeting: the lookup and the write happen as one step.
+func TestPublicCreateLeadParallelSameNumberGreetsOnce(t *testing.T) {
+	db := setupLeadDB(t)
+	enableLeadWelcome(t, db)
+	bodies := make([]string, 8)
+	for i := range bodies {
+		bodies[i] = `{"name":"Budi","whatsapp":"081234567890"}`
+	}
+	for i, code := range postLeadsAtOnce(t, bodies) {
+		if code != http.StatusCreated {
+			t.Errorf("request %d: got %d, want 201", i, code)
+		}
+	}
+	var leads, greetings int64
+	db.Model(&models.StudentCrm{}).Count(&leads)
+	db.Model(&models.WhatsAppMessageLog{}).Where("context = ?", NotifyLeadWelcome).Count(&greetings)
+	if leads != 1 || greetings != 1 {
+		t.Errorf("got %d lead(s) and %d greeting(s), want 1 and 1", leads, greetings)
+	}
+	var lead models.StudentCrm
+	db.First(&lead)
+	if n := strings.Count(lead.Notes, "Mendaftar lagi"); n != len(bodies)-1 {
+		t.Errorf("notes record %d repeat sign-ups, want %d:\n%s", n, len(bodies)-1, lead.Notes)
+	}
+}
+
+// Requests sent together cannot spend more than the IP's budget between
+// them: the budget is checked and spent in the same step as the write.
+func TestPublicCreateLeadParallelRespectsBudget(t *testing.T) {
+	db := setupLeadDB(t)
+	bodies := make([]string, maxLeadSignupsPerHour+6)
+	for i := range bodies {
+		bodies[i] = fmt.Sprintf(`{"name":"Budi","whatsapp":"0812345678%02d"}`, i)
+	}
+	created := 0
+	for _, code := range postLeadsAtOnce(t, bodies) {
+		switch code {
+		case http.StatusCreated:
+			created++
+		case http.StatusTooManyRequests:
+		default:
+			t.Errorf("unexpected status %d", code)
+		}
+	}
+	var leads int64
+	db.Model(&models.StudentCrm{}).Count(&leads)
+	if created != maxLeadSignupsPerHour || leads != int64(maxLeadSignupsPerHour) {
+		t.Errorf("%d accepted and %d saved, want %d of each", created, leads, maxLeadSignupsPerHour)
+	}
+}
+
+// A lookup that fails is not "no open lead": it must not create a card (and
+// greet) that may duplicate one already there.
+func TestSaveLeadSignupLookupErrorWritesNothing(t *testing.T) {
+	db := setupLeadDB(t)
+	if err := db.Migrator().RenameColumn(&models.StudentCrm{}, "status", "state"); err != nil {
+		t.Skip("cannot break the lookup on this sqlite build: ", err)
+	}
+	_, created, status := saveLeadSignup("10.9.9.9", "Budi", "6281234567890", 0, "", time.Now())
+	if status != http.StatusInternalServerError || created {
+		t.Errorf("got status %d created %v, want 500 and nothing created", status, created)
+	}
+	var leads int64
+	db.Table("students_crm").Count(&leads)
+	if leads != 0 {
+		t.Errorf("a failed lookup wrote %d lead(s)", leads)
 	}
 }

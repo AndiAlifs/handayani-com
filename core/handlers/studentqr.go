@@ -77,7 +77,7 @@ type studentLinkResponse struct {
 // rows created before this feature (or outside the API) still yield a link.
 func loadStudentForLink(c *gin.Context) (models.Student, bool) {
 	var student models.Student
-	if err := database.DB.First(&student, c.Param("id")).Error; err != nil {
+	if err := firstByIDParam(c, &student).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
 		return student, false
 	}
@@ -127,7 +127,7 @@ func AdminResendStudentLink(c *gin.Context) {
 // distinct columns.
 func AdminRotateStudentToken(c *gin.Context) {
 	var student models.Student
-	if err := database.DB.First(&student, c.Param("id")).Error; err != nil {
+	if err := firstByIDParam(c, &student).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
 		return
 	}

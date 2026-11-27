@@ -152,7 +152,10 @@ type UpdateLeaveInput struct {
 
 func UpdateLeaveStatus(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 	var input UpdateLeaveInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -342,7 +345,10 @@ type UpdateEmployeeInput struct {
 
 func UpdateEmployee(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 	var input UpdateEmployeeInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -453,7 +459,10 @@ func UpdateEmployee(c *gin.Context) {
 
 func DeleteEmployee(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
@@ -754,7 +763,10 @@ type UpdateClockInStatusInput struct {
 
 func UpdateClockInStatus(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 	var input UpdateClockInStatusInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

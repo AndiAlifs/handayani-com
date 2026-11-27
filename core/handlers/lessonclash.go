@@ -37,6 +37,14 @@ var errBookingRefused = errors.New("booking refused")
 // is no longer theirs.
 const instructorChangedText = "Instruktur murid ini baru saja diganti. Muat ulang halaman lalu coba lagi."
 
+// initialLessonIncompleteText refuses a new student's first lesson sent with
+// only some of its date, start and end.
+const initialLessonIncompleteText = "Jadwal pertama perlu tanggal, jam mulai dan jam selesai sekaligus (atau kosongkan ketiganya)"
+
+// archivedStudentText refuses a lesson for an archived student: they cannot
+// open a session, so the lesson could only ever turn into a missed one.
+const archivedStudentText = "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."
+
 // respondBookingFailure finishes a handler whose locked booking returned err:
 // a refusal has already been written, anything else is a 500 with msg.
 func respondBookingFailure(c *gin.Context, err error, msg string) {
@@ -157,6 +165,20 @@ func instructorMoveClashes(moving, theirs []models.LearningPlan) []string {
 	}
 	sort.Strings(days)
 	return days
+}
+
+// lessonOwesReminder reports whether an edit from before to after must clear
+// reminder_sent. A lesson moved to another day or start time is owed a fresh
+// reminder: one already sent named the old slot. So is a lesson put back on
+// the calendar (a cancelled one reinstated): a reminder sent before it was
+// cancelled was for a lesson that, as far as the student knows, is off.
+func lessonOwesReminder(before, after models.LearningPlan) bool {
+	if after.Status != "planned" {
+		return false
+	}
+	return before.Status != "planned" ||
+		!after.ScheduledDate.Equal(before.ScheduledDate) ||
+		after.StartTime != before.StartTime
 }
 
 // lessonDay is a lesson's calendar day in local time, the key every clash

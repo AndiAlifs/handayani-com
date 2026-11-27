@@ -1,14 +1,19 @@
 package handlers
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"handayani-core/database"
 	"handayani-core/models"
 
+	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -111,5 +116,78 @@ func TestInstructorMoveClashes(t *testing.T) {
 	}
 	if got := instructorMoveClashes(moving, nil); len(got) != 0 {
 		t.Errorf("an instructor with no lessons cannot clash, got %v", got)
+	}
+}
+
+func TestLessonOwesReminder(t *testing.T) {
+	base := lesson(1, 10, 7, "2027-03-12", "09:00", "10:00", "planned")
+	with := func(f func(p *models.LearningPlan)) models.LearningPlan {
+		p := base
+		f(&p)
+		return p
+	}
+	cases := []struct {
+		name          string
+		before, after models.LearningPlan
+		want          bool
+	}{
+		{"nothing changed", base, base, false},
+		{"only lengthened", base, with(func(p *models.LearningPlan) { p.EndTime = "11:00" }), false},
+		{"moved to another day", base, with(func(p *models.LearningPlan) {
+			p.ScheduledDate = lesson(0, 0, 0, "2027-03-13", "", "", "").ScheduledDate
+		}), true},
+		{"moved to another start", base, with(func(p *models.LearningPlan) { p.StartTime = "08:00" }), true},
+		{"cancelled lesson reinstated in place", with(func(p *models.LearningPlan) { p.Status = "cancelled" }), base, true},
+		{"cancelled and moved", base, with(func(p *models.LearningPlan) {
+			p.Status, p.StartTime = "cancelled", "08:00"
+		}), false},
+		{"marked completed", base, with(func(p *models.LearningPlan) { p.Status = "completed" }), false},
+	}
+	for _, tc := range cases {
+		if got := lessonOwesReminder(tc.before, tc.after); got != tc.want {
+			t.Errorf("%s: lessonOwesReminder = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestBoolCount(t *testing.T) {
+	if n := boolCount(); n != 0 {
+		t.Errorf("boolCount() = %d", n)
+	}
+	if n := boolCount(true, false, true); n != 2 {
+		t.Errorf("boolCount(true, false, true) = %d, want 2", n)
+	}
+}
+
+// A first lesson sent with only some of its fields is refused before any
+// lookup, rather than the student being created without it.
+func TestAdminCreateStudentRefusesPartialFirstLesson(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := database.DB
+	database.DB = db
+	t.Cleanup(func() { database.DB = prev })
+
+	base := `"name":"Uji","instructor_id":5,"total_quota_hours":4,"whatsapp":"081299990000","gender":"male"`
+	for _, extra := range []string{
+		`"initial_schedule_date":"2027-03-10"`,
+		`"initial_schedule_date":"2027-03-10","initial_start_time":"09:00"`,
+		`"initial_start_time":"09:00","initial_end_time":"10:00"`,
+		`"initial_end_time":"10:00"`,
+	} {
+		r := gin.New()
+		r.POST("/students", AdminCreateStudent)
+		req := httptest.NewRequest(http.MethodPost, "/students", strings.NewReader("{"+base+","+extra+"}"))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		var out struct{ Error string }
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		if w.Code != http.StatusBadRequest || out.Error != initialLessonIncompleteText {
+			t.Errorf("%s: got %d %q, want 400 %q", extra, w.Code, out.Error, initialLessonIncompleteText)
+		}
 	}
 }

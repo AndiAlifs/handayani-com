@@ -13,11 +13,13 @@ package handlers
 // fast as it likes. Each guard below answers one of those.
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -25,6 +27,7 @@ import (
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 const (
@@ -39,6 +42,17 @@ const (
 )
 
 var leadSignupLimiter = newAttemptLimiter(time.Hour, maxLeadSignupsPerHour)
+
+// leadSignupMu makes "is this IP over its budget, is there an open lead for
+// this number, write" one step. Checked and written separately, parallel
+// requests all passed the budget check and all found no open lead, so one
+// script could greet the same stranger once per request. The gateway runs as
+// one process, and sign-ups are rare enough that one lock for all of them
+// costs nothing; the greeting is sent after it is released.
+var leadSignupMu sync.Mutex
+
+const leadSaveFailedText = "Gagal menyimpan pendaftaran. Coba lagi atau hubungi kami lewat WhatsApp."
+const leadRateLimitText = "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti atau hubungi kami lewat WhatsApp."
 
 // leadNamePattern allows letters (any script, with combining marks), spaces
 // and the punctuation real names use. No digits, slashes or colons: the name
@@ -126,8 +140,10 @@ func appendLeadNote(existing, line string) string {
 // whether a number is already in CRM.
 func PublicCreateLead(c *gin.Context) {
 	ip := c.ClientIP()
+	// Cheap early answer for an IP already over budget; the authoritative
+	// check is repeated under leadSignupMu.
 	if leadSignupLimiter.blocked(ip) {
-		c.JSON(http.StatusTooManyRequests, gin.H{"error": "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti atau hubungi kami lewat WhatsApp."})
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": leadRateLimitText})
 		return
 	}
 
@@ -168,7 +184,39 @@ func PublicCreateLead(c *gin.Context) {
 		courseID, courseName = int(course.ID), leadCourseLabel(course)
 	}
 
-	now := time.Now()
+	lead, created, status := saveLeadSignup(ip, name, phone, courseID, courseName, time.Now())
+	switch status {
+	case http.StatusTooManyRequests:
+		c.JSON(status, gin.H{"error": leadRateLimitText})
+		return
+	case http.StatusInternalServerError:
+		c.JSON(status, gin.H{"error": leadSaveFailedText})
+		return
+	}
+	if !created {
+		// A repeat sign-up added to the card staff already have, and is not
+		// greeted again.
+		c.JSON(http.StatusCreated, gin.H{"ok": true, "messageQueued": false})
+		return
+	}
+
+	// Best-effort, like every notification: the lead is saved whether or not
+	// WhatsApp is up, and a failed send shows in the message log.
+	queued := NotifyLeadSignup(lead)
+	c.JSON(http.StatusCreated, gin.H{"ok": true, "messageQueued": queued})
+}
+
+// saveLeadSignup is the part of a sign-up that must happen one at a time:
+// the IP's budget, the open-lead lookup, and the write. It returns the lead,
+// whether it is new (and so owed a greeting), and 0 on success or the HTTP
+// status to answer with.
+func saveLeadSignup(ip, name, phone string, courseID int, courseName string, now time.Time) (models.StudentCrm, bool, int) {
+	leadSignupMu.Lock()
+	defer leadSignupMu.Unlock()
+
+	if leadSignupLimiter.blocked(ip) {
+		return models.StudentCrm{}, false, http.StatusTooManyRequests
+	}
 
 	// One open lead per number. Signing up again adds a line to the card
 	// staff are already working instead of a second card, and does not
@@ -177,7 +225,8 @@ func PublicCreateLead(c *gin.Context) {
 	var existing models.StudentCrm
 	err := database.DB.Where("phone IN ? AND status = ?", whatsAppLookupVariants(phone), "lead").
 		Order("id DESC").First(&existing).Error
-	if err == nil {
+	switch {
+	case err == nil:
 		updates := map[string]interface{}{
 			"notes": appendLeadNote(existing.Notes, leadSignupNote(now, true, courseName)),
 		}
@@ -189,12 +238,15 @@ func PublicCreateLead(c *gin.Context) {
 		if err := database.DB.Model(&models.StudentCrm{}).Where("id = ?", existing.ID).
 			Updates(updates).Error; err != nil {
 			log.Printf("[leads] updating lead %d failed: %v", existing.ID, err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan pendaftaran. Coba lagi atau hubungi kami lewat WhatsApp."})
-			return
+			return models.StudentCrm{}, false, http.StatusInternalServerError
 		}
 		_ = leadSignupLimiter.exceeded(ip) // spend one sign-up from this IP's budget
-		c.JSON(http.StatusCreated, gin.H{"ok": true, "messageQueued": false})
-		return
+		return existing, false, 0
+	case !errors.Is(err, gorm.ErrRecordNotFound):
+		// Not "no open lead": a lookup that failed. Creating a card here
+		// would duplicate one that may exist and greet the number again.
+		log.Printf("[leads] looking up an open lead failed: %v", err)
+		return models.StudentCrm{}, false, http.StatusInternalServerError
 	}
 
 	lead := models.StudentCrm{
@@ -210,13 +262,8 @@ func PublicCreateLead(c *gin.Context) {
 		"name", "phone", "course_id", "course_name", "status", "progress_score", "notes", "source",
 	).Create(&lead).Error; err != nil {
 		log.Printf("[leads] creating lead failed: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan pendaftaran. Coba lagi atau hubungi kami lewat WhatsApp."})
-		return
+		return models.StudentCrm{}, false, http.StatusInternalServerError
 	}
 	_ = leadSignupLimiter.exceeded(ip) // spend one sign-up from this IP's budget
-
-	// Best-effort, like every notification: the lead is saved whether or not
-	// WhatsApp is up, and a failed send shows in the message log.
-	queued := NotifyLeadSignup(lead)
-	c.JSON(http.StatusCreated, gin.H{"ok": true, "messageQueued": queued})
+	return lead, true, 0
 }

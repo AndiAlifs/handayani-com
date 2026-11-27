@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ==================== INPUT STRUCTS ====================
@@ -78,6 +79,15 @@ func AdminCreateStudent(c *gin.Context) {
 		return
 	}
 
+	start, end := input.InitialStartTime, input.InitialEndTime
+	// The first lesson is all three fields or none. A date without its times
+	// (or times without a date) used to be ignored, creating the student with
+	// no lesson while the caller believed one was booked.
+	if given := boolCount(input.InitialScheduleDate != "", start != "", end != ""); given != 0 && given != 3 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": initialLessonIncompleteText})
+		return
+	}
+
 	var instructor models.User
 	if err := database.DB.Where("id = ? AND role = ?", input.InstructorID, "instructor").First(&instructor).Error; err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan"})
@@ -101,8 +111,7 @@ func AdminCreateStudent(c *gin.Context) {
 	// before anything is written. A date that does not parse is an error now,
 	// not a lesson silently dropped.
 	var initialDate *time.Time
-	start, end := input.InitialStartTime, input.InitialEndTime
-	if input.InitialScheduleDate != "" && start != "" && end != "" {
+	if input.InitialScheduleDate != "" {
 		d, err := parseLessonDate(input.InitialScheduleDate)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Format initial_schedule_date harus YYYY-MM-DD"})
@@ -205,7 +214,10 @@ func AdminGetStudents(c *gin.Context) {
 }
 
 func AdminUpdateStudent(c *gin.Context) {
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var input AdminUpdateStudentInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -241,11 +253,8 @@ func AdminUpdateStudent(c *gin.Context) {
 		if input.InstructorID != student.InstructorID {
 			// The same rules as AdminReassignStudent, because the murid edit
 			// form changes the instructor through here. It used to swap the
-			// instructor and leave every booked lesson with the old one.
-			if hasOpenSession(student.ID) {
-				c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
-				return
-			}
+			// instructor and leave every booked lesson with the old one. The
+			// open-session check runs under the lock, in moveStudentTx.
 			previousInstructor = student.InstructorID
 			student.InstructorID = input.InstructorID
 			instructorChanged = true
@@ -286,26 +295,27 @@ func AdminUpdateStudent(c *gin.Context) {
 		locks = []uint{previousInstructor, student.InstructorID}
 	}
 	if err := withInstructorLocks(locks, func(tx *gorm.DB) error {
-		if instructorChanged && respondIfInstructorMoveClashes(c, tx, student.ID, student.InstructorID) {
-			return errBookingRefused
+		if instructorChanged {
+			if err := moveStudentTx(c, tx, student.ID, previousInstructor, student.InstructorID); err != nil {
+				return err
+			}
 		}
 		// The profile columns only. A full-row Save from the copy read at the
 		// top would also write back the balance as it was then, erasing a
 		// deduction made by a session that closed while this request ran.
-		if err := tx.Model(&models.Student{}).Where("id = ?", student.ID).Updates(map[string]interface{}{
+		// instructor_id and course_id are written only when this request
+		// changes them: written back from that copy, they would undo a move
+		// or a course change saved while the form was open.
+		updates := map[string]interface{}{
 			"name":          student.Name,
 			"whats_app":     student.WhatsApp,
 			"gender":        student.Gender,
 			"meeting_point": student.MeetingPoint,
-			"instructor_id": student.InstructorID,
-			"course_id":     student.CourseID,
-		}).Error; err != nil {
-			return err
 		}
-		if !instructorChanged {
-			return nil
+		if input.CourseID != nil {
+			updates["course_id"] = student.CourseID
 		}
-		return moveFuturePlansTx(tx, student.ID, student.InstructorID)
+		return tx.Model(&models.Student{}).Where("id = ?", student.ID).Updates(updates).Error
 	}); err != nil {
 		respondBookingFailure(c, err, "Gagal memperbarui data murid")
 		return
@@ -315,15 +325,69 @@ func AdminUpdateStudent(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Data murid berhasil diperbarui", "data": student})
 }
 
-// hasOpenSession reports whether the student has a session checked in and not
-// yet checked out. Such a session belongs to the instructor who opened it, so
-// the student cannot change instructor until it is closed.
-func hasOpenSession(studentID uint) bool {
+// boolCount is how many of bs are true.
+func boolCount(bs ...bool) int {
+	n := 0
+	for _, b := range bs {
+		if b {
+			n++
+		}
+	}
+	return n
+}
+
+// hasOpenSessionIn reports whether the student has a session checked in and
+// not yet checked out, read through db. Such a session belongs to the
+// instructor who opened it, so the student cannot change instructor until it
+// is closed.
+func hasOpenSessionIn(db *gorm.DB, studentID uint) (bool, error) {
 	var open int64
-	database.DB.Model(&models.StudentSession{}).
+	err := db.Model(&models.StudentSession{}).
 		Where("student_id = ? AND check_out_time IS NULL", studentID).
-		Count(&open)
-	return open > 0
+		Count(&open).Error
+	return open > 0, err
+}
+
+// moveStudentTx moves a student from instructor from to instructor to, with
+// their upcoming lessons. Call it under withInstructorLocks of both, with the
+// lock's transaction; a refusal is written to c and returned as
+// errBookingRefused.
+//
+// Everything is decided on a fresh read made under the locks. The handler's
+// own read came before them, so a move committed in between would mean the
+// lock held is the wrong old instructor's, and a lesson booked on the
+// instructor in between could be carried to the new one unchecked. The
+// student row is read FOR UPDATE, which also holds off a session opening for
+// them (its insert must lock the same row) until the move commits.
+func moveStudentTx(c *gin.Context, tx *gorm.DB, studentID, from, to uint) error {
+	var fresh models.Student
+	q := tx.Select("id", "instructor_id")
+	if tx.Dialector.Name() == "mysql" {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := q.First(&fresh, studentID).Error; err != nil {
+		return err
+	}
+	if fresh.InstructorID != from {
+		c.JSON(http.StatusConflict, gin.H{"error": instructorChangedText})
+		return errBookingRefused
+	}
+	open, err := hasOpenSessionIn(tx, studentID)
+	if err != nil {
+		return err
+	}
+	if open {
+		c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
+		return errBookingRefused
+	}
+	if respondIfInstructorMoveClashes(c, tx, studentID, to) {
+		return errBookingRefused
+	}
+	if err := tx.Model(&models.Student{}).Where("id = ?", studentID).
+		Update("instructor_id", to).Error; err != nil {
+		return err
+	}
+	return moveFuturePlansTx(tx, studentID, to)
 }
 
 // moveFuturePlansTx hands a student's upcoming planned lessons to their new
@@ -333,7 +397,10 @@ func moveFuturePlansTx(tx *gorm.DB, studentID, instructorID uint) error {
 }
 
 func AdminAdjustStudentQuota(c *gin.Context) {
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var input AdjustQuotaInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -364,7 +431,10 @@ func AdminAdjustStudentQuota(c *gin.Context) {
 }
 
 func AdminArchiveStudent(c *gin.Context) {
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var student models.Student
 	if err := database.DB.First(&student, id).Error; err != nil {
@@ -397,7 +467,10 @@ func AdminArchiveStudent(c *gin.Context) {
 }
 
 func AdminReassignStudent(c *gin.Context) {
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var input AdminReassignStudentInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -417,27 +490,19 @@ func AdminReassignStudent(c *gin.Context) {
 		return
 	}
 
-	if hasOpenSession(student.ID) {
-		c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
-		return
-	}
-
-	moving := input.InstructorID != student.InstructorID
-	if err := withInstructorLocks([]uint{student.InstructorID, input.InstructorID}, func(tx *gorm.DB) error {
-		if moving && respondIfInstructorMoveClashes(c, tx, student.ID, input.InstructorID) {
-			return errBookingRefused
+	// Already theirs: nothing to move. (This used to re-save the student and
+	// "move" their lessons to the instructor they already had.)
+	if input.InstructorID != student.InstructorID {
+		from := student.InstructorID
+		if err := withInstructorLocks([]uint{from, input.InstructorID}, func(tx *gorm.DB) error {
+			// Just the instructor and the lessons, for the same reason as
+			// AdminUpdateStudent: a full-row save could undo a quota deduction
+			// made meanwhile.
+			return moveStudentTx(c, tx, student.ID, from, input.InstructorID)
+		}); err != nil {
+			respondBookingFailure(c, err, "Gagal memindahkan murid")
+			return
 		}
-		// Just the instructor, for the same reason as AdminUpdateStudent: a
-		// full-row save could undo a quota deduction made meanwhile.
-		if err := tx.Model(&models.Student{}).Where("id = ?", student.ID).
-			Update("instructor_id", input.InstructorID).Error; err != nil {
-			return err
-		}
-		student.InstructorID = input.InstructorID
-		return moveFuturePlansTx(tx, student.ID, input.InstructorID)
-	}); err != nil {
-		respondBookingFailure(c, err, "Gagal memindahkan murid")
-		return
 	}
 
 	database.DB.Preload("Instructor").First(&student, student.ID)
@@ -445,7 +510,10 @@ func AdminReassignStudent(c *gin.Context) {
 }
 
 func AdminGetStudentSessions(c *gin.Context) {
-	studentID := c.Param("id")
+	studentID, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var student models.Student
 	if err := database.DB.First(&student, studentID).Error; err != nil {
@@ -528,7 +596,7 @@ func AdminCreateLearningPlan(c *gin.Context) {
 		// An archived student cannot open a session, so a lesson booked for
 		// them would only ever turn into a missed one.
 		if !student.IsActive {
-			c.JSON(http.StatusConflict, gin.H{"error": "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."})
+			c.JSON(http.StatusConflict, gin.H{"error": archivedStudentText})
 			return
 		}
 	}
@@ -558,6 +626,11 @@ func AdminCreateLearningPlan(c *gin.Context) {
 		}
 		if status != "planned" {
 			return tx.Create(&plan).Error
+		}
+		// Again on the fresh copy: archived while this request waited.
+		if !student.IsActive {
+			c.JSON(http.StatusConflict, gin.H{"error": archivedStudentText})
+			return errBookingRefused
 		}
 		// This handler once performed NO quota check, so a student could be
 		// booked for any number of lessons regardless of the hours they had
@@ -646,7 +719,10 @@ func AdminGetLearningPlans(c *gin.Context) {
 }
 
 func AdminUpdateLearningPlan(c *gin.Context) {
-	planID := c.Param("id")
+	planID, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var found models.LearningPlan
 	if err := database.DB.First(&found, planID).Error; err != nil {
@@ -692,8 +768,19 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 		return p.Status == "planned" && p.ScheduledDate.Format("2006-01-02") >= today
 	}
 
+	// The student's current instructor is locked too. A lesson still to come
+	// belongs on their calendar, and a missed lesson from before a move still
+	// carries the old instructor: rescheduling it hands it over (below), and
+	// that must serialise with the student's other bookings, which take the
+	// current instructor's lock.
+	var owner models.Student
+	if err := database.DB.Select("id", "instructor_id").First(&owner, found.StudentID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		return
+	}
+
 	var plan models.LearningPlan
-	if err := withInstructorLock(found.InstructorID, func(tx *gorm.DB) error {
+	if err := withInstructorLocks([]uint{found.InstructorID, owner.InstructorID}, func(tx *gorm.DB) error {
 		// Re-read under the lock and apply the edit to that copy. The copy
 		// read above may be stale — material planned by the instructor, a
 		// reminder sent, a move to another instructor — and writing it back
@@ -739,9 +826,18 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 				return errBookingRefused
 			}
 			if !student.IsActive {
-				c.JSON(http.StatusConflict, gin.H{"error": "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."})
+				c.JSON(http.StatusConflict, gin.H{"error": archivedStudentText})
 				return errBookingRefused
 			}
+			if student.InstructorID != owner.InstructorID {
+				c.JSON(http.StatusConflict, gin.H{"error": instructorChangedText})
+				return errBookingRefused
+			}
+			// A lesson still to come is taught by the student's instructor,
+			// as moveFuturePlansTx keeps it when they move. A missed lesson
+			// from before a move is not moved, so rescheduling one would
+			// otherwise book a teacher the student no longer has.
+			plan.InstructorID = student.InstructorID
 			unit := QuotaUnitIn(tx, student)
 			available, err := availableQuotaHoursIn(tx, student)
 			if err != nil {
@@ -770,17 +866,18 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 			return errBookingRefused
 		}
 
-		// The columns this form edits, nothing else.
+		// The columns this form edits, nothing else — plus the instructor
+		// when a rescheduled lesson was handed to the student's current one.
 		updates := map[string]interface{}{
 			"scheduled_date": plan.ScheduledDate,
 			"start_time":     plan.StartTime,
 			"end_time":       plan.EndTime,
 			"status":         plan.Status,
 		}
-		// A lesson moved to another day or time is owed a fresh reminder:
-		// one already sent named the old slot, and leaving reminder_sent set
-		// meant the student was never reminded of the new one.
-		if !plan.ScheduledDate.Equal(before.ScheduledDate) || plan.StartTime != before.StartTime {
+		if plan.InstructorID != before.InstructorID {
+			updates["instructor_id"] = plan.InstructorID
+		}
+		if lessonOwesReminder(before, plan) {
 			updates["reminder_sent"] = false
 		}
 		return tx.Model(&models.LearningPlan{}).Where("id = ?", plan.ID).Updates(updates).Error
@@ -794,7 +891,10 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 }
 
 func AdminDeleteLearningPlan(c *gin.Context) {
-	planID := c.Param("id")
+	planID, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var plan models.LearningPlan
 	if err := database.DB.First(&plan, planID).Error; err != nil {
@@ -825,7 +925,7 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 	// As in AdminCreateLearningPlan: an archived student cannot open a
 	// session, so every lesson booked here would end up missed.
 	if !student.IsActive {
-		c.JSON(http.StatusConflict, gin.H{"error": "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."})
+		c.JSON(http.StatusConflict, gin.H{"error": archivedStudentText})
 		return
 	}
 
@@ -889,6 +989,10 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		}
 		if student.InstructorID != lockedInstructor {
 			c.JSON(http.StatusConflict, gin.H{"error": instructorChangedText})
+			return errBookingRefused
+		}
+		if !student.IsActive {
+			c.JSON(http.StatusConflict, gin.H{"error": archivedStudentText})
 			return errBookingRefused
 		}
 		// The lessons in range that can block a date: the student's and the
@@ -1259,7 +1363,10 @@ func AdminExportStudentRoster(c *gin.Context) {
 // recovery otherwise depends on a UI happening to pass session_id — too
 // fragile for a state that costs someone their whole day.
 func AdminForceCloseSession(c *gin.Context) {
-	id := c.Param("id")
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
 
 	var session models.StudentSession
 	if err := database.DB.First(&session, id).Error; err != nil {
