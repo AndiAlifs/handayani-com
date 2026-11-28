@@ -8,6 +8,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// rateLimitNow is the limiter's clock. A variable only so a test can age a
+// window past the minute without sleeping through it.
+var rateLimitNow = time.Now
+
 // RateLimit is a per-IP fixed-window limiter for unauthenticated routes.
 // In-process and therefore per-instance: sufficient here, because the point is
 // not to defend an unguessable token but to keep an anonymous MySQL-hitting
@@ -16,10 +20,6 @@ import (
 // Behind TLS termination this depends on Gin's SetTrustedProxies being
 // configured, or every request appears to come from the proxy and they all
 // share one budget.
-// rateLimitNow is the limiter's clock. A variable only so a test can age a
-// window past the minute without sleeping through it.
-var rateLimitNow = time.Now
-
 func RateLimit(perMinute int) gin.HandlerFunc {
 	type bucket struct {
 		count  int
