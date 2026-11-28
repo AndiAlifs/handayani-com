@@ -408,10 +408,16 @@ func StartNotificationDispatcher() {
 		time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
 		tick := time.NewTicker(time.Minute)
 		defer tick.Stop()
-		for now := range tick.C {
-			runDispatch(now)
-		}
+		dispatchTicks(tick.C)
 	}()
+}
+
+// dispatchTicks runs one dispatch pass per tick until ticks is closed. Split out
+// of the goroutine so a test can feed it ticks instead of waiting on the clock.
+func dispatchTicks(ticks <-chan time.Time) {
+	for now := range ticks {
+		runDispatch(now)
+	}
 }
 
 // runDispatch is one pass. Separate so a panic in one sender cannot take the

@@ -41,6 +41,10 @@ func waUnsubscribe(ch chan waEvent) {
 	waSubMu.Unlock()
 }
 
+// waPingInterval spaces the keep-alive comment frames. A variable only so a test
+// can see a ping without waiting 25 seconds for one.
+var waPingInterval = 25 * time.Second
+
 // waEvent is one frame on the stream. The name becomes the SSE event type, so
 // the browser can tell a status change from a message row.
 type waEvent struct {
@@ -81,7 +85,7 @@ func refreshWAStatus() {
 		return
 	}
 	if s, err := client.GetSession(); err == nil {
-		publishWAStatus(syncSession(s))
+		syncSession(s) // publishes; wrapping it in publishWAStatus sent every frame twice
 	}
 }
 
@@ -112,7 +116,7 @@ func WhatsAppEvents(c *gin.Context) {
 		}
 	}
 
-	ping := time.NewTicker(25 * time.Second)
+	ping := time.NewTicker(waPingInterval)
 	defer ping.Stop()
 
 	c.Stream(func(w io.Writer) bool {

@@ -192,12 +192,13 @@ func CreateOptOut(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp wajib diisi"})
 		return
 	}
-	phone := waha.NormalizePhone(in.Phone)
-	if digitsOnly(phone) == "" {
+	// Judged on what was typed: the normalised form always carries "62", so
+	// checking it would accept input with no digits at all.
+	if digitsOnly(in.Phone) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp tidak valid"})
 		return
 	}
-	rec, err := recordOptOut(phone, "manual", strings.TrimSpace(in.Note))
+	rec, err := recordOptOut(waha.NormalizePhone(in.Phone), "manual", strings.TrimSpace(in.Note))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan"})
 		return
