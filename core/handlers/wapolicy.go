@@ -8,6 +8,7 @@ package handlers
 // whether messages are held or lost will simply raise every limit.
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"handayani-core/waha"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -209,6 +211,11 @@ func CreateOptOut(c *gin.Context) {
 // DeleteOptOut subscribes a number back in.
 func DeleteOptOut(c *gin.Context) {
 	if err := deleteByIDParam(c, &models.WhatsAppOptOut{}).Error; err != nil {
+		// deleteByIDParam answers a non-numeric id as not found.
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Data tidak ditemukan"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus"})
 		return
 	}

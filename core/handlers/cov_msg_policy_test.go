@@ -250,6 +250,17 @@ func TestMsgDeleteOptOut(t *testing.T) {
 		t.Fatalf("remaining = %+v", rows)
 	}
 
+	// An id that is not a number is a 404, and deletes nothing.
+	w = callHandler(t, DeleteOptOut, http.MethodDelete, "/optouts/:id", "/optouts/1=1", "", msgManager)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("non-numeric id: %d %s", w.Code, w.Body.String())
+	}
+	var left int64
+	db.Model(&models.WhatsAppOptOut{}).Count(&left)
+	if left != 1 {
+		t.Fatalf("a non-numeric id deleted rows: %d left", left)
+	}
+
 	msgFailOn(t, db, "delete", "whats_app_opt_outs")
 	w = callHandler(t, DeleteOptOut, http.MethodDelete, "/optouts/:id", "/optouts/1", "", msgManager)
 	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Gagal menghapus" {
