@@ -1,0 +1,237 @@
+package handlers
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+
+	"handayani-core/models"
+
+	"github.com/gin-gonic/gin"
+)
+
+var pplPayrollMgr = asUser{ID: 1, Role: "manager"}
+
+func pplID(id uint) string { return strconv.FormatUint(uint64(id), 10) }
+
+func pplPay(t *testing.T, h func(c *gin.Context), method, route, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	return callHandler(t, h, method, route, path, body, pplPayrollMgr)
+}
+
+func pplJSONList(t *testing.T, w *httptest.ResponseRecorder) []map[string]interface{} {
+	t.Helper()
+	var out []map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("not a JSON list (%d): %s", w.Code, w.Body.String())
+	}
+	return out
+}
+
+func TestPplPayComponents(t *testing.T) {
+	db := newTestDB(t)
+
+	if list := pplJSONList(t, pplPay(t, ListPayComponents, "GET", "/c", "/c", "")); len(list) != 0 {
+		t.Errorf("empty master lists %d", len(list))
+	}
+
+	create := func(body string) *httptest.ResponseRecorder {
+		return pplPay(t, CreatePayComponent, "POST", "/c", "/c", body)
+	}
+	pplExpect(t, create(`{"code":1}`), http.StatusBadRequest, "")
+	pplExpect(t, create(`{"name":"Gaji"}`), http.StatusBadRequest, "code and name are required")
+	pplExpect(t, create(`{"code":"GJ","name":"Gaji","componentType":"bonus"}`), http.StatusBadRequest, "invalid componentType")
+	pplExpect(t, create(`{"code":"GJ","name":"Gaji","componentType":"earning","defaultCalc":"formula"}`), http.StatusBadRequest, "invalid defaultCalc")
+
+	// The client's id is ignored and defaultCalc defaults to fixed.
+	w := create(`{"id":77,"code":"GJ","name":"Gaji Pokok","componentType":"earning","taxable":true,"isBpjsBase":true}`)
+	pplExpect(t, w, http.StatusCreated, "")
+	var pc models.PayComponent
+	db.Where("code = ?", "GJ").First(&pc)
+	if pc.ID == 77 || pc.DefaultCalc != "fixed" || !pc.Taxable || !pc.IsBpjsBase {
+		t.Errorf("stored %+v", pc)
+	}
+	// Codes are unique.
+	pplExpect(t, create(`{"code":"GJ","name":"Lagi","componentType":"earning"}`), http.StatusInternalServerError, "code must be unique")
+
+	update := func(id, body string) *httptest.ResponseRecorder {
+		return pplPay(t, UpdatePayComponent, "PUT", "/c/:id", "/c/"+id, body)
+	}
+	id := pplID(pc.ID)
+	pplExpect(t, update("x", `{}`), http.StatusBadRequest, "Invalid id")
+	pplExpect(t, update(id, `[`), http.StatusBadRequest, "")
+	pplExpect(t, update(id, `{"componentType":"bonus"}`), http.StatusBadRequest, "invalid componentType")
+	pplExpect(t, update(id, `{"defaultCalc":"formula"}`), http.StatusBadRequest, "invalid defaultCalc")
+	// false flags are written, not skipped as zero values.
+	pplExpect(t, update(id, `{"code":"GP","name":"Gaji","componentType":"earning","taxable":false,"isBpjsBase":false,"defaultCalc":"manual"}`), http.StatusOK, "")
+	var upd models.PayComponent
+	db.First(&upd, pc.ID)
+	if upd.Code != "GP" || upd.Taxable || upd.IsBpjsBase || upd.DefaultCalc != "manual" {
+		t.Errorf("after update %+v", upd)
+	}
+	if list := pplJSONList(t, pplPay(t, ListPayComponents, "GET", "/c", "/c", "")); len(list) != 1 || list[0]["code"] != "GP" {
+		t.Errorf("list %v", list)
+	}
+
+	del := func(id string) *httptest.ResponseRecorder {
+		return pplPay(t, DeletePayComponent, "DELETE", "/c/:id", "/c/"+id, "")
+	}
+	pplExpect(t, del("x"), http.StatusBadRequest, "Invalid id")
+	if w := del(id); w.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", w.Code)
+	}
+	var n int64
+	db.Model(&models.PayComponent{}).Count(&n)
+	if n != 0 {
+		t.Error("component not deleted")
+	}
+
+	pplFailTable(t, db, "update", "pay_components")
+	pplFailTable(t, db, "delete", "pay_components")
+	pplFailTable(t, db, "query", "pay_components")
+	pplExpect(t, update("1", `{"name":"x"}`), http.StatusInternalServerError, "Failed to update component")
+	pplExpect(t, del("1"), http.StatusInternalServerError, "Failed to delete component")
+	pplExpect(t, pplPay(t, ListPayComponents, "GET", "/c", "/c", ""), http.StatusInternalServerError, "Failed to list components")
+}
+
+func TestPplEmployeeComponents(t *testing.T) {
+	db := newTestDB(t)
+	list := func(user string) *httptest.ResponseRecorder {
+		return pplPay(t, ListEmployeeComponents, "GET", "/e/:id/c", "/e/"+user+"/c", "")
+	}
+	assign := func(user, body string) *httptest.ResponseRecorder {
+		return pplPay(t, AssignEmployeeComponent, "POST", "/e/:id/c", "/e/"+user+"/c", body)
+	}
+	pplExpect(t, list("x"), http.StatusBadRequest, "Invalid id")
+	pplExpect(t, assign("x", `{}`), http.StatusBadRequest, "Invalid id")
+	pplExpect(t, assign("5", `{"componentId":"a"}`), http.StatusBadRequest, "")
+	pplExpect(t, assign("5", `{"amount":100}`), http.StatusBadRequest, "componentId is required")
+
+	// The URL decides whose component it is, not the body.
+	w := assign("5", `{"id":9,"userId":6,"componentId":3,"amount":250000}`)
+	pplExpect(t, w, http.StatusCreated, "")
+	assign("5", `{"componentId":4,"amount":1000}`)
+	assign("6", `{"componentId":3,"amount":1}`)
+	got := pplJSONList(t, list("5"))
+	if len(got) != 2 || got[0]["userId"] != float64(5) || got[0]["amount"] != float64(250000) || got[0]["id"] == float64(9) {
+		t.Errorf("employee 5's components: %v", got)
+	}
+
+	del := func(id string) *httptest.ResponseRecorder {
+		return pplPay(t, DeleteEmployeeComponent, "DELETE", "/ec/:id", "/ec/"+id, "")
+	}
+	pplExpect(t, del("x"), http.StatusBadRequest, "Invalid id")
+	if w := del(pplID(uint(got[0]["id"].(float64)))); w.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", w.Code)
+	}
+	if left := pplJSONList(t, list("5")); len(left) != 1 {
+		t.Errorf("%d components left, want 1", len(left))
+	}
+
+	pplFailTable(t, db, "create", "employee_components")
+	pplFailTable(t, db, "delete", "employee_components")
+	pplFailTable(t, db, "query", "employee_components")
+	pplExpect(t, assign("5", `{"componentId":8}`), http.StatusInternalServerError, "Failed to assign component")
+	pplExpect(t, del("1"), http.StatusInternalServerError, "Failed to delete employee component")
+	pplExpect(t, list("5"), http.StatusInternalServerError, "Failed to list employee components")
+}
+
+func TestPplEmployeeProfiles(t *testing.T) {
+	db := newTestDB(t)
+	create := func(body string) *httptest.ResponseRecorder {
+		return pplPay(t, CreateEmployeeProfile, "POST", "/p", "/p", body)
+	}
+	pplExpect(t, create(`{"userId":"x"}`), http.StatusBadRequest, "")
+	pplExpect(t, create(`{"userId":5,"pph21Category":"lainnya"}`), http.StatusBadRequest, "invalid pph21Category")
+	pplExpect(t, create(`{"userId":5,"employmentType":"intern"}`), http.StatusBadRequest, "invalid employmentType")
+
+	w := create(`{"id":40,"userId":5,"nik":"7401","bankName":"BRI","employmentType":"contract"}`)
+	pplExpect(t, w, http.StatusCreated, "")
+	var p models.EmployeeProfile
+	db.Where("user_id = ?", 5).First(&p)
+	if p.ID == 40 || p.Pph21Category != "pegawai_tetap" || p.NIK != "7401" || !p.IsActive {
+		t.Errorf("stored %+v (category must default to pegawai_tetap)", p)
+	}
+	// One profile per user.
+	pplExpect(t, create(`{"userId":5}`), http.StatusInternalServerError, "Failed to create employee profile")
+
+	update := func(id, body string) *httptest.ResponseRecorder {
+		return pplPay(t, UpdateEmployeeProfile, "PUT", "/p/:id", "/p/"+id, body)
+	}
+	id := pplID(p.ID)
+	pplExpect(t, update("x", `{}`), http.StatusBadRequest, "Invalid id")
+	pplExpect(t, update(id, `{"nik":5}`), http.StatusBadRequest, "")
+	pplExpect(t, update(id, `{"pph21Category":"lainnya"}`), http.StatusBadRequest, "invalid pph21Category")
+	pplExpect(t, update(id, `{"employmentType":"intern"}`), http.StatusBadRequest, "invalid employmentType")
+	pplExpect(t, update("9999", `{}`), http.StatusNotFound, "Employee profile not found")
+
+	// Only the keys sent are written; an empty enum value is allowed through.
+	pplExpect(t, update(id, `{"npwp":"12.345","ptkpStatus":"K/1"}`), http.StatusOK, "")
+	var partial models.EmployeeProfile
+	db.First(&partial, p.ID)
+	if partial.NIK != "7401" || partial.BankName != "BRI" || partial.NPWP != "12.345" || !partial.IsActive {
+		t.Errorf("partial update clobbered fields: %+v", partial)
+	}
+	full := `{"nik":"7402","npwp":"","ptkpStatus":"TK/0","employmentType":"","pph21Category":"bukan_pegawai",
+		"bankName":"BNI","bankAccountNo":"0099","bankAccountName":"Ani","bpjsKesehatanNo":"K1","bpjsTkNo":"T1",
+		"email":"ani@example.test","whatsapp":"62812","joinDate":"2025-01-02T00:00:00Z","isActive":false}`
+	w = update(id, full)
+	pplExpect(t, w, http.StatusOK, "")
+	var f models.EmployeeProfile
+	db.First(&f, p.ID)
+	if f.NIK != "7402" || f.NPWP != "" || f.PtkpStatus != "TK/0" || f.EmploymentType != "" || f.Pph21Category != "bukan_pegawai" ||
+		f.BankName != "BNI" || f.BankAccountNo != "0099" || f.BankAccountName != "Ani" || f.BpjsKesehatanNo != "K1" ||
+		f.BpjsTkNo != "T1" || f.Email != "ani@example.test" || f.WhatsApp != "62812" || f.JoinDate == nil ||
+		f.JoinDate.Format("2006-01-02") != "2025-01-02" || f.IsActive || f.UserID != 5 {
+		t.Errorf("full update: %+v", f)
+	}
+
+	if list := pplJSONList(t, pplPay(t, ListEmployeeProfiles, "GET", "/p", "/p", "")); len(list) != 1 {
+		t.Errorf("list has %d profiles", len(list))
+	}
+	del := func(id string) *httptest.ResponseRecorder {
+		return pplPay(t, DeleteEmployeeProfile, "DELETE", "/p/:id", "/p/"+id, "")
+	}
+	pplExpect(t, del("x"), http.StatusBadRequest, "Invalid id")
+	if w := del(id); w.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", w.Code)
+	}
+
+	db.Create(&models.EmployeeProfile{UserID: 8})
+	pplFailTable(t, db, "update", "employee_profiles")
+	pplExpect(t, update("2", `{"nik":"1"}`), http.StatusInternalServerError, "Failed to update employee profile")
+	pplFailTable(t, db, "delete", "employee_profiles")
+	pplExpect(t, del("2"), http.StatusInternalServerError, "Failed to delete employee profile")
+	pplFailIf(t, db, "query", pplListQuery("employee_profiles"))
+	pplExpect(t, pplPay(t, ListEmployeeProfiles, "GET", "/p", "/p", ""), http.StatusInternalServerError, "Failed to list employee profiles")
+}
+
+func TestPplEmployeeCompensation(t *testing.T) {
+	db := newTestDB(t)
+	list := func(user string) *httptest.ResponseRecorder {
+		return pplPay(t, ListEmployeeCompensations, "GET", "/e/:id/comp", "/e/"+user+"/comp", "")
+	}
+	upsert := func(user, body string) *httptest.ResponseRecorder {
+		return pplPay(t, UpsertEmployeeCompensation, "POST", "/e/:id/comp", "/e/"+user+"/comp", body)
+	}
+	pplExpect(t, list("x"), http.StatusBadRequest, "Invalid id")
+	pplExpect(t, upsert("x", `{}`), http.StatusBadRequest, "Invalid id")
+	pplExpect(t, upsert("5", `{"rate":"a"}`), http.StatusBadRequest, "")
+	pplExpect(t, upsert("5", `{"payBasis":"per_year"}`), http.StatusBadRequest, "invalid payBasis")
+
+	pplExpect(t, upsert("5", `{"userId":6,"payBasis":"monthly_fixed","baseSalary":3000000,"effectiveFrom":"2025-01-01T00:00:00Z"}`), http.StatusCreated, "")
+	pplExpect(t, upsert("5", `{"payBasis":"per_session","rate":75000,"effectiveFrom":"2026-01-01T00:00:00Z"}`), http.StatusCreated, "")
+	pplExpect(t, upsert("6", `{"payBasis":"per_hour","rate":1}`), http.StatusCreated, "")
+
+	got := pplJSONList(t, list("5"))
+	if len(got) != 2 || got[0]["payBasis"] != "per_session" || got[1]["baseSalary"] != float64(3000000) || got[1]["userId"] != float64(5) {
+		t.Errorf("compensation history, newest first: %v", got)
+	}
+
+	pplFailTable(t, db, "create", "employee_compensations")
+	pplFailTable(t, db, "query", "employee_compensations")
+	pplExpect(t, upsert("5", `{"payBasis":"per_hour"}`), http.StatusInternalServerError, "Failed to create compensation")
+	pplExpect(t, list("5"), http.StatusInternalServerError, "Failed to list compensation")
+}

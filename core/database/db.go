@@ -13,6 +13,14 @@ import (
 
 var DB *gorm.DB
 
+// openDB and fatalf are Connect's two side effects that leave the process:
+// dialling MySQL and exiting. Variables only so a test can exercise Connect's
+// DSN assembly and migrate step on sqlite, and observe the fatal path.
+var (
+	openDB = func(dsn string) (*gorm.DB, error) { return gorm.Open(mysql.Open(dsn), &gorm.Config{}) }
+	fatalf = log.Fatalf
+)
+
 func Connect() {
 	// Get individual environment variables
 	dbUser := os.Getenv("DB_USER")
@@ -48,9 +56,9 @@ func Connect() {
 	}
 
 	var err error
-	DB, err = gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	DB, err = openDB(dsn)
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		fatalf("Failed to connect to database: %v", err)
 	}
 
 	log.Println("Database connection established")
