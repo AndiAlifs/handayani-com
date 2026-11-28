@@ -46,4 +46,14 @@ describe('lead sign-up rules', () => {
   it('writes the number back in the local form', () => {
     expect(displayLeadPhone('+6281234567890')).toBe('0812 3456 7890');
   });
+
+  // An unbound form field can hand these null; they must report "required",
+  // not throw.
+  it('treats a missing value as empty', () => {
+    const nothing = null as unknown as string;
+    expect(cleanLeadName(nothing)).toBe('');
+    expect(leadNameError(nothing)).toBe('SIGNUP.ERR_NAME_REQUIRED');
+    expect(normalizeLeadPhone(nothing)).toBe('62');
+    expect(leadPhoneError(nothing)).toBe('SIGNUP.ERR_PHONE_REQUIRED');
+  });
 });

@@ -1,0 +1,94 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { Subject } from 'rxjs';
+import { LoginComponent } from './login.component';
+import { AuthService } from '../../core/services/auth.service';
+
+describe('LoginComponent', () => {
+  let auth: jasmine.SpyObj<AuthService>;
+  let router: Router;
+  let fixture: ComponentFixture<LoginComponent>;
+  let cmp: LoginComponent;
+
+  function create(alreadySignedIn = false) {
+    auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'login']);
+    auth.isAuthenticated.and.returnValue(alreadySignedIn);
+    TestBed.configureTestingModule({
+      imports: [LoginComponent],
+      providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
+    });
+    router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    fixture = TestBed.createComponent(LoginComponent);
+    cmp = fixture.componentInstance;
+    fixture.detectChanges();
+  }
+
+  const el = (): HTMLElement => fixture.nativeElement;
+
+  it('sends an already signed-in user straight to the dashboard', () => {
+    create(true);
+    expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
+  });
+
+  it('stays on the form for a signed-out visitor', () => {
+    create(false);
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(el().querySelector('#login-form')).not.toBeNull();
+  });
+
+  it('refuses empty fields without calling the gateway', () => {
+    create();
+    cmp.username = 'admin';
+    cmp.password = '';
+    cmp.onLogin();
+    fixture.detectChanges();
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(cmp.errorMessage()).toBe('Username dan password tidak boleh kosong.');
+    expect(el().textContent).toContain('tidak boleh kosong');
+
+    cmp.username = '';
+    cmp.password = 'x';
+    cmp.onLogin();
+    expect(auth.login).not.toHaveBeenCalled();
+  });
+
+  it('logs in and goes to the dashboard', () => {
+    create();
+    const result = new Subject<boolean>();
+    auth.login.and.returnValue(result);
+    cmp.username = 'manager1';
+    cmp.password = 'secret';
+    cmp.errorMessage.set('old');
+    cmp.onLogin();
+    expect(auth.login).toHaveBeenCalledWith('manager1', 'secret');
+    expect(cmp.isLoading()).toBeTrue();
+    expect(cmp.errorMessage()).toBe('');
+    result.next(true);
+    expect(cmp.isLoading()).toBeFalse();
+    expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
+  });
+
+  it('explains a rejected login and stays put', () => {
+    create();
+    const result = new Subject<boolean>();
+    auth.login.and.returnValue(result);
+    cmp.username = 'manager1';
+    cmp.password = 'wrong';
+    cmp.onLogin();
+    result.next(false);
+    fixture.detectChanges();
+    expect(cmp.isLoading()).toBeFalse();
+    expect(cmp.errorMessage()).toBe('Username atau password salah. Silakan coba lagi.');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('shows and hides the password', () => {
+    create();
+    const toggle = el().querySelector<HTMLButtonElement>('.input-toggle')!;
+    toggle.click();
+    expect(cmp.showPassword()).toBeTrue();
+    toggle.click();
+    expect(cmp.showPassword()).toBeFalse();
+  });
+});
