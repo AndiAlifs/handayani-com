@@ -55,6 +55,7 @@ func UpdateSessionDuration(c *gin.Context) {
 	var setting models.SystemSettings
 	result := database.DB.Where("setting_key = ?", models.SettingSessionDurationHours).First(&setting)
 
+	var saveErr error
 	if result.Error != nil {
 		// Create new setting
 		setting = models.SystemSettings{
@@ -62,11 +63,17 @@ func UpdateSessionDuration(c *gin.Context) {
 			SettingValue: strconv.Itoa(input.DurationHours),
 			Description:  "Durasi sesi login default (jam)",
 		}
-		database.DB.Create(&setting)
+		saveErr = database.DB.Create(&setting).Error
 	} else {
 		// Update existing setting
 		setting.SettingValue = strconv.Itoa(input.DurationHours)
-		database.DB.Save(&setting)
+		saveErr = database.DB.Save(&setting).Error
+	}
+	// A failed write must not answer "berhasil": the screen would show the new
+	// duration while every login kept the old one.
+	if saveErr != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan durasi sesi"})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -134,16 +141,21 @@ func UpdateQuotaPresets(c *gin.Context) {
 	var setting models.SystemSettings
 	result := database.DB.Where("setting_key = ?", models.SettingQuotaPresetOptions).First(&setting)
 
+	var saveErr error
 	if result.Error != nil {
 		setting = models.SystemSettings{
 			SettingKey:   models.SettingQuotaPresetOptions,
 			SettingValue: input.Presets,
 			Description:  "Opsi preset kuota murid (jam, dipisahkan koma)",
 		}
-		database.DB.Create(&setting)
+		saveErr = database.DB.Create(&setting).Error
 	} else {
 		setting.SettingValue = input.Presets
-		database.DB.Save(&setting)
+		saveErr = database.DB.Save(&setting).Error
+	}
+	if saveErr != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan preset kuota"})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{

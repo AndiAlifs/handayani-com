@@ -262,6 +262,46 @@ func TestPplQuotaPresetsAndSystemSettings(t *testing.T) {
 	}
 }
 
+// A setting write that fails is reported as a failure, on both the first save
+// (insert) and later ones (update), and the stored value is left as it was.
+// These used to answer "berhasil diperbarui" whatever the database said.
+func TestPplSettingsWritesReportFailures(t *testing.T) {
+	writes := []struct {
+		name, key, body, msg string
+		h                    func(*gin.Context)
+	}{
+		{"session duration", models.SettingSessionDurationHours, `{"duration_hours":12}`, "Gagal menyimpan durasi sesi", UpdateSessionDuration},
+		{"quota presets", models.SettingQuotaPresetOptions, `{"presets":"4,6"}`, "Gagal menyimpan preset kuota", UpdateQuotaPresets},
+	}
+	for _, wr := range writes {
+		t.Run(wr.name+" insert", func(t *testing.T) {
+			db := newTestDB(t)
+			super := pplSuper(t, db, "root")
+			pplFailTable(t, db, "create", "system_settings")
+			w := callHandler(t, wr.h, http.MethodPut, "/s", "/s", wr.body, pplAs(super))
+			pplExpect(t, w, http.StatusInternalServerError, wr.msg)
+			var n int64
+			db.Model(&models.SystemSettings{}).Where("setting_key = ?", wr.key).Count(&n)
+			if n != 0 {
+				t.Error("a setting row was written despite the failure")
+			}
+		})
+		t.Run(wr.name+" update", func(t *testing.T) {
+			db := newTestDB(t)
+			super := pplSuper(t, db, "root")
+			db.Create(&models.SystemSettings{SettingKey: wr.key, SettingValue: "lama"})
+			pplFailTable(t, db, "update", "system_settings")
+			w := callHandler(t, wr.h, http.MethodPut, "/s", "/s", wr.body, pplAs(super))
+			pplExpect(t, w, http.StatusInternalServerError, wr.msg)
+			var s models.SystemSettings
+			db.Where("setting_key = ?", wr.key).First(&s)
+			if s.SettingValue != "lama" {
+				t.Errorf("stored value changed to %q", s.SettingValue)
+			}
+		})
+	}
+}
+
 func TestPplMinimumWorkHours(t *testing.T) {
 	db := newTestDB(t)
 	mgr := pplUser(t, db, "mgr", "manager", nil)

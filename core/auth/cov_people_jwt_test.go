@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -80,6 +81,9 @@ func TestPplGenerateTokenClaimsAndDefaultDuration(t *testing.T) {
 // fallback) and a warning is logged once; signing and verifying still agree.
 func TestPplEmptySecretWarnsAndStaysConsistent(t *testing.T) {
 	t.Setenv("JWT_SECRET", "")
+	// The warning fires once per process; start from a fresh Once so a
+	// repeated run (-count=N) sees it too.
+	warnSecretOnce = sync.Once{}
 	var buf bytes.Buffer
 	prevOut := log.Writer()
 	log.SetOutput(&buf)
@@ -89,8 +93,6 @@ func TestPplEmptySecretWarnsAndStaysConsistent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// This is the only test in the package that runs with the secret unset, so
-	// warnSecretOnce has not fired before it.
 	if !strings.Contains(buf.String(), "JWT_SECRET is not set") {
 		t.Errorf("no warning logged for an empty JWT_SECRET; log: %q", buf.String())
 	}
