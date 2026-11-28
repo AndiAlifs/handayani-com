@@ -201,7 +201,9 @@ func AdminGetStudents(c *gin.Context) {
 	}
 	if search != "" {
 		like := "%" + search + "%"
-		query = query.Where("name LIKE ? OR whatsapp LIKE ?", like, like)
+		// whats_app is GORM's column for Student.WhatsApp; "whatsapp" (the
+		// json tag) does not exist, and made every search a 500.
+		query = query.Where("name LIKE ? OR whats_app LIKE ?", like, like)
 	}
 
 	var students []models.Student
