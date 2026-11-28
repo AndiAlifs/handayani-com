@@ -16,6 +16,10 @@ import (
 // Behind TLS termination this depends on Gin's SetTrustedProxies being
 // configured, or every request appears to come from the proxy and they all
 // share one budget.
+// rateLimitNow is the limiter's clock. A variable only so a test can age a
+// window past the minute without sleeping through it.
+var rateLimitNow = time.Now
+
 func RateLimit(perMinute int) gin.HandlerFunc {
 	type bucket struct {
 		count  int
@@ -27,7 +31,7 @@ func RateLimit(perMinute int) gin.HandlerFunc {
 	)
 
 	return func(c *gin.Context) {
-		now := time.Now()
+		now := rateLimitNow()
 		ip := c.ClientIP()
 
 		mu.Lock()

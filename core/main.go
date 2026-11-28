@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"os"
 	"strings"
@@ -29,6 +30,52 @@ import (
 )
 
 func main() {
+	if err := loadEnv(); err != nil {
+		log.Fatal(err)
+	}
+
+	database.Connect()
+
+	// Auto-migrate models
+	database.DB.AutoMigrate(appModels()...)
+
+	// Seed database with initial data
+	seed.RunAll()
+
+	// Time-driven notifications (session reminders, the instructors' daily
+	// schedule). Every kind is off until a manager enables it, so this is
+	// silent on a fresh install.
+	handlers.StartNotificationDispatcher()
+
+	// Outbound queue drainer. Every WhatsApp message is enqueued rather than
+	// sent inline, so this goroutine is what actually delivers them — under
+	// the rate limits, jitter and quiet hours that keep an unofficial WhatsApp
+	// account from being banned for looking automated.
+	handlers.StartWhatsAppSender()
+
+	// DDL AutoMigrate cannot express: generated columns, expression-unique
+	// indexes, backfills. Ordered and idempotent.
+	//
+	// Runs AFTER seeding on purpose: the seeder inserts students directly via
+	// GORM without going through AdminCreateStudent, so it does not assign
+	// page tokens. Backfilling before it ran left every seeded student with a
+	// NULL token and no QR until the next restart. Each step is guarded, so
+	// running last costs nothing and covers rows created either way.
+	database.RunMigrations()
+	// Needs courses.duration_value, which the migrations above add, and the
+	// course handler's renderer, which the database package cannot import.
+	handlers.RenderLegacyCourseDurations()
+
+	r := newRouter()
+
+	port := listenPort()
+	log.Printf("Server starting on port %s...", port)
+	r.Run(":" + port)
+}
+
+// loadEnv reads .env (development) and checks the environment the gateway
+// cannot run without. An error is fatal to startup.
+func loadEnv() error {
 	// Load .env file in development
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found, using environment variables")
@@ -36,7 +83,7 @@ func main() {
 
 	// Fail fast rather than silently signing tokens with a weak/known key.
 	if os.Getenv("JWT_SECRET") == "" {
-		log.Fatal("JWT_SECRET is required — set it in .env or the environment before starting")
+		return errors.New("JWT_SECRET is required — set it in .env or the environment before starting")
 	}
 
 	// Warn rather than fail: the gateway is fully functional without it, only
@@ -44,11 +91,12 @@ func main() {
 	if os.Getenv("PUBLIC_BASE_URL") == "" {
 		log.Println("WARNING: PUBLIC_BASE_URL is unset — student page links will be relative and WhatsApp delivery will send a broken URL")
 	}
+	return nil
+}
 
-	database.Connect()
-
-	// Auto-migrate models
-	database.DB.AutoMigrate(
+// appModels is every table this service owns and AutoMigrates.
+func appModels() []interface{} {
+	return []interface{}{
 		&models.User{},
 		&models.Attendance{},
 		&models.LeaveRequest{},
@@ -78,35 +126,22 @@ func main() {
 		&models.InstructorProfile{},
 		&models.InstructorScheduleSlot{},
 		&models.InstructorCourse{},
-	)
+	}
+}
 
-	// Seed database with initial data
-	seed.RunAll()
+// listenPort is PORT, defaulting to the 8080 the Angular environment expects.
+func listenPort() string {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	return port
+}
 
-	// Time-driven notifications (session reminders, the instructors' daily
-	// schedule). Every kind is off until a manager enables it, so this is
-	// silent on a fresh install.
-	handlers.StartNotificationDispatcher()
-
-	// Outbound queue drainer. Every WhatsApp message is enqueued rather than
-	// sent inline, so this goroutine is what actually delivers them — under
-	// the rate limits, jitter and quiet hours that keep an unofficial WhatsApp
-	// account from being banned for looking automated.
-	handlers.StartWhatsAppSender()
-
-	// DDL AutoMigrate cannot express: generated columns, expression-unique
-	// indexes, backfills. Ordered and idempotent.
-	//
-	// Runs AFTER seeding on purpose: the seeder inserts students directly via
-	// GORM without going through AdminCreateStudent, so it does not assign
-	// page tokens. Backfilling before it ran left every seeded student with a
-	// NULL token and no QR until the next restart. Each step is guarded, so
-	// running last costs nothing and covers rows created either way.
-	database.RunMigrations()
-	// Needs courses.duration_value, which the migrations above add, and the
-	// course handler's renderer, which the database package cannot import.
-	handlers.RenderLegacyCourseDurations()
-
+// newRouter builds the gin engine with every route and middleware. It reads
+// the database (the WhatsApp config resolves "stored override, else
+// environment"), so it runs after the DB is connected and migrated.
+func newRouter() *gin.Engine {
 	r := gin.Default()
 
 	// c.ClientIP() drives the public rate limiter. Without this, every request
@@ -430,10 +465,5 @@ func main() {
 	r.Any("/api/auth/*rest", aliasToAPI)
 	r.Any("/api/attendance/*rest", aliasToAPI)
 
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
-	log.Printf("Server starting on port %s...", port)
-	r.Run(":" + port)
+	return r
 }
