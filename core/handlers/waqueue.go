@@ -208,13 +208,20 @@ func contactSendCountToday(chatID string, now time.Time) int {
 func StartWhatsAppSender() {
 	go func() {
 		for {
-			wait := drainOnce(time.Now())
-			select {
-			case <-sendSignal:
-			case <-time.After(wait):
-			}
+			senderStep(time.Now(), time.After)
 		}
 	}()
+}
+
+// senderStep is one turn of the worker: a drain pass, then a wait for either a
+// wake-up signal or the pass's own deadline. Split out of the loop so a test can
+// drive single turns with a fake clock instead of starting the goroutine.
+func senderStep(now time.Time, after func(time.Duration) <-chan time.Time) {
+	wait := drainOnce(now)
+	select {
+	case <-sendSignal:
+	case <-after(wait):
+	}
 }
 
 // drainOnce makes one pass and returns how long to wait before the next.

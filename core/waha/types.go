@@ -69,18 +69,30 @@ func PhoneToChatID(phone string) string {
 
 // NormalizePhone mirrors handlers.normalizeWhatsApp (kept here to avoid an
 // import cycle — waha must not import handlers).
+//
+// Digits only, and the "00" international prefix goes before the local-zero
+// rule, exactly as there. Stripping just spaces, hyphens and "+" turned
+// "(0812) 3456-7890" into "62(0812)…" and "0062812…" into "6262812…", so a
+// number typed into the manual opt-out form was stored in a form no message
+// ever matched.
 func NormalizePhone(phone string) string {
-	phone = strings.TrimSpace(phone)
-	phone = strings.NewReplacer(" ", "", "-", "", "+", "").Replace(phone)
-	if strings.HasPrefix(phone, "0") {
-		phone = "62" + phone[1:]
+	var digits strings.Builder
+	for _, r := range phone {
+		if r >= '0' && r <= '9' {
+			digits.WriteRune(r)
+		}
 	}
-	if !strings.HasPrefix(phone, "62") {
-		phone = "62" + phone
+	d := strings.TrimPrefix(digits.String(), "00")
+	switch {
+	case strings.HasPrefix(d, "62"):
+	case strings.HasPrefix(d, "0"):
+		d = "62" + d[1:]
+	default:
+		d = "62" + d
 	}
 	// "+62 0812…": drop the trunk zero, as handlers.normalizeWhatsApp does.
-	if strings.HasPrefix(phone, "620") {
-		phone = "62" + phone[3:]
+	if strings.HasPrefix(d, "620") {
+		d = "62" + d[3:]
 	}
-	return phone
+	return d
 }
