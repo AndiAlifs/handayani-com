@@ -333,9 +333,10 @@ func TestPplUpdateEmployee(t *testing.T) {
 		t.Error("office not preloaded in the response")
 	}
 
-	// A manager with no office of their own is outside even their own scope;
-	// a super admin may change roles and move anyone anywhere.
-	pplExpect(t, call(o.mgr.ID, `{"full_name":"Saya Sendiri"}`, pplAs(o.mgr)), http.StatusForbidden, "")
+	// A manager with no office of their own may still edit their own account
+	// (TestPplUpdateEmployeeSelfWithoutOffice covers the limits); a super
+	// admin may change roles and move anyone anywhere.
+	pplExpect(t, call(o.mgr.ID, `{"full_name":"Saya Sendiri"}`, pplAs(o.mgr)), http.StatusOK, "")
 	pplExpect(t, call(o.empB.ID, fmt.Sprintf(`{"role":"instructor","office_id":%d}`, o.officeA.ID), pplAs(o.super)), http.StatusOK, "")
 	var moved models.User
 	db.First(&moved, o.empB.ID)
@@ -362,6 +363,26 @@ func TestPplUpdateEmployeeSelfInScope(t *testing.T) {
 	if u.FullName != "Nama Baru" {
 		t.Errorf("own name not updated: %q", u.FullName)
 	}
+}
+
+// A manager with no office of their own can still edit their own account,
+// but not promote themselves or move into an office they do not manage.
+func TestPplUpdateEmployeeSelfWithoutOffice(t *testing.T) {
+	db := newTestDB(t)
+	office := pplOffice(t, db, "Kantor", 1, 1, 100, "08:00")
+	me := pplUser(t, db, "me", "manager", nil)
+	self := fmt.Sprintf("/employees/%d", me.ID)
+	call := func(body string) *httptest.ResponseRecorder {
+		return callHandler(t, UpdateEmployee, http.MethodPut, "/employees/:id", self, body, pplAs(me))
+	}
+	pplExpect(t, call(`{"full_name":"Nama Baru"}`), http.StatusOK, "")
+	var u models.User
+	db.First(&u, me.ID)
+	if u.FullName != "Nama Baru" {
+		t.Errorf("own name not updated: %q", u.FullName)
+	}
+	pplExpect(t, call(`{"role":"employee"}`), http.StatusForbidden, "Hanya super admin")
+	pplExpect(t, call(fmt.Sprintf(`{"office_id":%d}`, office.ID)), http.StatusForbidden, "tidak di-assign ke Anda")
 }
 
 func TestPplDeleteEmployee(t *testing.T) {

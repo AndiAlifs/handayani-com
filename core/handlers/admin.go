@@ -369,7 +369,12 @@ func UpdateEmployee(c *gin.Context) {
 	}
 
 	// Only act on a user the manager actually scopes (prevents cross-office IDOR).
-	if !managerScopesUser(userID, manager, user) {
+	// A manager's own account is exempt, as the next check already allows: a
+	// manager with no office of their own (admin2, admin_kendari) was refused
+	// here when editing themselves. Self-editing cannot widen anything — a
+	// role change needs a super admin and an office change needs an office
+	// the manager is assigned, both checked below.
+	if user.ID != userID && !managerScopesUser(userID, manager, user) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengelola karyawan di luar kantor Anda"})
 		return
 	}
@@ -483,7 +488,12 @@ func DeleteEmployee(c *gin.Context) {
 	}
 
 	// Only act on a user the manager actually scopes (prevents cross-office IDOR).
-	if !managerScopesUser(userID, manager, user) {
+	// A manager's own account is exempt, as the next check already allows: a
+	// manager with no office of their own (admin2, admin_kendari) was refused
+	// here when editing themselves. Self-editing cannot widen anything — a
+	// role change needs a super admin and an office change needs an office
+	// the manager is assigned, both checked below.
+	if user.ID != userID && !managerScopesUser(userID, manager, user) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat menghapus karyawan di luar kantor Anda"})
 		return
 	}
