@@ -723,7 +723,10 @@ export class JadwalBelajarComponent implements OnInit {
       },
       error: e => {
         this.busyPlanId.set(null);
-        this.plansError.set(e?.error?.error || 'Gagal menghapus jadwal.');
+        // In the notice, not plansError: loadPlans() below clears plansError
+        // straight away, so the reason was never shown — and plansError also
+        // blocks scheduling as if the list itself had failed to load.
+        this.notice.set({ text: e?.error?.error || 'Gagal menghapus jadwal.', tone: 'warn' });
         // Someone else may have removed it first; re-read either way.
         this.loadPlans();
       },

@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { authInterceptor } from './auth.interceptor';
 
 describe('authInterceptor', () => {
   let http: HttpClient;
   let ctrl: HttpTestingController;
+  let router: Router;
 
   beforeEach(() => {
     localStorage.setItem('token', 'jwt-xyz');
@@ -19,6 +20,8 @@ describe('authInterceptor', () => {
     });
     http = TestBed.inject(HttpClient);
     ctrl = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
   });
 
   afterEach(() => {
@@ -31,5 +34,53 @@ describe('authInterceptor', () => {
     const req = ctrl.expectOne('/api/attendance/my-attendance/today');
     expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-xyz');
     req.flush({});
+  });
+
+  it('sends the request untouched when there is no token', () => {
+    localStorage.removeItem('token');
+    http.get('/api/courses').subscribe();
+    const req = ctrl.expectOne('/api/courses');
+    expect(req.request.headers.has('Authorization')).toBeFalse();
+    req.flush([]);
+  });
+
+  // A staff member opening a student's link must not hand their JWT to an
+  // unauthenticated endpoint.
+  it('never attaches the staff token to /api/public/*', () => {
+    http.post('http://localhost:8080/api/public/students/tok/unlock', { last4: '1234' }).subscribe();
+    const req = ctrl.expectOne('http://localhost:8080/api/public/students/tok/unlock');
+    expect(req.request.headers.has('Authorization')).toBeFalse();
+    req.flush({});
+  });
+
+  it('on a 401 clears the token, redirects to /login and still rethrows', () => {
+    let status = 0;
+    http.get('/api/admin/students').subscribe({ error: e => (status = e.status) });
+    ctrl.expectOne('/api/admin/students').flush({ error: 'expired' }, { status: 401, statusText: 'Unauthorized' });
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(router.navigate).toHaveBeenCalledWith(['/login']);
+    expect(status).toBe(401);
+  });
+
+  it('passes other errors through without logging out', () => {
+    let status = 0;
+    http.get('/api/admin/students').subscribe({ error: e => (status = e.status) });
+    ctrl.expectOne('/api/admin/students').flush({ error: 'boom' }, { status: 500, statusText: 'Server Error' });
+    expect(status).toBe(500);
+    expect(localStorage.getItem('token')).toBe('jwt-xyz');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  // The unlock endpoint answers a wrong last-4 with 401; that must reach the
+  // student page as an error, not bounce the student to the staff login.
+  it('does not redirect or clear the token on a public 401', () => {
+    let status = 0;
+    http.post('http://localhost:8080/api/public/students/tok/unlock', { last4: '0000' })
+      .subscribe({ error: e => (status = e.status) });
+    ctrl.expectOne('http://localhost:8080/api/public/students/tok/unlock')
+      .flush({ error: 'wrong' }, { status: 401, statusText: 'Unauthorized' });
+    expect(status).toBe(401);
+    expect(localStorage.getItem('token')).toBe('jwt-xyz');
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 });
