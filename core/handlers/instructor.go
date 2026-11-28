@@ -430,25 +430,26 @@ func GetActiveStudentSession(c *gin.Context) {
 
 // ==================== LEARNING PLANS ====================
 
-func GetLearningPlans(c *gin.Context) {
-	instructorID := c.MustGet("userID").(uint)
-	period := c.DefaultQuery("period", "month")
-
-	now := time.Now()
-	var startDate time.Time
-	var endDate time.Time
-
+// calendarPeriod is the default window of the lesson calendars, from local
+// midnight with the end exclusive: the week from Monday ("week" — a Sunday
+// ends its week rather than starting the next) or otherwise the calendar
+// month. Shared by the instructor's and the manager's calendar.
+func calendarPeriod(period string, now time.Time) (time.Time, time.Time) {
 	if period == "week" {
 		weekdayOffset := int(now.Weekday())
 		if weekdayOffset == 0 {
 			weekdayOffset = 7
 		}
-		startDate = time.Date(now.Year(), now.Month(), now.Day()-weekdayOffset+1, 0, 0, 0, 0, now.Location())
-		endDate = startDate.AddDate(0, 0, 7)
-	} else {
-		startDate = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
-		endDate = startDate.AddDate(0, 1, 0)
+		start := time.Date(now.Year(), now.Month(), now.Day()-weekdayOffset+1, 0, 0, 0, 0, now.Location())
+		return start, start.AddDate(0, 0, 7)
 	}
+	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	return start, start.AddDate(0, 1, 0)
+}
+
+func GetLearningPlans(c *gin.Context) {
+	instructorID := c.MustGet("userID").(uint)
+	startDate, endDate := calendarPeriod(c.DefaultQuery("period", "month"), time.Now())
 
 	if q := c.Query("start_date"); q != "" {
 		if parsed, err := parseLessonDate(q); err == nil {

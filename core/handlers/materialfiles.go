@@ -20,6 +20,7 @@ import (
 	"handayani-core/utils"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 const (
@@ -325,14 +326,27 @@ func AdminCreateMaterial(c *gin.Context) {
 		}
 	}
 
+	active := in.IsActive == nil || *in.IsActive
 	material := models.CourseMaterial{
 		CourseID:    in.CourseID,
 		SortOrder:   in.SortOrder,
 		Title:       in.Title,
 		Description: in.Description,
-		IsActive:    in.IsActive == nil || *in.IsActive,
+		IsActive:    active,
 	}
-	if err := database.DB.Create(&material).Error; err != nil {
+	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&material).Error; err != nil {
+			return err
+		}
+		if active {
+			return nil
+		}
+		// CourseMaterial.IsActive carries `default:true`, and GORM inserts
+		// that default in place of a false, so an item created inactive
+		// used to come out active. Cleared in the same transaction.
+		material.IsActive = false
+		return tx.Model(&material).Update("is_active", false).Error
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan materi"})
 		return
 	}
