@@ -24,13 +24,14 @@ The repo is split into three apps:
 ### Go gateway (`cd core`) — the front door
 - Config: `cp .env.example .env` (DB_*, `JWT_SECRET`, `PORT=8080`, `AI_SERVICE_URL=http://localhost:8081`)
 - Run: `go run .` — **port 8080 is required**, the Angular `environment.ts` points there. Auto-migrates + seeds its own tables (users, attendances, students, ...).
-- Build/vet/test: `go build ./...` · `go vet ./...` · `go test ./...`. Tests are partial — `handlers/`, `utils/`, `database/`, `models/`, `waha/`, `whatsapp/`. **DB-backed handler tests are impossible for the student/session tables**: `AutoMigrate(&models.Student{})` fails on sqlite because GORM follows the `Instructor User` association and `users.role` is a MySQL enum. Keep decision logic in pure functions (see `handlers/sessionrules.go`) and gate any real-DB test behind an env var. Note `gofmt -l` flags almost every file — the working tree is CRLF via git autocrlf, so it is not a usable signal; rely on build/vet.
+- Build/vet/test: `go build ./...` · `go vet ./...` · `go test ./...`. Coverage: `go test ./... -coverprofile=c.out && go tool cover -func=c.out`. **Handler tests use `newTestDB(t)`** (`handlers/testdb_test.go`): in-memory sqlite with every model migrated, the student/lesson/session tables included — plain sqlite can't create them (`type:enum(...)` columns), so a test-only dialector maps those types to TEXT. It sets `database.DB` for the test; drive handlers with `callHandler(t, h, method, route, path, body, asUser{ID, Role})`. MySQL-only SQL (`FOR UPDATE`, `DATE_FORMAT`, `information_schema`) can't run there: the instructor lock skips itself off MySQL, and anything needing real MySQL is an opt-in test gated on `HANDAYANI_TEST_MYSQL_DSN` (see `handlers/lessonclash_mysql_test.go`). Keep decision logic in pure functions (see `handlers/sessionrules.go`) so it is testable without a request. Note `gofmt -l` flags almost every file — the working tree is CRLF via git autocrlf, so it is not a usable signal; rely on build/vet.
 
 ### FastAPI AI service (`cd backend`) — internal, behind the gateway
 - DB setup (content tables, shared DB): `mysql -u root -p < schema.sql && mysql -u root -p < seed.sql` (load before the Go gateway serves traffic)
 - Then `python -m venv .venv`, activate, `pip install -r requirements.txt`, `copy .env.example .env`
 - Run: `uvicorn app.main:app --reload --port 8081`. Docs: http://localhost:8081/docs. Health: `GET /api/health`
-- Both services must share the same `JWT_SECRET`. No test suite.
+- Both services must share the same `JWT_SECRET`.
+- Tests: `python -m pytest backend/tests -q` (hermetic: fake DB cursor, `httpx.MockTransport` for the gateway, a fake Gemini). Coverage without extra packages: `python backend/tests/measure_coverage.py` (stdlib tracer, per-file table with missing lines). The app needs Python 3.10+; on an older interpreter `tests/_py39_compat.py` imports it with postponed annotations, and `tests/_pyjwt_fallback.py` stands in only when the installed `jwt` module is not real PyJWT. Add `-p no:faulthandler` if a broken bcrypt DLL prints a Windows fatal-exception dump.
 
 ## Architecture
 
