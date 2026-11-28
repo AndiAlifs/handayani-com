@@ -24,7 +24,7 @@ from typing import Optional
 import httpx
 from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse
-from pymysql.connections import Connection
+from psycopg import Connection
 
 from ..database import get_db
 

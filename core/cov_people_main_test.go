@@ -20,31 +20,11 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
-	"gorm.io/gorm/migrator"
-	"gorm.io/gorm/schema"
 )
-
-// pplEnumSqlite maps MySQL-only column types to text so every model can
-// migrate in a sqlite test database.
-type pplEnumSqlite struct{ sqlite.Dialector }
-
-func (d pplEnumSqlite) DataTypeOf(field *schema.Field) string {
-	t := d.Dialector.DataTypeOf(field)
-	if l := strings.ToLower(t); strings.HasPrefix(l, "enum(") || l == "mediumtext" || l == "longtext" {
-		return "text"
-	}
-	return t
-}
-
-func (d pplEnumSqlite) Migrator(db *gorm.DB) gorm.Migrator {
-	return sqlite.Migrator{Migrator: migrator.Migrator{Config: migrator.Config{
-		DB: db, Dialector: d, CreateIndexAfterCreateTable: true,
-	}}}
-}
 
 func pplOpen(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(pplEnumSqlite{sqlite.Dialector{DSN: ":memory:"}},
+	db, err := gorm.Open(sqlite.Open(":memory:"),
 		&gorm.Config{Logger: logger.Discard, NowFunc: func() time.Time { return time.Now().Local() }})
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +36,7 @@ func pplOpen(t *testing.T) *gorm.DB {
 }
 
 // pplMainDB migrates everything main migrates plus the content tables whose
-// DDL backend/schema.sql owns, and installs it as database.DB.
+// DDL database/migrations owns, and installs it as database.DB.
 func pplMainDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -171,11 +151,11 @@ func TestPplAppModelsMigrate(t *testing.T) {
 		}
 	}
 	// The content tables are deliberately not in the list: their DDL belongs
-	// to backend/schema.sql.
+	// to database/migrations/0001_baseline.sql.
 	for _, m := range appModels() {
 		switch m.(type) {
 		case *models.Course, *models.Mechanism, *models.StudentCrm, *models.Session:
-			t.Errorf("%T is AutoMigrated, but backend/schema.sql owns its table", m)
+			t.Errorf("%T is AutoMigrated, but database/migrations owns its table", m)
 		}
 	}
 }

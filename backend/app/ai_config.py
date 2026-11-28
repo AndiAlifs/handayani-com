@@ -2,8 +2,8 @@
 
 The `ai_configs` table is owned by the Go gateway (it is in that service's
 AutoMigrate and edited under /api/admin/ai/config); this service only reads it,
-the mirror image of the content tables in `schema.sql` that Python owns and Go
-reads. Sharing one database is what makes that work without an internal API.
+as it reads the content tables. Sharing one database is what makes that work
+without an internal API.
 
 Precedence matches the Go side exactly — a non-empty stored value wins, then the
 environment variable, then the shipped default — so the model named on the
@@ -13,7 +13,7 @@ not take the AI down with it."""
 import os
 from dataclasses import dataclass
 
-from pymysql.connections import Connection
+from psycopg import Connection
 
 _ROW_ID = 1
 
@@ -76,12 +76,18 @@ def load(db: Connection) -> AIConfig:
             row = cur.fetchone()
     except Exception:
         # The table may not exist yet (the Go service creates it on its first
-        # boot, and either service can start first).
+        # boot, and either service can start first). A failed statement aborts
+        # the Postgres transaction, so end it here: the caller goes on to use
+        # this connection, and every later statement would fail otherwise.
+        try:
+            db.rollback()
+        except Exception:
+            pass  # no usable connection at all: nothing to end
         return base
     if not row:
         return base
 
-    # DictCursor is set globally in database.py, so rows are dicts.
+    # database.py sets dict_row on every connection, so rows are dicts.
     def pick(key: str, default: str) -> str:
         return (row.get(key) or "").strip() or default
 

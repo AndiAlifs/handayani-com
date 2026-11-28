@@ -202,8 +202,10 @@ func AdminGetStudents(c *gin.Context) {
 	if search != "" {
 		like := "%" + search + "%"
 		// whats_app is GORM's column for Student.WhatsApp; "whatsapp" (the
-		// json tag) does not exist, and made every search a 500.
-		query = query.Where("name LIKE ? OR whats_app LIKE ?", like, like)
+		// json tag) does not exist, and made every search a 500. LOWER on
+		// both sides: MySQL's collation ignored case and Postgres's LIKE does
+		// not, and ILIKE would not run on the sqlite test database.
+		query = query.Where("LOWER(name) LIKE LOWER(?) OR whats_app LIKE ?", like, like)
 	}
 
 	var students []models.Student
@@ -364,7 +366,7 @@ func hasOpenSessionIn(db *gorm.DB, studentID uint) (bool, error) {
 func moveStudentTx(c *gin.Context, tx *gorm.DB, studentID, from, to uint) error {
 	var fresh models.Student
 	q := tx.Select("id", "instructor_id")
-	if tx.Dialector.Name() == "mysql" {
+	if tx.Dialector.Name() == "postgres" {
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
 	if err := q.First(&fresh, studentID).Error; err != nil {

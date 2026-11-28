@@ -430,11 +430,11 @@ def test_knowledge_sync_json_serves_chunks(db, monkeypatch, service_account):
 
 
 def test_knowledge_sync_db_failure_rolls_back(monkeypatch):
-    import pymysql
+    import psycopg
 
-    conn = FakeConnection([("FROM courses", pymysql.err.OperationalError(2006, "MySQL server has gone away"))])
+    conn = FakeConnection([("FROM courses", psycopg.OperationalError("server closed the connection unexpectedly"))])
     monkeypatch.setattr(database, "get_connection", lambda: conn)
-    with pytest.raises(pymysql.err.OperationalError):
+    with pytest.raises(psycopg.OperationalError):
         TestClient(app).get("/api/rag/knowledge-sync")
     assert (conn.commits, conn.rollbacks, conn.closed) == (0, 1, True)
 

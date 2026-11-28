@@ -476,7 +476,7 @@ func UpdateInstructor(c *gin.Context) {
 //   - Any student row at all, active or archived: `students.instructor_id`
 //     carries a real foreign key (fk_students_instructor), so the delete
 //     cannot succeed regardless. It used to surface as a bare 500 from
-//     MySQL error 1451. More to the point, those students' sessions are a
+//     the foreign-key violation. More to the point, those students' sessions are a
 //     taught-hours ledger that payroll and the student's own history both
 //     read, so the instructor's identity has to survive. Hiding them from
 //     the landing page (isPublic) is the real answer, and is what this says.
@@ -541,7 +541,7 @@ func DeleteInstructor(c *gin.Context) {
 		}
 		// attendances and leave_requests carry real foreign keys to users, so
 		// an instructor who ever clocked in would otherwise fail here with a
-		// bare MySQL 1451. Cleared exactly as DeleteEmployee clears them.
+		// bare foreign-key violation. Cleared exactly as DeleteEmployee clears them.
 		if err := tx.Where("user_id = ?", user.ID).Delete(&models.Attendance{}).Error; err != nil {
 			return err
 		}

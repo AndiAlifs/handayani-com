@@ -44,7 +44,7 @@ def _row(**overrides):
     "value,expected",
     [
         (None, []),
-        ('["a", "b"]', ["a", "b"]),  # PyMySQL returns JSON columns as strings
+        ('["a", "b"]', ["a", "b"]),  # a JSON string still parses
         ("[]", []),
         (["x"], ["x"]),
         (("y", "z"), ["y", "z"]),
@@ -106,13 +106,19 @@ def test_any_stored_ai_column_produces_an_analysis(overrides, expected):
     assert sessions._row_to_session(_row(**overrides)).aiAnalysis == expected
 
 
-def test_select_doubles_percent_signs_for_pymysql_formatting():
-    # PyMySQL interpolates params with `sql % args`, so DATE_FORMAT's % must be doubled.
-    sql = sessions._SELECT + " WHERE id=%s"
-    rendered = sql % ("5",)
-    assert "DATE_FORMAT(start_time, '%Y-%m-%dT%H:%i:%s') AS startTime" in rendered
-    assert "DATE_FORMAT(end_time, '%Y-%m-%dT%H:%i:%s') AS endTime" in rendered
-    assert rendered.endswith("FROM sessions WHERE id=5")
+def test_select_quotes_camelcase_aliases_and_formats_times():
+    # Postgres folds an unquoted alias to lower case; _row_to_session reads the
+    # exact camelCase names, so every one must be double-quoted.
+    sql = sessions._SELECT
+    for alias in ("studentId", "studentName", "instructorId", "instructorName", "courseId",
+                  "courseName", "startTime", "endTime", "sessionNumber", "totalSessions",
+                  "rawNotes", "aiStrengths", "aiWeaknesses", "aiNextFocus", "aiUpsell"):
+        assert f'AS "{alias}"' in sql, alias
+    assert "to_char(start_time, 'YYYY-MM-DD\"T\"HH24:MI:SS') AS \"startTime\"" in sql
+    assert "to_char(end_time, 'YYYY-MM-DD\"T\"HH24:MI:SS') AS \"endTime\"" in sql
+    # No literal % left: psycopg would read it as a placeholder.
+    assert "%" not in sql
+    assert sql.endswith("FROM sessions")
 
 
 def test_fetch_one_queries_by_id():
@@ -228,10 +234,10 @@ def test_analyze_unknown_session_is_404_and_rolls_back(db):
 
 
 def test_analyze_db_error_rolls_back_and_propagates(db):
-    import pymysql
+    import psycopg
 
-    db.results.insert(0, ("UPDATE sessions", pymysql.err.OperationalError(2013, "Lost connection")))
-    with pytest.raises(pymysql.err.OperationalError):
+    db.results.insert(0, ("UPDATE sessions", psycopg.OperationalError("server closed the connection unexpectedly")))
+    with pytest.raises(psycopg.OperationalError):
         _analyze()
     assert (db.commits, db.rollbacks, db.closed) == (0, 1, True)
 

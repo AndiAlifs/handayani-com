@@ -6,7 +6,7 @@ authenticated NYAMPE token (the gateway mints a short-lived internal one, since
 the webhook path has no user token to forward). The grounding is the same
 knowledge base /knowledge-sync serves, reused via rag._build_kb."""
 from fastapi import APIRouter, Depends
-from pymysql.connections import Connection
+from psycopg import Connection
 
 from ..ai_config import load as load_ai_config
 from ..auth import require_auth

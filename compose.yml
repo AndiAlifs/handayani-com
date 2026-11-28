@@ -3,16 +3,17 @@
 #   docker compose up --build
 #
 # Brings up five services on one network:
-#   db          MySQL 8 — single `handayani` database shared by both backends.
-#               schema.sql + seed.sql load the courses/mechanisms/students_crm/
-#               sessions tables on first boot. The Go service auto-migrates and
-#               seeds its own tables (users, attendances, students, ...).
+#   db          Postgres 16 — single `handayani` database shared by both
+#               backends. The Go service owns the whole schema: on boot it
+#               migrates (its models + core/database/migrations/*.sql, which
+#               include the courses/mechanisms/students_crm/sessions tables the
+#               AI service reads) and seeds empty tables.
 #   core        NYAMPE Go backend — the PUBLIC API GATEWAY, published on :8080.
 #               Serves auth + attendance + native CRUD for courses/mechanisms/
 #               crm/sessions, and reverse-proxies the AI endpoints to `ai`.
 #   ai          FastAPI internal AI service, :8081 (NOT published by default).
 #               Serves /api/sessions/{id}/analyze and /api/rag/knowledge-sync.
-#               Reads courses/mechanisms/sessions from MySQL directly; calls the
+#               Reads courses/mechanisms/sessions from Postgres directly; calls the
 #               Go gateway for the instructor list (shared JWT_SECRET).
 #   waha        WAHA WhatsApp HTTP API, published on :3000. Wired to `core` in
 #               both directions out of the box: core drives it at
@@ -36,20 +37,21 @@
 
 services:
   db:
-    image: mysql:8.0
-    command: --default-authentication-plugin=mysql_native_password
+    image: postgres:16.6-alpine
     environment:
-      MYSQL_ROOT_PASSWORD: password
-      MYSQL_DATABASE: handayani
+      POSTGRES_USER: handayani
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: handayani
     ports:
-      - "3306:3306"
+      - "5432:5432"
     volumes:
-      - db-data:/var/lib/mysql
-      # Loaded once, in alphabetical order, on an empty data volume.
-      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ./backend/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      # A new volume name on purpose: the old db-data holds MySQL files, and
+      # Postgres refuses to initialise over a non-empty directory.
+      - pg-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-ppassword"]
+      # -h forces TCP: during first-boot init the image runs a socket-only
+      # temporary server, which must not count as ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "handayani", "-d", "handayani"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -59,8 +61,8 @@ services:
     build: ./core
     environment:
       DB_HOST: db
-      DB_PORT: "3306"
-      DB_USER: root
+      DB_PORT: "5432"
+      DB_USER: handayani
       DB_PASSWORD: password
       DB_NAME: handayani
       JWT_SECRET: ${JWT_SECRET:-super-secret-key-default}
@@ -110,8 +112,8 @@ services:
     build: ./backend
     environment:
       DB_HOST: db
-      DB_PORT: "3306"
-      DB_USER: root
+      DB_PORT: "5432"
+      DB_USER: handayani
       DB_PASSWORD: password
       DB_NAME: handayani
       # MUST match the Go service: validates the token Go forwards on /analyze,
@@ -129,6 +131,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      # The gateway creates the content tables this service reads.
+      core:
+        condition: service_started
 
   # WhatsApp gateway. Reaches the webhook at http://core:8080 by default (full
   # compose stack). Override WAHA_HOOK_URL for the infra-only mode described in
@@ -167,7 +172,7 @@ services:
       - core
 
 volumes:
-  db-data:
+  pg-data:
   waha-data:
   # Pre-read material files. Survives a rebuild; back this up alongside the
   # database, because the material_files rows point into it.

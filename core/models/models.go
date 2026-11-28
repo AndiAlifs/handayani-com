@@ -7,10 +7,10 @@ import (
 // User represents a system user (Employee, Manager, or Instructor)
 type User struct {
 	ID               uint      `gorm:"primaryKey" json:"id"`
-	Username         string    `gorm:"unique;not null" json:"username"`
+	Username         string    `gorm:"type:citext;unique;not null" json:"username"`
 	FullName         string    `gorm:"type:varchar(255)" json:"full_name"`
 	PasswordHash     string    `gorm:"not null" json:"-"`
-	Role             string    `gorm:"type:enum('employee','manager','instructor');default:'employee'" json:"role"`
+	Role             string    `gorm:"type:varchar(16);check:chk_users_role,role IN ('employee','manager','instructor');default:'employee'" json:"role"`
 	OfficeID         *uint     `json:"office_id,omitempty"` // Employee's primary office
 	IsSuperAdmin     bool      `gorm:"default:false" json:"is_super_admin"`
 	WhatsApp         string    `gorm:"type:varchar(24)" json:"whatsapp"`      // nullable; instructor notifications (WhatsApp module)
@@ -32,7 +32,7 @@ type Attendance struct {
 	Longitude        float64         `gorm:"type:decimal(11,8)" json:"longitude"`
 	LatitudeOut      *float64        `gorm:"type:decimal(10,8)" json:"latitude_out,omitempty"`
 	LongitudeOut     *float64        `gorm:"type:decimal(11,8)" json:"longitude_out,omitempty"`
-	Status           string          `gorm:"type:enum('approved','pending','rejected');default:'approved'" json:"status"`
+	Status           string          `gorm:"type:varchar(16);check:chk_attendances_status,status IN ('approved','pending','rejected');default:'approved'" json:"status"`
 	Distance         float64         `gorm:"type:decimal(10,2)" json:"distance"`
 	WorkHours        *float64        `gorm:"type:decimal(10,2)" json:"work_hours,omitempty"`
 	IsLate           bool            `gorm:"default:false" json:"is_late"`
@@ -49,7 +49,7 @@ type LeaveRequest struct {
 	StartDate time.Time `gorm:"type:date;not null" json:"start_date"`
 	EndDate   time.Time `gorm:"type:date;not null" json:"end_date"`
 	Reason    string    `gorm:"type:text" json:"reason"`
-	Status    string    `gorm:"type:enum('pending','approved','rejected');default:'pending'" json:"status"`
+	Status    string    `gorm:"type:varchar(16);check:chk_leave_requests_status,status IN ('pending','approved','rejected');default:'pending'" json:"status"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	User      User      `gorm:"foreignKey:UserID" json:"-"`

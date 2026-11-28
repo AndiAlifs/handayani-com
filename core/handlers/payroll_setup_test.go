@@ -15,7 +15,7 @@ import (
 )
 
 // newPayrollTestDB spins up an in-memory sqlite DB with only the payroll tables
-// (User et al. use MySQL enum types sqlite can't parse) and wires it to the
+// (all these handlers need) and wires it to the
 // global database.DB the handlers use.
 func newPayrollTestDB(t *testing.T) *gorm.DB {
 	t.Helper()

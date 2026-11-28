@@ -61,7 +61,7 @@ func respondBookingFailure(c *gin.Context, err error, msg string) {
 // fn must read through tx, not database.DB: the checks then share the
 // transaction's one connection, so a capped pool cannot leave the lock holder
 // waiting for a second connection that the bookings queued behind it hold.
-// instructorID 0, or a database other than MySQL (the sqlite test suite),
+// instructorID 0, or a database other than Postgres (the sqlite test suite),
 // runs a plain transaction.
 func withInstructorLock(instructorID uint, fn func(tx *gorm.DB) error) error {
 	return withInstructorLocks([]uint{instructorID}, fn)
@@ -82,7 +82,7 @@ func withInstructorLocks(instructorIDs []uint, fn func(tx *gorm.DB) error) error
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	return database.DB.Transaction(func(tx *gorm.DB) error {
-		if tx.Dialector.Name() == "mysql" {
+		if tx.Dialector.Name() == "postgres" {
 			for _, id := range ids {
 				var locked uint
 				if err := tx.Raw("SELECT id FROM users WHERE id = ? FOR UPDATE", id).

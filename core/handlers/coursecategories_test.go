@@ -14,10 +14,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// CourseCategory and Course both migrate on sqlite — neither carries an
-// association back to users.role, which is the MySQL enum that makes
-// AutoMigrate(&Student{}) impossible. `students` is created by hand below
-// because Student itself does carry that association.
+// A small sqlite database with just the catalogue tables and a hand-made
+// `students` table: these tests need nothing more, and stay fast for it.
 func setupCategoryDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})

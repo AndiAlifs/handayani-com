@@ -118,13 +118,15 @@ func GetMessageLog(c *gin.Context) {
 	// One box, two columns: the digits form matches phone_number, the raw form
 	// matches contact_name, so "Aulia" and "62812…" both work. Built from
 	// whichever forms survive, because a name normalises to no digits at all.
+	// Text columns compare under LOWER: Postgres's LIKE is case-sensitive
+	// (MySQL's collation was not), and sqlite, the test database, has no ILIKE.
 	switch {
 	case f.Phone != "" && f.Contact != "":
-		q = q.Where("phone_number LIKE ? OR contact_name LIKE ?", "%"+f.Phone+"%", "%"+f.Contact+"%")
+		q = q.Where("phone_number LIKE ? OR LOWER(contact_name) LIKE LOWER(?)", "%"+f.Phone+"%", "%"+f.Contact+"%")
 	case f.Phone != "":
 		q = q.Where("phone_number LIKE ?", "%"+f.Phone+"%")
 	case f.Contact != "":
-		q = q.Where("contact_name LIKE ?", "%"+f.Contact+"%")
+		q = q.Where("LOWER(contact_name) LIKE LOWER(?)", "%"+f.Contact+"%")
 	}
 	if f.ContactType != "" {
 		q = q.Where("contact_type = ?", f.ContactType)
@@ -139,7 +141,7 @@ func GetMessageLog(c *gin.Context) {
 		q = q.Where("context = ?", f.Context)
 	}
 	if f.Query != "" {
-		q = q.Where("content LIKE ?", "%"+f.Query+"%")
+		q = q.Where("LOWER(content) LIKE LOWER(?)", "%"+f.Query+"%")
 	}
 	if f.Before > 0 {
 		q = q.Where("id < ?", f.Before)

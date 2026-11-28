@@ -3,10 +3,8 @@ package handlers
 // Decision logic for curriculum, meeting numbering, feedback and the welcome
 // template.
 //
-// Pure by design, like sessionrules.go and quotarules.go: AutoMigrate(&Student{})
-// cannot run on sqlite (GORM follows the Instructor association and users.role
-// is a MySQL enum), so any rule that touches the database is untestable. Keeping
-// these free of it is what makes them covered.
+// Pure by design, like sessionrules.go and quotarules.go: a rule free of the
+// database is tested by plain table cases, without building one.
 
 import (
 	"errors"

@@ -36,7 +36,7 @@ func stuArray(t *testing.T, w *httptest.ResponseRecorder) []map[string]interface
 // ==================== crm.go ====================
 
 func TestStuStudentsCrmCRUD(t *testing.T) {
-	stuRegisterDateFormat(t)
+	stuRegisterToChar(t)
 	db := newTestDB(t)
 	db.Exec(`INSERT INTO students_crm (name, phone, status, source, created_at) VALUES ('Lama', '0811', 'lead', 'website', '2026-11-20 10:30:00')`)
 
@@ -161,7 +161,7 @@ func TestStuParseJSONStringsAndAnalysis(t *testing.T) {
 }
 
 func TestStuSessionsCRUD(t *testing.T) {
-	stuRegisterDateFormat(t)
+	stuRegisterToChar(t)
 	db := newTestDB(t)
 	db.Exec(`INSERT INTO sessions (student_id, student_name, start_time, end_time, status, session_number, total_sessions, raw_notes,
 		ai_strengths, ai_weaknesses, ai_recommended_next_focus, ai_upsell_recommendation)

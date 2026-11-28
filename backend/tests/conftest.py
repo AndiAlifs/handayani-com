@@ -1,9 +1,9 @@
 """Shared setup for the AI-service tests.
 
-Everything is hermetic: no MySQL, no Go gateway, no Gemini. Each test starts
+Everything is hermetic: no Postgres, no Go gateway, no Gemini. Each test starts
 with the service's environment variables cleared (a developer's backend/.env is
 loaded by app.database at import time and must not leak in), an empty RAG token
-cache, no FastAPI dependency overrides, and tripwires on pymysql.connect and on
+cache, no FastAPI dependency overrides, and tripwires on psycopg.connect and on
 the RAG module's HTTP client so an accidental real connection fails loudly.
 """
 import sys
@@ -57,7 +57,7 @@ class _NoNetworkHttpx:
 
 @pytest.fixture(autouse=True)
 def _hermetic(monkeypatch):
-    import pymysql
+    import psycopg
 
     from app.main import app
     from app.routers import rag
@@ -65,10 +65,10 @@ def _hermetic(monkeypatch):
     for name in _SERVICE_ENV:
         monkeypatch.delenv(name, raising=False)
 
-    def _no_mysql(**_kwargs):
-        raise AssertionError("test tried to open a real MySQL connection")
+    def _no_postgres(*_args, **_kwargs):
+        raise AssertionError("test tried to open a real Postgres connection")
 
-    monkeypatch.setattr(pymysql, "connect", _no_mysql)
+    monkeypatch.setattr(psycopg, "connect", _no_postgres)
     monkeypatch.setattr(rag, "httpx", _NoNetworkHttpx)
     monkeypatch.setattr(rag, "_token_cache", {"token": None, "exp": 0.0})
     app.dependency_overrides.clear()

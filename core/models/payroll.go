@@ -4,8 +4,8 @@ import "time"
 
 // Payroll master-data models (PRD: internal payroll module — see
 // docs/planned/payroll-module-design.md). Unlike some attendance models these
-// use plain varchar string fields with app-level validation (NOT MySQL
-// type:enum) and plain indexed uint FK columns with no DB-level foreign-key
+// use plain varchar string fields with app-level validation (no DB enum
+// types) and plain indexed uint FK columns with no DB-level foreign-key
 // constraints, so the models migrate cleanly under the pure-Go sqlite driver
 // used in tests. Money is int64 rupiah; dates are *time.Time (type:date).
 

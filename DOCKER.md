@@ -1,6 +1,6 @@
 # Running the full stack with Docker
 
-One command brings up MySQL, the Go gateway, the FastAPI AI service, and the
+One command brings up Postgres, the Go gateway, the FastAPI AI service, and the
 Angular SPA:
 
 ```bash
@@ -12,7 +12,7 @@ docker compose up --build
 | `web`   | http://localhost:4200 | Angular SPA (nginx-served production build)                    |
 | `core`  | http://localhost:8080 | NYAMPE Go gateway — auth + attendance + content CRUD + AI proxy |
 | `ai`    | (internal `:8081`)    | FastAPI AI service — `/analyze` + RAG; not published by default |
-| `db`    | localhost:3306        | MySQL 8, single `handayani` database                           |
+| `db`    | localhost:5432        | Postgres 16, single `handayani` database (`handayani`/`password`) |
 
 Open **http://localhost:4200** and log in with a NYAMPE-seeded account (created by
 the Go service's seeder on first boot).
@@ -26,10 +26,11 @@ the Go service's seeder on first boot).
   `/api/rag/knowledge-sync`) to `ai` via `AI_SERVICE_URL=http://ai:8081`.
 - `ai` reads courses/mechanisms and the `sessions.ai_*` columns directly, and
   fetches the instructor list back from `core` (`GO_BACKEND_URL=http://core:8080`).
-- Both backends share one MySQL database `handayani`. The content tables
-  (`courses`, `mechanisms`, `students_crm`, `sessions`) are loaded from
-  `backend/schema.sql` + `backend/seed.sql` on the **first** boot (empty volume);
-  the Go service auto-migrates and seeds its own tables.
+- Both backends share one Postgres database `handayani`. The Go service owns the
+  whole schema: on every boot it migrates (its models, then
+  `core/database/migrations/*.sql`, which create the content tables `courses`,
+  `mechanisms`, `students_crm`, `sessions` that `ai` reads) and seeds whatever is
+  still empty, the catalogue and demo content included (`core/seed/*.sql`).
 - `core` and `ai` share the same `JWT_SECRET`, so the AI service can validate the
   token `core` forwards on `/analyze`.
 
@@ -58,8 +59,11 @@ docker compose down -v           # stop and wipe the database (re-seeds next up)
 
 ## Notes
 
-- Re-seeding: `schema.sql`/`seed.sql` run only on an empty data volume. To reload
-  them after changes, `docker compose down -v` then `up` again.
+- Re-seeding: the seeders fill only empty tables. To start from scratch,
+  `docker compose down -v` then `up` again.
+- Coming from the MySQL stack: the database volume is now `pg-data`; the old
+  `db-data` (MySQL files) is left untouched and can be removed with
+  `docker volume rm handayani-com_db-data` once nothing in it is needed.
 - The SPA build bakes `apiBaseUrl=http://localhost:8080`. If you host the API
   elsewhere, change `frontend/src/environments/environment.ts` and rebuild the
   `web` image.

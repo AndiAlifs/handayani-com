@@ -38,7 +38,7 @@ def test_chat_route_returns_reply(monkeypatch):
 
 
 def test_chat_route_requires_auth():
-    # Stub get_db so no MySQL connection is attempted; leave require_auth real
+    # Stub get_db so no Postgres connection is attempted; leave require_auth real
     # so the missing token is rejected.
     app.dependency_overrides[get_db] = lambda: None
     try:

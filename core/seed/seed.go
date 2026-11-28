@@ -17,6 +17,7 @@ import (
 // RunAll executes all seeding functions in order
 func RunAll() {
 	log.Println("Starting database seeding...")
+	SeedContent()
 	SeedSuperAdmins()
 	SeedInstructors()
 	SeedOffices()
@@ -505,7 +506,7 @@ func SeedInstructors() {
 	}{
 		{"instructor1", "Instruktur Utama", "instructor1"},
 		// Named roster — kept consistent with the FastAPI sessions seed
-		// (backend/seed.sql) so instructor names line up across both backends.
+		// (seed/content_demo.sql) so instructor names line up across both.
 		// Predictable credentials: password == username.
 		{"instruktur_bambang", "Bambang Wijaya", "instruktur_bambang"},
 		{"instruktur_sari", "Sari Lestari", "instruktur_sari"},
@@ -560,7 +561,7 @@ type instructorStudentSeed struct {
 }
 
 // instructorStudentPools maps an instructor username to its sample learners.
-// Names mirror the FastAPI CRM seed (backend/seed.sql) where possible so the two
+// Names mirror the CRM seed (seed/content_demo.sql) where possible so the two
 // backends refer to the same people. New instructors get 4 learners each.
 var instructorStudentPools = map[string][]instructorStudentSeed{
 	"instructor1": {

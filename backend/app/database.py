@@ -1,32 +1,46 @@
-"""MySQL connectivity via PyMySQL (pure-Python driver, no build step).
+"""Postgres connectivity via psycopg 3.
 
-Connection details come from the environment; defaults target a local
-development server (root / no password / handayani).
+Connection details come from the environment; defaults target the local
+development database from compose.yml (handayani / password / handayani).
+DATABASE_URL, when set, replaces the individual DB_* variables.
 """
 import os
 
-import pymysql
+import psycopg
 from dotenv import load_dotenv
-from pymysql.cursors import DictCursor
+from psycopg.rows import dict_row
 
 load_dotenv()
 
+# The session time zone, matching the Go gateway's (core/database/db.go):
+# timestamptz values come back as WITA wall-clock times, so a course's
+# updated_at lands on the right calendar day in the RAG sync.
+TIME_ZONE = "Asia/Makassar"
+
 
 def _config() -> dict:
+    # Rows are dicts and writes are explicit transactions, whatever the env says.
+    fixed = {
+        "options": f"-c TimeZone={TIME_ZONE}",
+        "row_factory": dict_row,
+        "autocommit": False,
+    }
+    url = os.getenv("DATABASE_URL", "")
+    if url:
+        return {"conninfo": url, **fixed}
     return {
         "host": os.getenv("DB_HOST", "127.0.0.1"),
-        "port": int(os.getenv("DB_PORT", "3306")),
-        "user": os.getenv("DB_USER", "root"),
-        "password": os.getenv("DB_PASSWORD", ""),
-        "database": os.getenv("DB_NAME", "handayani"),
-        "charset": "utf8mb4",
-        "cursorclass": DictCursor,
-        "autocommit": False,
+        "port": int(os.getenv("DB_PORT", "5432")),
+        "user": os.getenv("DB_USER", "handayani"),
+        "password": os.getenv("DB_PASSWORD", "password"),
+        "dbname": os.getenv("DB_NAME", "handayani"),
+        "sslmode": os.getenv("DB_SSLMODE", "disable"),
+        **fixed,
     }
 
 
-def get_connection() -> pymysql.connections.Connection:
-    return pymysql.connect(**_config())
+def get_connection() -> psycopg.Connection:
+    return psycopg.connect(**_config())
 
 
 def get_db():

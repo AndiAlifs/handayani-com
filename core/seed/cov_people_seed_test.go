@@ -19,33 +19,13 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
-	"gorm.io/gorm/migrator"
-	"gorm.io/gorm/schema"
 )
-
-// pplEnumSqlite maps the MySQL-only column types to text so the user and
-// student tables can exist in a sqlite test database.
-type pplEnumSqlite struct{ sqlite.Dialector }
-
-func (d pplEnumSqlite) DataTypeOf(field *schema.Field) string {
-	t := d.Dialector.DataTypeOf(field)
-	if l := strings.ToLower(t); strings.HasPrefix(l, "enum(") || l == "mediumtext" || l == "longtext" {
-		return "text"
-	}
-	return t
-}
-
-func (d pplEnumSqlite) Migrator(db *gorm.DB) gorm.Migrator {
-	return sqlite.Migrator{Migrator: migrator.Migrator{Config: migrator.Config{
-		DB: db, Dialector: d, CreateIndexAfterCreateTable: true,
-	}}}
-}
 
 // pplSeedDB is a fresh database holding every table the seeders write,
 // installed as database.DB for the test.
 func pplSeedDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(pplEnumSqlite{sqlite.Dialector{DSN: ":memory:"}},
+	db, err := gorm.Open(sqlite.Open(":memory:"),
 		&gorm.Config{Logger: logger.Discard, NowFunc: func() time.Time { return time.Now().Local() }})
 	if err != nil {
 		t.Fatal(err)

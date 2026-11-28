@@ -2,11 +2,8 @@ package handlers
 
 // Pure decision logic for student sessions.
 //
-// These live apart from the handlers deliberately: AutoMigrate(&Student{})
-// cannot run on sqlite (GORM follows the Instructor association, and
-// users.role is a MySQL enum), so DB-backed handler tests are not possible
-// here. Keeping the rules pure is the only way to test them, and it keeps the
-// handlers thin.
+// These live apart from the handlers deliberately: pure rules are tested by
+// plain table cases, and it keeps the handlers thin.
 
 import (
 	"errors"

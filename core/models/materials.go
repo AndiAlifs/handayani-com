@@ -4,7 +4,7 @@ package models
 //
 // Go-owned and AutoMigrated. These are brand-new tables with exactly one
 // owner, so the knowledge.go rule — content tables whose DDL belongs to
-// backend/schema.sql must stay out of AutoMigrate — does not apply to them.
+// database/migrations/0001_baseline.sql must stay out of AutoMigrate — does not apply to them.
 //
 // JSON is snake_case, matching instructor.go (Student/StudentSession) rather
 // than the camelCase content structs, because every consumer of these is the
@@ -15,7 +15,7 @@ import "time"
 // CourseMaterial is one ordered item of a course's curriculum.
 //
 // CourseID is a soft FK: courses.id lives in a table whose DDL is owned by
-// backend/schema.sql, so there is no database-level constraint here. Same
+// database/migrations/0001_baseline.sql, so there is no database-level constraint here. Same
 // idiom as WhatsAppContact.StudentCrmID and students_crm.course_id.
 //
 // A course with NO rows here is a personalized course (driving, the children's

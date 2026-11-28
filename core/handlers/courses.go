@@ -32,7 +32,7 @@ var courseImageTypes = map[string]bool{
 // Pure, and the single writer of that column, which is what keeps the string
 // and the number from drifting. The column stays denormalized rather than
 // derived at read time because the RAG knowledge-sync reads it straight from
-// MySQL (backend/app/routers/rag.py) and never passes through this handler.
+// the database (backend/app/routers/rag.py) and never passes through this handler.
 //
 // The value is the number of MEETINGS, whatever the category's unit: every
 // course is sold as "N Pertemuan". An hours-based category also states the
@@ -97,8 +97,8 @@ func applyCourseDuration(course *models.Course) {
 
 // RenderLegacyCourseDurations brings courses written before meetings became
 // the unit of sale into the current format. Called once per boot, after
-// database.RunMigrations — duration_value itself arrives in a migration step,
-// so this cannot run from the seeder, which goes first.
+// seeding, so it also renders the catalogue seed's rows (seed/content_catalog.sql
+// fills duration_value from their text).
 //
 // It only touches text the old code could have produced from the same number:
 // "10 Pertemuan" (the legacy free text the backfill read its digits from),
@@ -107,8 +107,8 @@ func applyCourseDuration(course *models.Course) {
 // Months are deliberate. The catalogue no longer sells by the month — every
 // course is a number of sessions now — and the owner chose (2026-10-28) to
 // keep each course's number as its session count until a manager corrects it
-// on the Kursus screen: "3 Bulan" becomes "3 Pertemuan". The backfill already
-// copied those digits into duration_value; this makes the published text say
+// on the Kursus screen: "3 Bulan" becomes "3 Pertemuan". The number is already
+// in duration_value; this makes the published text say
 // the same thing as the number the quota rules read.
 //
 // Anything else is left alone, and already-rendered rows no longer match any
@@ -117,8 +117,8 @@ func RenderLegacyCourseDurations() {
 	var courses []models.Course
 	if err := database.DB.Select("id, category, duration, duration_value").
 		Where("duration_value > 0").Find(&courses).Error; err != nil {
-		// courses belongs to backend/schema.sql and may be absent or not yet
-		// migrated; the catalogue still serves its stored text.
+		// courses is created by database/migrations/0001_baseline.sql and may be absent on a
+		// partially migrated database; the catalogue still serves its stored text.
 		log.Printf("Legacy course durations skipped: %v", err)
 		return
 	}

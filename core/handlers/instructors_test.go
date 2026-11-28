@@ -6,12 +6,9 @@ import (
 	"handayani-core/models"
 )
 
-// The instructor handlers cannot take real-DB tests: they read models.User,
-// and AutoMigrate(&User{}) fails on sqlite because users.role is a MySQL enum
-// (`near "'employee'": syntax error`). Same constraint CLAUDE.md records for
-// Student. So the risk surface is covered through the pure helpers, which is
-// where the two consequences that actually matter live — a student's name
-// leaking onto the public site, and a grid rendering with holes in it.
+// These cover the pure helpers, which is where the two consequences that
+// actually matter live — a student's name leaking onto the public site, and a
+// grid rendering with holes in it. Handler-level tests use newTestDB.
 
 // A booked slot's status column holds the STUDENT'S NAME. The default masks
 // rather than passes through, so a status word added later cannot leak by

@@ -15,10 +15,12 @@ import (
 func ListStudentsCrm(c *gin.Context) {
 	students := make([]models.StudentCrm, 0)
 	// Project created_at as a date string to match the Python wire format.
+	// Ordered by the real column (qualified, since the projection reuses its
+	// name), so leads from the same day still come newest first.
 	if err := database.DB.Model(&models.StudentCrm{}).
 		Select("id, name, phone, course_id, course_name, status, progress_score, notes, source, " +
-			"DATE_FORMAT(created_at, '%Y-%m-%d') AS created_at").
-		Order("created_at DESC, id DESC").
+			"to_char(created_at, 'YYYY-MM-DD') AS created_at").
+		Order("students_crm.created_at DESC, id DESC").
 		Find(&students).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list students"})
 		return

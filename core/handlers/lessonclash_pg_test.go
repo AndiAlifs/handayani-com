@@ -1,9 +1,9 @@
 package handlers
 
-// Opt-in: the instructor lock only engages on MySQL, so the sqlite suite
+// Opt-in: the instructor lock only engages on Postgres, so the sqlite suite
 // cannot see whether it works. Run against a dev database with
 //
-//	HANDAYANI_TEST_MYSQL_DSN='root:password@tcp(127.0.0.1:3306)/handayani?parseTime=true&loc=Local' \
+//	HANDAYANI_TEST_PG_DSN='host=127.0.0.1 user=handayani password=password dbname=handayani sslmode=disable' \
 //	  go test ./handlers -run InstructorLock
 //
 // It only takes row locks on two existing users; it writes nothing.
@@ -16,17 +16,17 @@ import (
 
 	"handayani-core/database"
 
-	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-func TestInstructorLockSerialisesOnMySQL(t *testing.T) {
-	dsn := os.Getenv("HANDAYANI_TEST_MYSQL_DSN")
+func TestInstructorLockSerialisesOnPostgres(t *testing.T) {
+	dsn := os.Getenv("HANDAYANI_TEST_PG_DSN")
 	if dsn == "" {
-		t.Skip("set HANDAYANI_TEST_MYSQL_DSN to run against MySQL")
+		t.Skip("set HANDAYANI_TEST_PG_DSN to run against Postgres")
 	}
-	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{Logger: logger.Discard})
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Discard})
 	if err != nil {
 		t.Fatal(err)
 	}

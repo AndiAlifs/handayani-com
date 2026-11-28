@@ -1,4 +1,4 @@
-"""Test doubles for the AI service: a PyMySQL-shaped connection, the Go
+"""Test doubles for the AI service: a psycopg-shaped connection, the Go
 gateway (behind httpx.MockTransport), the google-genai SDK, and Go-style JWTs."""
 import sys
 import time
@@ -10,7 +10,7 @@ import jwt
 GO_DEV_SECRET = "super-secret-key-default"
 
 
-# ── MySQL ────────────────────────────────────────────────────────────────────
+# ── Postgres ────────────────────────────────────────────────────────────────────
 
 
 class FakeCursor:

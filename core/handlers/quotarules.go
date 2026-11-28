@@ -2,9 +2,8 @@ package handlers
 
 // Quota reservation rules for lesson scheduling.
 //
-// Pure by design, like sessionrules.go: AutoMigrate(&Student{}) cannot run on
-// sqlite (GORM follows the Instructor association and users.role is a MySQL
-// enum), so these rules are only testable when kept free of the database.
+// Pure by design, like sessionrules.go: a rule free of the database is tested
+// by plain table cases, without building one.
 
 import (
 	"math"

@@ -76,7 +76,7 @@ type WhatsAppMessageLog struct {
 	// into a blob store.
 	MediaFilename string  `gorm:"size:128" json:"mediaFilename"`
 	MediaMimeType string  `gorm:"size:64" json:"mediaMimeType"`
-	MediaPayload  *string `gorm:"type:mediumtext" json:"-"`
+	MediaPayload  *string `gorm:"type:text" json:"-"`
 }
 
 // WhatsAppSendPolicy is the single-row outbound throttle.

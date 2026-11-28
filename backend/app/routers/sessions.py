@@ -4,13 +4,13 @@ Session CRUD (list/create/update/delete) now lives in the Go gateway; this
 service only runs the Gemini analysis and persists the result. Analyze requires
 any authenticated user. The four ai_* columns map to a nested AiAnalysis object
 on the wire (`aiAnalysis`, or null when empty) to match the Angular Session
-interface. PyMySQL returns JSON columns as JSON strings, which _as_list parses
-back into Python lists."""
+interface. psycopg decodes the jsonb columns into Python lists; _as_list also
+accepts a JSON string, so a row read any other way still parses."""
 import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pymysql.connections import Connection
+from psycopg import Connection
 
 from ..ai import analyze_session_notes
 from ..ai_config import load as load_ai_config
@@ -20,15 +20,17 @@ from ..models import AiAnalysis, AnalyzeRequest, Session
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
+# The camelCase aliases are double-quoted: Postgres folds an unquoted alias to
+# lower case, and _row_to_session reads them by their exact names.
 _SELECT = (
-    "SELECT id, student_id AS studentId, student_name AS studentName, "
-    "instructor_id AS instructorId, instructor_name AS instructorName, "
-    "course_id AS courseId, course_name AS courseName, "
-    "DATE_FORMAT(start_time, '%%Y-%%m-%%dT%%H:%%i:%%s') AS startTime, "
-    "DATE_FORMAT(end_time, '%%Y-%%m-%%dT%%H:%%i:%%s') AS endTime, "
-    "status, session_number AS sessionNumber, total_sessions AS totalSessions, "
-    "raw_notes AS rawNotes, ai_strengths AS aiStrengths, ai_weaknesses AS aiWeaknesses, "
-    "ai_recommended_next_focus AS aiNextFocus, ai_upsell_recommendation AS aiUpsell "
+    'SELECT id, student_id AS "studentId", student_name AS "studentName", '
+    'instructor_id AS "instructorId", instructor_name AS "instructorName", '
+    'course_id AS "courseId", course_name AS "courseName", '
+    """to_char(start_time, 'YYYY-MM-DD"T"HH24:MI:SS') AS "startTime", """
+    """to_char(end_time, 'YYYY-MM-DD"T"HH24:MI:SS') AS "endTime", """
+    'status, session_number AS "sessionNumber", total_sessions AS "totalSessions", '
+    'raw_notes AS "rawNotes", ai_strengths AS "aiStrengths", ai_weaknesses AS "aiWeaknesses", '
+    'ai_recommended_next_focus AS "aiNextFocus", ai_upsell_recommendation AS "aiUpsell" '
     "FROM sessions"
 )
 

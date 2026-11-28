@@ -123,13 +123,13 @@ func digitsOnly(s string) string {
 }
 
 // errorDetailLimit matches the varchar(512) on WhatsAppMessageLog.ErrorDetail.
-// MySQL counts characters there, not bytes.
+// Postgres counts characters there, not bytes.
 const errorDetailLimit = 512
 
 // truncateErrorDetail caps a message so it cannot overflow the column.
 //
 // This is load-bearing, not defensive: WAHA answers a failed send with a ~2.5KB
-// blob including a full Puppeteer stack trace, and MySQL rejects the WHOLE
+// blob including a full Puppeteer stack trace, and Postgres rejects the WHOLE
 // update with "Data too long for column 'error_detail'". That left status stuck
 // at "pending" forever, so a failed send read as still-in-flight in the UI —
 // precisely the invisibility this log exists to prevent.

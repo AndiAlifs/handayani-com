@@ -22,7 +22,7 @@ import (
 func stuAs(id uint) asUser { return asUser{ID: id, Role: "instructor"} }
 
 // stuDuplicateOpenSession makes the next student_sessions insert fail the way
-// MySQL reports a second open session for one instructor.
+// the unique index reports a second open session for one instructor.
 func stuDuplicateOpenSession(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	stuRegister(t, db, "create", false, func(tx *gorm.DB) {

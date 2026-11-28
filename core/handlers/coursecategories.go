@@ -76,7 +76,7 @@ func DefaultCourseCategories() []models.CourseCategory {
 			TaglineEn: "Experienced teachers · small classes",
 			ImageName: "mandarin.png", QuotaUnit: models.QuotaUnitMeetings, HoursPerMeeting: 1, SortOrder: 5,
 		},
-		// The five categories backend/seed.sql also ships courses for. Listed
+		// The five categories seed/content_catalog.sql also ships courses for. Listed
 		// here so a fresh install gets them as meetings-based classes; left to
 		// the seeder's adoption pass they arrived as hours-based, billed their
 		// students by the clock, and locked that unit at the first enrolment.

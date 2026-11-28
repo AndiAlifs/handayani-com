@@ -41,8 +41,8 @@ their comments.
 |-------|-----------|
 | Frontend | Angular 18 (standalone components, signals), `@ngx-translate` v17 (id/en), served by nginx in prod |
 | API gateway + Attendance/Auth ("NYAMPE") | Go 1.24 · Gin · **GORM** (auto-migrate) · `golang-jwt` — the public front door on `:8080` |
-| AI service | Python 3.10+/3.12 · FastAPI · raw **PyMySQL** (no ORM) · `httpx` — internal on `:8081`, behind the Go gateway |
-| Database | MySQL 8 — a single `handayani` database shared by both backends |
+| AI service | Python 3.10+/3.12 · FastAPI · raw **psycopg 3** (no ORM) · `httpx` — internal on `:8081`, behind the Go gateway |
+| Database | Postgres 16 — a single `handayani` database shared by both backends; schema owned by the Go gateway |
 | Auth | HS256 JWT minted by the Go service; the AI service validates the forwarded token on `/analyze` with a shared `JWT_SECRET` |
 | AI | Google **Gemini 2.5** via the `google-genai` SDK (with a deterministic offline stub) |
 | Orchestration | Docker Compose (`compose.yml`) — 4 services on one network |
@@ -77,9 +77,9 @@ their comments.
                                             │                     │
                                             ▼                     ▼
                               ┌───────────────────────────────────────────────┐
-                              │                   MySQL 8 (db) :3306           │
+                              │                 Postgres 16 (db) :5432         │
                               │  Content tables: courses, mechanisms,           │
-                              │     students_crm, sessions   (schema.sql/seed)  │
+                              │     students_crm, sessions  (migrations/*.sql)  │
                               │  Go tables (GORM auto-migrate): users,          │
                               │     attendances, leave_requests, offices,       │
                               │     students, student_sessions, learning_plans  │
@@ -99,9 +99,10 @@ Key design decisions:
 - **One JWT, two services.** The Go service signs an HS256 token and validates it on its protected
   routes; the AI service validates the *same* token (shared `JWT_SECRET`) on `/analyze`, and the Go
   service validates the service token RAG mints to fetch instructors. Neither stores sessions server-side.
-- **One shared database.** Both backends use the `handayani` schema. The content tables are loaded
-  from `backend/schema.sql` + `backend/seed.sql`; the Go service auto-migrates and seeds its own. The
-  AI service reads courses/mechanisms and reads/writes the `sessions.ai_*` columns directly.
+- **One shared database, one schema owner.** Both backends use the `handayani` database. The Go
+  service builds the whole schema on boot (GORM AutoMigrate for its models, then the versioned SQL in
+  `core/database/migrations/`, which creates the content tables) and seeds empty tables. The AI service
+  reads courses/mechanisms and reads/writes the `sessions.ai_*` columns directly.
 - **JSON is camelCase on both sides.** The Go gateway's content structs (`models/knowledge.go`) and
   FastAPI's Pydantic models (`backend/app/models.py`) deliberately use camelCase (e.g. `programType`,
   `progressScore`) so payloads round-trip to the Angular TypeScript models with no transformation.
@@ -143,12 +144,11 @@ Key design decisions:
 ├── backend/                 # FastAPI internal AI service (analyze + RAG)
 │   ├── app/
 │   │   ├── main.py           # app + router registration + /api/health (no CORS — internal)
-│   │   ├── database.py       # PyMySQL connection (get_db dependency)
+│   │   ├── database.py       # psycopg connection (get_db dependency)
 │   │   ├── models.py         # Pydantic schemas for /analyze (camelCase)
 │   │   ├── auth.py           # validates the Go-issued JWT (forwarded on /analyze)
 │   │   ├── ai.py             # Gemini session analysis (+ stub)
 │   │   └── routers/          # rag, sessions (analyze-only)
-│   ├── schema.sql · seed.sql # content tables, loaded by MySQL initdb (shared DB)
 │   ├── requirements.txt · Dockerfile
 │   └── tests/
 │
@@ -179,14 +179,13 @@ This brings up four services on one network:
 | `web` | http://localhost:4200 | Angular SPA (production build via nginx) |
 | `core` | http://localhost:8080 | NYAMPE Go backend — public API gateway (auth + attendance + content CRUD) |
 | `ai` | (internal `:8081`) | FastAPI AI service — `/analyze` + RAG; not published by default |
-| `db` | localhost:3306 | MySQL 8, single `handayani` database |
+| `db` | localhost:5432 | Postgres 16, single `handayani` database |
 
 Then open **http://localhost:4200** and log in with a seeded account
 (see [seeded accounts](#authentication-roles--seeded-accounts), e.g. `admin` / `admin`).
 
-The content tables are initialised from `backend/schema.sql` + `backend/seed.sql` **only on the first
-boot** (i.e. on an empty MySQL volume); the Go service auto-migrates and seeds its own tables on every
-start.
+The Go service migrates the schema and seeds every still-empty table (catalogue and demo content
+included) on every start, so a fresh volume comes up fully populated.
 
 Common commands:
 
@@ -204,16 +203,15 @@ defaults. See [`DOCKER.md`](DOCKER.md) for more detail.
 
 ## Local development (without Docker)
 
-Run MySQL yourself, then start each app in its own terminal.
+Run Postgres (the compose `db` service is the easy way), then start each app in its own terminal.
 
-### 1. Database (MySQL 8)
+### 1. Database (Postgres 16)
 
 ```bash
-mysql -u root -p < backend/schema.sql   # creates the `handayani` DB + content tables
-mysql -u root -p < backend/seed.sql     # seeds courses/mechanisms/CRM/sessions
+docker compose up -d db           # handayani / password / handayani on localhost:5432
 ```
-The Go service creates and seeds its own tables automatically on first run. The content tables must
-exist before the Go gateway serves traffic, so load these first.
+The Go gateway creates every table (its own and the content tables the AI service reads) and seeds
+them on first run, so start it before the AI service serves traffic.
 
 ### 2. Go gateway — `cd core`
 
@@ -255,8 +253,10 @@ npm test                          # Karma + Jasmine unit tests (Chrome)
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | MySQL host/port |
-| `DB_USER` / `DB_PASSWORD` / `DB_NAME` | `root` / *(empty)* / `handayani` | MySQL credentials & database |
+| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `5432` | Postgres host/port |
+| `DB_USER` / `DB_PASSWORD` / `DB_NAME` | `handayani` / `password` / `handayani` | Postgres credentials & database |
+| `DB_SSLMODE` | `disable` | libpq sslmode |
+| `DATABASE_URL` | *(empty)* | Replaces all the `DB_*` above when set |
 | `JWT_SECRET` | `super-secret-key-default` | **Must equal the Go service's secret** to validate the forwarded token |
 | `GEMINI_API_KEY` | *(empty)* | Enables real Gemini analysis; blank → deterministic stub |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model id |
@@ -269,7 +269,8 @@ Run uvicorn on `--port 8081` (the Go gateway is the front door on 8080).
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | local MySQL | DB connection (point at the same `handayani` DB) |
+| `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` / `DB_SSLMODE` | local Postgres (`handayani`/`password`, `:5432`) | DB connection (point at the same `handayani` DB) |
+| `DATABASE_URL` | *(empty)* | Replaces the `DB_*` above; `TimeZone=Asia/Makassar` is added if missing |
 | `JWT_SECRET` | `super-secret-key-default` | Signs the JWT (share with the AI service) |
 | `PORT` | `8080` | Listen port (the Angular `environment.ts` points here) |
 | `AI_SERVICE_URL` | `http://localhost:8081` | Where the gateway reverse-proxies the analyze + RAG endpoints |
@@ -413,7 +414,7 @@ on an interval; there are **no webhooks** (per PRD §4.2).
 
 ## Data model
 
-**Content tables** (`backend/schema.sql`, shared — served by the Go gateway, also read by the AI
+**Content tables** (`core/database/migrations/0001_baseline.sql`, shared — served by the Go gateway, also read by the AI
 service for RAG and `/analyze`):
 
 - `courses` — category, program type, specifics, duration, price, registration fee, remarks.

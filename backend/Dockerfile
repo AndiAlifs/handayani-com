@@ -4,8 +4,8 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# cryptography wheel covers MySQL's caching_sha2 if ever needed; install deps first
-# so the layer caches across code changes.
+# Install deps first so the layer caches across code changes. psycopg[binary]
+# ships its own libpq, so the slim image needs no system packages.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

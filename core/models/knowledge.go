@@ -5,16 +5,15 @@ package models
 // Unlike the attendance models in this package, these serialize JSON in
 // camelCase (json:"programType", "courseId", ...) to match the Angular models
 // and the wire format the SPA already expects. Their tables are owned by
-// backend/schema.sql + seed.sql (the AI service still reads/writes them), so
-// they are deliberately NOT added to AutoMigrate — GORM maps to the existing
+// database/migrations/0001_baseline.sql (the AI service still reads/writes
+// them), so they are deliberately NOT added to AutoMigrate — GORM maps to the existing
 // tables via the explicit gorm column tags below.
 
 // Course — courses table (PRD Epic 2).
 //
-// duration_value and image_name were added later; they live in
-// backend/schema.sql for fresh installs and in a guarded migration step for
-// populated ones. Safe to add because the AI service projects explicit column
-// names from this table (backend/app/routers/rag.py) rather than SELECT *.
+// The AI service projects explicit column names from this table
+// (backend/app/routers/rag.py) rather than SELECT *, so a column added in a new
+// migration does not disturb it.
 type Course struct {
 	ID          uint   `gorm:"column:id;primaryKey" json:"id"`
 	Category    string `gorm:"column:category" json:"category"`
@@ -24,7 +23,7 @@ type Course struct {
 	// hours-based category, "10 Pertemuan" otherwise). It is written from
 	// DurationValue by the course handler, which is its only writer, so the two
 	// cannot drift. Kept as a column rather than derived at read time because
-	// the RAG knowledge-sync reads it straight from MySQL.
+	// the RAG knowledge-sync reads it straight from the database.
 	Duration string `gorm:"column:duration" json:"duration"`
 	// DurationValue is the number of MEETINGS the course sells, for every
 	// category. An hours-based category (mengemudi) converts it to its
@@ -87,7 +86,7 @@ const (
 // Session — sessions table (CRM tooling + AI analysis).
 //
 // start_time/end_time are held as strings: the read query projects them with
-// DATE_FORMAT(...,'%Y-%m-%dT%H:%i:%s') to match the Python wire format exactly
+// to_char(...,'YYYY-MM-DD"T"HH24:MI:SS') to match the Python wire format exactly
 // (a time.Time would marshal RFC3339+offset and diverge).
 //
 // The four AI* columns are owned by the Python /analyze endpoint and are never

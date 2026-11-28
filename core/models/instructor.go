@@ -23,12 +23,12 @@ type Student struct {
 	TotalQuotaHours     float64 `json:"total_quota_hours"`
 	RemainingQuotaHours float64 `json:"remaining_quota_hours"`
 	WhatsApp            string  `json:"whatsapp"`
-	Gender              string  `gorm:"type:enum('male','female');default:'male'" json:"gender"`
+	Gender              string  `gorm:"type:varchar(8);check:chk_students_gender,gender IN ('male','female');default:'male'" json:"gender"`
 	MeetingPoint        string  `json:"meeting_point"`
 	IsActive            bool    `gorm:"default:true" json:"is_active"`
 
 	// CourseID resolves which curriculum and pre-read files apply. Soft FK —
-	// courses.id belongs to backend/schema.sql, so there is no DB constraint
+	// courses.id belongs to the baseline SQL, so there is no DB constraint
 	// (same idiom as WhatsAppContact.StudentCrmID). Nullable so AutoMigrate can
 	// add it to a populated table, and because a student may have no course:
 	// that simply means no curriculum and no pre-read.
@@ -40,7 +40,7 @@ type Student struct {
 
 	// PublicToken keys the student's public page URL (/s/<token>). Nullable and
 	// json:"-" on purpose: nullable so AutoMigrate can add a uniqueIndex to a
-	// populated table (MySQL allows many NULLs in a unique index, but not many
+	// populated table (a unique index allows many NULLs, but not many
 	// empty strings), and hidden from the wire so no list response can leak
 	// every student's page in one request. Rotate this if a link leaks.
 	PublicToken *string `gorm:"type:varchar(32);uniqueIndex" json:"-"`
@@ -86,7 +86,7 @@ type StudentSession struct {
 	// Source is who opened the session. A 'student' session is one the learner
 	// started from their own page; only an instructor can ever close one,
 	// because check-out is what moves quota.
-	Source string `gorm:"type:enum('instructor','student');default:'instructor'" json:"source"`
+	Source string `gorm:"type:varchar(16);check:chk_student_sessions_source,source IN ('instructor','student');default:'instructor'" json:"source"`
 }
 
 // LearningPlan is the schedule created by an instructor.
@@ -98,7 +98,7 @@ type LearningPlan struct {
 	ScheduledDate time.Time `json:"scheduled_date"`
 	StartTime     string    `json:"start_time"`
 	EndTime       string    `json:"end_time"`
-	Status        string    `gorm:"type:enum('planned','completed','cancelled');default:'planned'" json:"status"`
+	Status        string    `gorm:"type:varchar(16);check:chk_learning_plans_status,status IN ('planned','completed','cancelled');default:'planned'" json:"status"`
 	ReminderSent  bool      `gorm:"default:false" json:"reminder_sent"`
 
 	// What will be taught, set BEFORE the lesson so the student can pre-read.

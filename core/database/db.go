@@ -3,69 +3,81 @@ package database
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"os"
+	"strings"
 
-	"handayani-core/models"
-
-	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
 var DB *gorm.DB
 
+// TimeZone is the zone the database session runs in. Every SQL date function
+// (and the one-clock-in-per-day index) reads wall-clock days in it, so it must
+// match the process TZ the gateway's own day boundaries use: Kendari is WITA.
+const TimeZone = "Asia/Makassar"
+
 // openDB and fatalf are Connect's two side effects that leave the process:
-// dialling MySQL and exiting. Variables only so a test can exercise Connect's
-// DSN assembly and migrate step on sqlite, and observe the fatal path.
+// dialling Postgres and exiting. Variables only so a test can exercise
+// Connect's DSN assembly on sqlite, and observe the fatal path.
 var (
-	openDB = func(dsn string) (*gorm.DB, error) { return gorm.Open(mysql.Open(dsn), &gorm.Config{}) }
+	openDB = func(dsn string) (*gorm.DB, error) { return gorm.Open(postgres.Open(dsn), &gorm.Config{}) }
 	fatalf = log.Fatalf
 )
 
+// envOr is the variable's value, or def when it is unset or empty.
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+// dsn assembles the connection string from DB_*; DATABASE_URL replaces it
+// (the operator-generated URI, say), with TimeZone added when it has none.
+// sslmode defaults to disable: in the cluster Postgres sits in the same
+// namespace behind a NetworkPolicy, and locally it is a compose service.
+func dsn() string {
+	if custom := os.Getenv("DATABASE_URL"); custom != "" {
+		return withTimeZone(custom)
+	}
+	return fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=%s",
+		envOr("DB_HOST", "127.0.0.1"),
+		envOr("DB_PORT", "5432"),
+		envOr("DB_USER", "handayani"),
+		envOr("DB_PASSWORD", "password"),
+		envOr("DB_NAME", "handayani"),
+		envOr("DB_SSLMODE", "disable"),
+		TimeZone,
+	)
+}
+
+// withTimeZone adds the session TimeZone to a URL or keyword DSN that does not
+// set one. Without it the session would run in the server's zone (UTC in the
+// official image) and every DATE() in SQL would cut days eight hours off.
+func withTimeZone(d string) string {
+	if strings.Contains(d, "TimeZone=") || strings.Contains(d, "timezone=") {
+		return d
+	}
+	if strings.HasPrefix(d, "postgres://") || strings.HasPrefix(d, "postgresql://") {
+		sep := "?"
+		if strings.Contains(d, "?") {
+			sep = "&"
+		}
+		return d + sep + "TimeZone=" + url.QueryEscape(TimeZone)
+	}
+	return d + " TimeZone=" + TimeZone
+}
+
+// Connect opens the shared database. It does not migrate: Migrate does, under
+// a lock, so several gateway pods starting at once cannot race each other.
 func Connect() {
-	// Get individual environment variables
-	dbUser := os.Getenv("DB_USER")
-	dbPassword := os.Getenv("DB_PASSWORD")
-	dbHost := os.Getenv("DB_HOST")
-	dbPort := os.Getenv("DB_PORT")
-	dbName := os.Getenv("DB_NAME")
-
-	// Set defaults for local development
-	if dbUser == "" {
-		dbUser = "root"
-	}
-	if dbPassword == "" {
-		dbPassword = "password"
-	}
-	if dbHost == "" {
-		dbHost = "127.0.0.1"
-	}
-	if dbPort == "" {
-		dbPort = "3306"
-	}
-	if dbName == "" {
-		dbName = "handayani"
-	}
-
-	// Construct DSN
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
-		dbUser, dbPassword, dbHost, dbPort, dbName)
-
-	// Allow override with full MYSQL_DSN if provided
-	if customDSN := os.Getenv("MYSQL_DSN"); customDSN != "" {
-		dsn = customDSN
-	}
-
 	var err error
-	DB, err = openDB(dsn)
+	DB, err = openDB(dsn())
 	if err != nil {
 		fatalf("Failed to connect to database: %v", err)
+		return
 	}
-
 	log.Println("Database connection established")
-
-	// Auto Migrate
-	err = DB.AutoMigrate(&models.User{}, &models.Attendance{}, &models.LeaveRequest{})
-	if err != nil {
-		log.Printf("Failed to migrate database: %v", err)
-	}
 }

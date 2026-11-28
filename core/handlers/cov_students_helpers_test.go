@@ -368,31 +368,31 @@ func (w *stuFailingWriter) Header() http.Header {
 func (w *stuFailingWriter) WriteHeader(code int)      { w.code = code }
 func (w *stuFailingWriter) Write([]byte) (int, error) { return 0, errors.New("stu: client went away") }
 
-// ==================== DATE_FORMAT ON SQLITE ====================
+// ==================== to_char ON SQLITE ====================
 
 var (
-	stuDateFormatOnce sync.Once
-	stuDateFormatErr  error
+	stuToCharOnce sync.Once
+	stuToCharErr  error
 )
 
-// stuRegisterDateFormat gives sqlite a DATE_FORMAT covering the specifiers the
-// CRM and sessions reads use (%Y %m %d %H %i %s), so those MySQL queries run
-// on the test database. Call it before newTestDB: a function reaches only the
-// connections opened after it is registered.
-func stuRegisterDateFormat(t *testing.T) {
+// stuRegisterToChar gives sqlite a Postgres to_char covering the patterns the
+// CRM and sessions reads use (YYYY MM DD HH24 MI SS, and "quoted" literals),
+// so those queries run on the test database. Call it before newTestDB: a
+// function reaches only the connections opened after it is registered.
+func stuRegisterToChar(t *testing.T) {
 	t.Helper()
-	stuDateFormatOnce.Do(func() {
-		err := gosqlite.RegisterDeterministicScalarFunction("DATE_FORMAT", 2, stuDateFormat)
+	stuToCharOnce.Do(func() {
+		err := gosqlite.RegisterDeterministicScalarFunction("to_char", 2, stuToChar)
 		if err != nil && !strings.Contains(err.Error(), "already registered") {
-			stuDateFormatErr = err
+			stuToCharErr = err
 		}
 	})
-	if stuDateFormatErr != nil {
-		t.Fatalf("registering DATE_FORMAT: %v", stuDateFormatErr)
+	if stuToCharErr != nil {
+		t.Fatalf("registering to_char: %v", stuToCharErr)
 	}
 }
 
-func stuDateFormat(_ *gosqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+func stuToChar(_ *gosqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 	var tm time.Time
 	switch v := args[0].(type) {
 	case nil:
@@ -409,14 +409,41 @@ func stuDateFormat(_ *gosqlite.FunctionContext, args []driver.Value) (driver.Val
 			}
 		}
 		if !parsed {
-			return nil, nil // MySQL answers NULL for a value that is not a date
+			return nil, nil
 		}
 	default:
 		return nil, nil
 	}
 	format, _ := args[1].(string)
-	return strings.NewReplacer("%Y", tm.Format("2006"), "%m", tm.Format("01"), "%d", tm.Format("02"),
-		"%H", tm.Format("15"), "%i", tm.Format("04"), "%s", tm.Format("05")).Replace(format), nil
+	tokens := []struct{ pg, layout string }{
+		{"YYYY", "2006"}, {"HH24", "15"}, {"MM", "01"}, {"DD", "02"}, {"MI", "04"}, {"SS", "05"},
+	}
+	var out strings.Builder
+	for i := 0; i < len(format); {
+		if format[i] == '"' { // a quoted literal, copied as-is
+			end := strings.IndexByte(format[i+1:], '"')
+			if end < 0 {
+				end = len(format) - i - 1
+			}
+			out.WriteString(format[i+1 : i+1+end])
+			i += end + 2
+			continue
+		}
+		matched := false
+		for _, tk := range tokens {
+			if strings.HasPrefix(format[i:], tk.pg) {
+				out.WriteString(tm.Format(tk.layout))
+				i += len(tk.pg)
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			out.WriteByte(format[i])
+			i++
+		}
+	}
+	return out.String(), nil
 }
 
 // stuDB is database.DB, for helpers that run inside callbacks.

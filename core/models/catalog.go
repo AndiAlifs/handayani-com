@@ -5,7 +5,7 @@ package models
 //
 // Go-owned and AutoMigrated. These are brand-new tables with exactly one owner,
 // so the knowledge.go rule — content tables whose DDL belongs to
-// backend/schema.sql must stay out of AutoMigrate — does not apply to them.
+// database/migrations/0001_baseline.sql must stay out of AutoMigrate — does not apply to them.
 // The one table they reference across that boundary is `courses`, always by a
 // soft FK, same idiom as CourseMaterial.CourseID.
 //
@@ -34,7 +34,8 @@ const (
 // photograph of a car. Those three maps now read this table.
 //
 // Name is the join key, NOT an id: courses.category is a VARCHAR holding the
-// name, its DDL belongs to backend/schema.sql, and the AI service's
+// name, its DDL belongs to
+// database/migrations/0001_baseline.sql, and the AI service's
 // knowledge-base query projects the name directly. A rename cascades in the
 // same transaction as the update.
 type CourseCategory struct {
@@ -122,7 +123,7 @@ type InstructorScheduleSlot struct {
 // InstructorCourse maps an instructor to a course they teach.
 //
 // CourseID is a soft FK for the usual reason: courses.id belongs to
-// backend/schema.sql. The unique pair is what stops a double-submitted form
+// database/migrations/0001_baseline.sql. The unique pair is what stops a double-submitted form
 // from mapping the same course twice.
 type InstructorCourse struct {
 	ID           uint `gorm:"primaryKey" json:"-"`

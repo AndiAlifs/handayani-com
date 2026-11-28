@@ -1,20 +1,13 @@
 package handlers
 
-// A sqlite test database that can hold EVERY model, the student, lesson and
+// A sqlite test database that holds EVERY model, the student, lesson and
 // session tables included.
 //
-// Those tables used to be untestable here: their models carry MySQL column
-// types (type:enum('male','female'), type:mediumtext) that GORM writes into
-// the CREATE TABLE verbatim, and sqlite rejects enum(...) as a type name. So
-// AutoMigrate(&models.Student{}) — which also pulls in users, whose role is an
-// enum — failed, and any handler touching a student could only be tested as
-// pure functions. enumTolerantSqlite maps those types to TEXT for the test
-// database only; production DDL is untouched.
-//
-// What it cannot do is run MySQL-only SQL (DATE_FORMAT, SELECT ... FOR UPDATE,
-// information_schema). withInstructorLocks already skips its row locks off
-// MySQL; anything else MySQL-only is covered by the opt-in tests gated on
-// HANDAYANI_TEST_MYSQL_DSN.
+// What it cannot do is run Postgres-only SQL (SELECT ... FOR UPDATE, the
+// partial unique indexes in database/migrations). withInstructorLocks skips
+// its row locks off Postgres, to_char is registered as a sqlite function where
+// a test needs it (stuRegisterToChar), and anything else Postgres-only is
+// covered by the opt-in tests gated on HANDAYANI_TEST_PG_DSN.
 
 import (
 	"encoding/json"
@@ -33,35 +26,10 @@ import (
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
-	"gorm.io/gorm/migrator"
-	"gorm.io/gorm/schema"
 )
 
-// enumTolerantSqlite is the glebarez sqlite dialector with MySQL-only column
-// types rewritten to ones sqlite accepts.
-type enumTolerantSqlite struct{ sqlite.Dialector }
-
-func (d enumTolerantSqlite) DataTypeOf(field *schema.Field) string {
-	t := d.Dialector.DataTypeOf(field)
-	switch lower := strings.ToLower(t); {
-	case strings.HasPrefix(lower, "enum("), lower == "mediumtext", lower == "longtext":
-		return "text"
-	}
-	return t
-}
-
-// Migrator is the embedded dialector's, with this dialector in it, so the
-// migrator's DataTypeOf calls reach the override above.
-func (d enumTolerantSqlite) Migrator(db *gorm.DB) gorm.Migrator {
-	return sqlite.Migrator{Migrator: migrator.Migrator{Config: migrator.Config{
-		DB:                          db,
-		Dialector:                   d,
-		CreateIndexAfterCreateTable: true,
-	}}}
-}
-
 // allModels is every model main.go migrates, plus the content tables whose
-// DDL backend/schema.sql owns in production.
+// DDL database/migrations/0001_baseline.sql owns in production.
 func allModels() []interface{} {
 	return []interface{}{
 		&models.User{}, &models.Attendance{}, &models.LeaveRequest{}, &models.OfficeLocation{},
@@ -85,7 +53,7 @@ func allModels() []interface{} {
 func newTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(enumTolerantSqlite{sqlite.Dialector{DSN: ":memory:"}},
+	db, err := gorm.Open(sqlite.Open(":memory:"),
 		&gorm.Config{Logger: logger.Discard, NowFunc: func() time.Time { return time.Now().Local() }})
 	if err != nil {
 		t.Fatal(err)

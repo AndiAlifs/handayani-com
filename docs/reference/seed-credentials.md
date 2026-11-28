@@ -4,8 +4,8 @@
 
 All login accounts live in the **Go / NYAMPE core service** (`core/seed/seed.go`).
 The browser authenticates against the Go gateway at `/api/auth/login` (its native `/api/login`).
-The content side (`backend/schema.sql` + `backend/seed.sql`, loaded into the shared MySQL) holds
-**content only** (courses, mechanisms, CRM students, sessions) — it has no login accounts of its own.
+The content tables (courses, mechanisms, CRM students, sessions) are seeded by the same service from
+`core/seed/content_catalog.sql` + `core/seed/content_demo.sql` — they hold no login accounts.
 
 > ⚠️ **Demo data.** Every password equals its username. Do not deploy these to production.
 
@@ -40,7 +40,7 @@ and sample sessions (one completed + one active).
 | `karyawan1` … `karyawan7` | same as username | employee |
 | `hidayat` | `hidayat` | employee |
 
-## Content data (FastAPI / MySQL — `backend/seed.sql`)
+## Content data (`core/seed/content_*.sql`)
 
 | Table | Rows | Coverage |
 |---|---|---|
@@ -49,17 +49,13 @@ and sample sessions (one completed + one active).
 | `students_crm` | 40 | 10 lead · 22 active · 8 completed |
 | `sessions` | 45 | completed (with Gemini AI analysis), scheduled, cancelled |
 
-The 8 named instructors above are the same names referenced by `sessions.instructor_name`
-in MySQL, so the two backends line up **by name**. (IDs differ: Go uses auto-increment,
-FastAPI uses fixed `instructor_id` 1–8.)
+The 8 named instructors above are the same names referenced by `sessions.instructor_name`,
+so the two line up **by name**. (IDs differ: users get identity ids, the demo sessions use
+fixed `instructor_id` 1–8.)
 
 ## How to load
 
-**FastAPI / MySQL:**
-```bash
-mysql -u root -p < backend/schema.sql
-mysql -u root -p < backend/seed.sql   # truncates the 4 content tables, then reseeds
-```
-
 **Go service:** runs `seed.RunAll()` on startup (idempotent — skips rows that already exist).
-To re-seed instructor learners from scratch, drop the Go service's tables first.
+`content_catalog.sql` runs only while `courses` and `mechanisms` are both empty, and
+`content_demo.sql` only while `students_crm` and `sessions` are. To re-seed from scratch, wipe the
+database (`docker compose down -v`) and start again.

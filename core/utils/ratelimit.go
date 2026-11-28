@@ -14,7 +14,7 @@ var rateLimitNow = time.Now
 
 // RateLimit is a per-IP fixed-window limiter for unauthenticated routes.
 // In-process and therefore per-instance: sufficient here, because the point is
-// not to defend an unguessable token but to keep an anonymous MySQL-hitting
+// not to defend an unguessable token but to keep an anonymous database-hitting
 // endpoint from being hammered.
 //
 // Behind TLS termination this depends on Gin's SetTrustedProxies being

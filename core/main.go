@@ -36,11 +36,19 @@ func main() {
 
 	database.Connect()
 
-	// Auto-migrate models
-	database.DB.AutoMigrate(appModels()...)
+	// Schema: the Go models, then the versioned SQL in database/migrations,
+	// under one advisory lock (see database/migrations.go). Fatal on failure:
+	// serving from a half-built schema is worse than not starting.
+	if err := database.Migrate(appModels()...); err != nil {
+		log.Fatalf("Migrating the database: %v", err)
+	}
 
 	// Seed database with initial data
 	seed.RunAll()
+	// The seeder inserts students directly, without page tokens or QR codes.
+	if err := database.BackfillStudentTokens(); err != nil {
+		log.Printf("Backfilling student tokens: %v", err)
+	}
 
 	// Time-driven notifications (session reminders, the instructors' daily
 	// schedule). Every kind is off until a manager enables it, so this is
@@ -53,16 +61,7 @@ func main() {
 	// account from being banned for looking automated.
 	handlers.StartWhatsAppSender()
 
-	// DDL AutoMigrate cannot express: generated columns, expression-unique
-	// indexes, backfills. Ordered and idempotent.
-	//
-	// Runs AFTER seeding on purpose: the seeder inserts students directly via
-	// GORM without going through AdminCreateStudent, so it does not assign
-	// page tokens. Backfilling before it ran left every seeded student with a
-	// NULL token and no QR until the next restart. Each step is guarded, so
-	// running last costs nothing and covers rows created either way.
-	database.RunMigrations()
-	// Needs courses.duration_value, which the migrations above add, and the
+	// Renders each course's duration text from duration_value; needs the
 	// course handler's renderer, which the database package cannot import.
 	handlers.RenderLegacyCourseDurations()
 
@@ -300,7 +299,7 @@ func newRouter() *gin.Engine {
 
 	// ── Public student page (no auth) ───────────────────────────────────────
 	// On the root engine so the /api AuthMiddleware group does not force auth
-	// onto it. Rate-limited: anonymous and hits MySQL.
+	// onto it. Rate-limited: anonymous and hits the database.
 	//
 	// The per-IP budget is generous because Indonesian students overwhelmingly
 	// share one carrier-NAT/Wi-Fi IP, and a single page open costs several

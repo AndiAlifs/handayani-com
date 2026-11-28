@@ -1,43 +1,54 @@
 import pytest
-from pymysql.cursors import DictCursor
+from psycopg.rows import dict_row
 
 import app.database as database
 from tests.fakes import FakeConnection
 
+_FIXED = {"options": "-c TimeZone=Asia/Makassar", "row_factory": dict_row, "autocommit": False}
 
-def test_config_defaults_target_local_dev_server():
+
+def test_config_defaults_target_local_dev_server(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     assert database._config() == {
         "host": "127.0.0.1",
-        "port": 3306,
-        "user": "root",
-        "password": "",
-        "database": "handayani",
-        "charset": "utf8mb4",
-        "cursorclass": DictCursor,
-        "autocommit": False,
+        "port": 5432,
+        "user": "handayani",
+        "password": "password",
+        "dbname": "handayani",
+        "sslmode": "disable",
+        **_FIXED,
     }
 
 
 def test_config_reads_environment(monkeypatch):
-    monkeypatch.setenv("DB_HOST", "mysql")
-    monkeypatch.setenv("DB_PORT", "3307")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("DB_HOST", "postgres-rw")
+    monkeypatch.setenv("DB_PORT", "5433")
     monkeypatch.setenv("DB_USER", "app")
     monkeypatch.setenv("DB_PASSWORD", "s3cret")
     monkeypatch.setenv("DB_NAME", "handayani_test")
+    monkeypatch.setenv("DB_SSLMODE", "require")
     cfg = database._config()
-    assert (cfg["host"], cfg["port"], cfg["user"], cfg["password"], cfg["database"]) == (
-        "mysql",
-        3307,
+    assert (cfg["host"], cfg["port"], cfg["user"], cfg["password"], cfg["dbname"], cfg["sslmode"]) == (
+        "postgres-rw",
+        5433,
         "app",
         "s3cret",
         "handayani_test",
+        "require",
     )
-    # Rows are dicts and writes are explicit transactions, whatever the env says.
-    assert cfg["cursorclass"] is DictCursor
-    assert cfg["autocommit"] is False
+    # Rows are dicts, writes are explicit transactions, and the session runs in
+    # WITA, whatever the env says.
+    assert {k: cfg[k] for k in _FIXED} == _FIXED
 
 
-def test_get_connection_passes_config_to_pymysql(monkeypatch):
+def test_database_url_replaces_the_individual_variables(monkeypatch):
+    monkeypatch.setenv("DB_HOST", "ignored")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://app:pw@postgres-rw:5432/kb")
+    assert database._config() == {"conninfo": "postgresql://app:pw@postgres-rw:5432/kb", **_FIXED}
+
+
+def test_get_connection_passes_config_to_psycopg(monkeypatch):
     seen = {}
     sentinel = object()
 
@@ -45,7 +56,7 @@ def test_get_connection_passes_config_to_pymysql(monkeypatch):
         seen.update(kwargs)
         return sentinel
 
-    monkeypatch.setattr(database.pymysql, "connect", fake_connect)
+    monkeypatch.setattr(database.psycopg, "connect", fake_connect)
     monkeypatch.setenv("DB_NAME", "other")
     assert database.get_connection() is sentinel
     assert seen == database._config()

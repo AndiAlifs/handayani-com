@@ -79,7 +79,7 @@ func pplNoTx(t *testing.T, db *gorm.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ndb, err := gorm.Open(enumTolerantSqlite{sqlite.Dialector{Conn: pplNoTxPool{sqlDB}}},
+	ndb, err := gorm.Open(sqlite.Dialector{Conn: pplNoTxPool{sqlDB}},
 		&gorm.Config{Logger: logger.Discard, NowFunc: func() time.Time { return time.Now().Local() }})
 	if err != nil {
 		t.Fatal(err)

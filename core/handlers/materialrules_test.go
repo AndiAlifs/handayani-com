@@ -196,7 +196,7 @@ func TestTruncateErrorDetailFitsTheColumn(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	// WAHA answers a failed send with a multi-kilobyte Puppeteer stack trace.
-	// Left whole, MySQL rejects the entire UPDATE and the row stays "pending",
+	// Left whole, Postgres rejects the entire UPDATE and the row stays "pending",
 	// so the failure never becomes visible.
 	long := strings.Repeat("x", 5000)
 	got := truncateErrorDetail(long)

@@ -1,13 +1,13 @@
 package database
 
-// A scripted database/sql driver behind GORM's real mysql dialector.
+// A scripted database/sql driver behind GORM's real postgres dialector.
 //
-// The migrations are MySQL-only SQL (information_schema, generated columns,
-// UPDATE ... JOIN, REGEXP_SUBSTR), so sqlite cannot run them. What a test can
-// check without MySQL is the control flow around them: which statements a step
-// issues given what the database reports, and what it does when one fails.
-// Each rule answers the statements whose text contains its match (and whose
-// leading arguments equal its args); every statement is recorded.
+// What a test can check without a Postgres server is the control flow around
+// the SQL: which statements a step issues given what the database reports, and
+// what it does when one fails. Each rule answers the statements whose text
+// contains its match (and whose leading arguments equal its args); every
+// statement is recorded. The real-server path is covered by the opt-in test
+// gated on HANDAYANI_TEST_PG_DSN.
 
 import (
 	"bytes"
@@ -23,7 +23,7 @@ import (
 	"sync"
 	"testing"
 
-	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -121,7 +121,7 @@ func (c *pplConn) Prepare(string) (driver.Stmt, error) {
 	return nil, errors.New("prepare not scripted")
 }
 func (c *pplConn) Close() error              { return nil }
-func (c *pplConn) Begin() (driver.Tx, error) { return pplTx{}, nil }
+func (c *pplConn) Begin() (driver.Tx, error) { return pplTx{c.s}, nil }
 
 func (c *pplConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	r, _ := c.s.answer(query, args)
@@ -151,10 +151,12 @@ func (c *pplConn) ExecContext(_ context.Context, query string, args []driver.Nam
 	return driver.RowsAffected(r.affected), nil
 }
 
-type pplTx struct{}
+// pplTx records its end as a "COMMIT" or "ROLLBACK" call, so a test can tell
+// which way a transaction went.
+type pplTx struct{ s *pplScript }
 
-func (pplTx) Commit() error   { return nil }
-func (pplTx) Rollback() error { return nil }
+func (t pplTx) Commit() error   { t.s.answer("COMMIT", nil); return nil }
+func (t pplTx) Rollback() error { t.s.answer("ROLLBACK", nil); return nil }
 
 type pplRows struct {
 	cols []string
@@ -173,13 +175,13 @@ func (r *pplRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-// pplMySQL opens GORM's mysql dialector over the script.
-func pplMySQL(t *testing.T, rules ...*pplRule) (*gorm.DB, *pplScript) {
+// pplPostgres opens GORM's postgres dialector over the script.
+func pplPostgres(t *testing.T, rules ...*pplRule) (*gorm.DB, *pplScript) {
 	t.Helper()
 	s := &pplScript{rules: rules}
 	sqlDB := sql.OpenDB(pplConnector{s})
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	db, err := gorm.Open(mysql.New(mysql.Config{Conn: sqlDB, SkipInitializeWithVersion: true}),
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}),
 		&gorm.Config{Logger: logger.Discard})
 	if err != nil {
 		t.Fatal(err)
@@ -191,22 +193,6 @@ func pplMySQL(t *testing.T, rules ...*pplRule) (*gorm.DB, *pplScript) {
 
 func pplCount(match string, n int64, args ...string) *pplRule {
 	return &pplRule{match: match, args: args, rows: [][]driver.Value{{n}}}
-}
-
-func pplColumn(table, column string, exists bool) *pplRule {
-	n := int64(0)
-	if exists {
-		n = 1
-	}
-	return pplCount("information_schema.columns", n, table, column)
-}
-
-func pplIndex(table, index string, exists bool) *pplRule {
-	n := int64(0)
-	if exists {
-		n = 1
-	}
-	return pplCount("information_schema.statistics", n, table, index)
 }
 
 func pplFail(match string, err error) *pplRule { return &pplRule{match: match, err: err} }
@@ -221,16 +207,4 @@ func pplCaptureLog(t *testing.T) *bytes.Buffer {
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(prev) })
 	return &buf
-}
-
-// pplStep returns the registered migration with this name.
-func pplStep(t *testing.T, name string) migration {
-	t.Helper()
-	for _, m := range migrations {
-		if m.name == name {
-			return m
-		}
-	}
-	t.Fatalf("no migration named %q", name)
-	return migration{}
 }

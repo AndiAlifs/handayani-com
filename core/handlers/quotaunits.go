@@ -14,11 +14,9 @@ package handlers
 // payroll, the public page, the notification placeholders and the RAG sync all
 // read it (design spec §4.2).
 //
-// The arithmetic here is pure for the reason sessionrules.go and quotarules.go
-// are: AutoMigrate(&models.Student{}) cannot run on sqlite, because GORM
-// follows the Instructor association and users.role is a MySQL enum. Anything
-// that needs the database lives in the resolver at the bottom, which the tests
-// do not touch.
+// The arithmetic here is pure, like sessionrules.go and quotarules.go, so it
+// is tested by plain table cases. Anything that needs the database lives in
+// the resolver at the bottom.
 
 import (
 	"time"
@@ -88,7 +86,7 @@ func PlanCommitmentFor(unit, startTime, endTime string) float64 {
 // QuotaUnitFor returns the unit a student's balance is denominated in.
 //
 // Two lookups rather than a join: Student.CourseID is a soft FK into a table
-// whose DDL belongs to backend/schema.sql, and CourseCategory joins to it by
+// whose DDL belongs to database/migrations/0001_baseline.sql, and CourseCategory joins to it by
 // NAME, so there is no single foreign key to join along. Both are indexed
 // primary-key/unique reads.
 //

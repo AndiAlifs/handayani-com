@@ -1,4 +1,4 @@
-"""YPA Handayani internal AI service (FastAPI + MySQL).
+"""YPA Handayani internal AI service (FastAPI + Postgres).
 
 A slim internal service behind the Go API gateway. It serves only:
   - POST /api/sessions/{id}/analyze   (Gemini session analysis)

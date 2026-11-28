@@ -1,4 +1,4 @@
-import pymysql
+import psycopg
 import pytest
 
 from app import ai_config
@@ -86,8 +86,12 @@ def test_load_without_stored_row_is_environment_only(monkeypatch):
 def test_load_degrades_to_environment_when_table_is_missing(monkeypatch):
     # The Go gateway creates ai_configs on its first boot; either service can start first.
     monkeypatch.setenv("GEMINI_API_KEY", "env-key")
-    missing = pymysql.err.ProgrammingError(1146, "Table 'handayani.ai_configs' doesn't exist")
-    assert load(FakeConnection([("FROM ai_configs", missing)])) == from_env()
+    missing = psycopg.errors.UndefinedTable('relation "ai_configs" does not exist')
+    conn = FakeConnection([("FROM ai_configs", missing)])
+    assert load(conn) == from_env()
+    # The failed SELECT aborted the transaction; it is ended so the caller can
+    # keep using the connection.
+    assert conn.rollbacks == 1
 
 
 def test_load_degrades_to_environment_without_a_usable_connection():

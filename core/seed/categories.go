@@ -23,7 +23,7 @@ import (
 // deleted, on every restart.
 //
 // Pass 2 adopts any other category name already present in `courses`. That
-// table's rows come from backend/seed.sql and from the admin panel's own free
+// table's rows come from seed/content_catalog.sql and from the admin panel's own free
 // text, so without this a course could sit in a category with no master row:
 // no icon, no tagline, and no quota unit, which would make its students'
 // balances read as hours whatever they were sold as.
@@ -51,7 +51,7 @@ func SeedCourseCategories() {
 		Where("category <> '' AND category NOT IN (?)",
 			database.DB.Model(&models.CourseCategory{}).Select("name")).
 		Pluck("category", &orphans).Error; err != nil {
-		// courses lives in backend/schema.sql and may be absent on a
+		// courses is created by the baseline SQL and may be absent on a
 		// partially loaded database. Not fatal: the defaults are in.
 		log.Printf("Course category adoption skipped: %v", err)
 		return

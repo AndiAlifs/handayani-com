@@ -9,7 +9,7 @@ import (
 )
 
 // The content tables' names are not GORM's pluralisation of the struct name:
-// backend/schema.sql owns their DDL, and the Python service and raw joins
+// database/migrations/0001_baseline.sql owns their DDL, and the Python service and raw joins
 // query them by these exact names. GORM's default would be "student_crms",
 // "session_feedbacks", and so on, and every read would miss the real table.
 func TestPplTableNamesMatchTheSharedSchema(t *testing.T) {

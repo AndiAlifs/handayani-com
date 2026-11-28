@@ -162,11 +162,11 @@ func ListSessions(c *gin.Context) {
 	var rows []models.Session
 	if err := database.DB.Model(&models.Session{}).
 		Select("id, student_id, student_name, instructor_id, instructor_name, course_id, course_name, " +
-			"DATE_FORMAT(start_time, '%Y-%m-%dT%H:%i:%s') AS start_time, " +
-			"DATE_FORMAT(end_time, '%Y-%m-%dT%H:%i:%s') AS end_time, " +
+			"to_char(start_time, 'YYYY-MM-DD\"T\"HH24:MI:SS') AS start_time, " +
+			"to_char(end_time, 'YYYY-MM-DD\"T\"HH24:MI:SS') AS end_time, " +
 			"status, session_number, total_sessions, raw_notes, " +
 			"ai_strengths, ai_weaknesses, ai_recommended_next_focus, ai_upsell_recommendation").
-		Order("start_time").
+		Order("sessions.start_time").
 		Find(&rows).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list sessions"})
 		return

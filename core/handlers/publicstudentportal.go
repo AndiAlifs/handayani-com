@@ -269,10 +269,9 @@ func PublicStudentSubmitFeedback(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan penilaian"})
 		return
 	}
-	// RowsAffected, not feedback.ID == 0. The zero id after a DoNothing insert
-	// happens to hold on MySQL (INSERT IGNORE reports LastInsertId 0) but is
-	// not promised by GORM; where it did not hold, a discarded second rating
-	// would be reported to the student as saved.
+	// RowsAffected, not feedback.ID == 0: the id GORM leaves after a
+	// DoNothing insert is not promised, and a discarded second rating must
+	// never be reported to the student as saved.
 	if res.RowsAffected == 0 {
 		c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah menilai sesi ini"})
 		return
