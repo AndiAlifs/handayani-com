@@ -5,6 +5,7 @@ import {
   OnDestroy,
   OnInit,
   Renderer2,
+  RendererStyleFlags2,
   inject,
 } from '@angular/core';
 
@@ -34,7 +35,9 @@ export class RevealDirective implements OnInit, OnDestroy {
     this.renderer.addClass(node, 'reveal');
 
     if (this.revealDelay) {
-      this.renderer.setStyle(node, '--reveal-delay', `${this.revealDelay}ms`);
+      // DashCase: without it Renderer2 assigns style['--reveal-delay'], which
+      // browsers ignore for custom properties, so the stagger never applied.
+      this.renderer.setStyle(node, '--reveal-delay', `${this.revealDelay}ms`, RendererStyleFlags2.DashCase);
     }
 
     const prefersReduced =

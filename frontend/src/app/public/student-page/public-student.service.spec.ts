@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { PublicStudentService, StudentLoginResult } from './public-student.service';
+import { PublicStudentService, StudentLoginResult, isGated } from './public-student.service';
 import { environment } from '../../../environments/environment';
 
 describe('PublicStudentService', () => {
@@ -82,6 +82,51 @@ describe('PublicStudentService', () => {
     });
     expect(result?.students?.length).toBe(2);
     expect(result?.token).toBeUndefined();
+  });
+
+  it('loads with credentials so the HttpOnly unlock cookie comes back', () => {
+    service.load('tok123').subscribe();
+    const req = http.expectOne(`${environment.apiBaseUrl}/api/public/students/tok123`);
+    expect(req.request.withCredentials).toBeTrue();
+    req.flush({ name_masked: 'x', gate: 'whatsapp_last4' });
+  });
+
+  it('starts a student-run session with credentials', () => {
+    let name = '';
+    service.startSession('tok123').subscribe(p => (name = p.name));
+    const req = http.expectOne(`${environment.apiBaseUrl}/api/public/students/tok123/session/start`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({});
+    expect(req.request.withCredentials).toBeTrue();
+    req.flush({ name: 'Budi' });
+    expect(name).toBe('Budi');
+  });
+
+  it('propagates a refused session start', () => {
+    let status = 0;
+    service.startSession('tok123').subscribe({ error: e => (status = e.status) });
+    http.expectOne(`${environment.apiBaseUrl}/api/public/students/tok123/session/start`)
+      .flush({ error: 'busy' }, { status: 409, statusText: 'Conflict' });
+    expect(status).toBe(409);
+  });
+
+  it('posts session feedback with credentials', () => {
+    service.submitFeedback('tok123', 21, 4, 'Sabar').subscribe();
+    const req = http.expectOne(`${environment.apiBaseUrl}/api/public/students/tok123/sessions/21/feedback`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ rating: 4, comment: 'Sabar' });
+    expect(req.request.withCredentials).toBeTrue();
+    req.flush({});
+  });
+
+  it('builds the gated pre-read file url', () => {
+    expect(service.materialFileUrl('tok123', 9))
+      .toBe(`${environment.apiBaseUrl}/api/public/students/tok123/material-files/9`);
+  });
+
+  it('tells a gated stub from a full page', () => {
+    expect(isGated({ name_masked: 'B*', gate: 'whatsapp_last4' })).toBeTrue();
+    expect(isGated({ name: 'Budi' } as any)).toBeFalse();
   });
 
   // Same invariant as load(): a login failure must surface, never be masked.

@@ -66,4 +66,21 @@ describe('LanguageService', () => {
     service.use('en');
     expect(document.documentElement.lang).toBe('en');
   });
+
+  // localStorage throws outright in some contexts (blocked site data,
+  // embedded webviews); the page must still come up in a language.
+  it('boots in the default language when storage cannot be read', () => {
+    spyOn(Storage.prototype, 'getItem').and.throwError('SecurityError');
+    service.init();
+    expect(translate.currentLang).toBe('id');
+    expect(service.current()).toBe('id');
+  });
+
+  it('still switches language when the choice cannot be saved', () => {
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    service.init();
+    expect(() => service.use('en')).not.toThrow();
+    expect(translate.currentLang).toBe('en');
+    expect(service.current()).toBe('en');
+  });
 });

@@ -1,0 +1,221 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { WritableSignal, signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
+import { DashboardLayoutComponent } from './dashboard-layout.component';
+import { AuthService, AuthUser, UserRole } from '../../core/services/auth.service';
+import { LanguageService } from '../../core/services/language.service';
+
+class FakeLoader implements TranslateLoader {
+  getTranslation() { return of({}); }
+}
+
+const SELF_SERVICE = [
+  '/dashboard/absensi', '/dashboard/riwayat-absensi', '/dashboard/cuti', '/dashboard/riwayat-cuti',
+];
+
+describe('DashboardLayoutComponent', () => {
+  let fixture: ComponentFixture<DashboardLayoutComponent>;
+  let component: DashboardLayoutComponent;
+  let user: WritableSignal<AuthUser | null>;
+  let auth: { currentUser: WritableSignal<AuthUser | null>; isAdmin: () => boolean; logout: jasmine.Spy };
+  let language: jasmine.SpyObj<LanguageService>;
+  let width: number;
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const qa = (sel: string) => Array.from(el().querySelectorAll(sel)) as HTMLElement[];
+
+  const makeUser = (role: UserRole, name = 'Budi'): AuthUser =>
+    ({ id: 1, username: 'budi', name, role, isSuperAdmin: false });
+
+  function setup(role: UserRole | null, innerWidth = 1280) {
+    width = innerWidth;
+    spyOnProperty(window, 'innerWidth', 'get').and.callFake(() => width);
+    user = signal<AuthUser | null>(role ? makeUser(role) : null);
+    auth = {
+      currentUser: user,
+      isAdmin: () => user()?.role === 'manager',
+      logout: jasmine.createSpy('logout'),
+    };
+    language = jasmine.createSpyObj<LanguageService>('LanguageService', ['use']);
+    TestBed.configureTestingModule({
+      imports: [
+        DashboardLayoutComponent,
+        TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: FakeLoader } }),
+      ],
+      providers: [
+        // A catch-all so clicking a nav link navigates cleanly instead of
+        // rejecting with "cannot match any routes".
+        provideRouter([{ path: '**', children: [] }]),
+        { provide: AuthService, useValue: auth },
+        { provide: LanguageService, useValue: language },
+      ],
+    });
+    fixture = TestBed.createComponent(DashboardLayoutComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  }
+
+  afterEach(() => fixture?.destroy());
+
+  describe('menu by role', () => {
+    it('a manager sees every item, grouped under its section', () => {
+      setup('manager');
+      expect(component.visibleNavItems.length).toBe(component.navItems.length);
+      const groups = component.navGroups;
+      expect(groups.map(g => [g.section, g.items.length])).toEqual([
+        [null, 1],
+        ['DASHBOARD.SECTION_MANAGEMENT', 10],
+        ['DASHBOARD.SECTION_OPERATIONS', 7],
+        ['DASHBOARD.SECTION_MY_ATTENDANCE', 4],
+      ]);
+      expect(qa('a.nav-item').length).toBe(22);
+      // The first group has no heading; the three sectioned groups do.
+      expect(qa('.nav-section').map(s => s.textContent!.trim())).toEqual([
+        'DASHBOARD.SECTION_MANAGEMENT', 'DASHBOARD.SECTION_OPERATIONS', 'DASHBOARD.SECTION_MY_ATTENDANCE',
+      ]);
+      expect(el().querySelector('.user-role')!.textContent).toContain('Administrator');
+      expect(el().querySelector('.user-name')!.textContent).toContain('Budi');
+      expect(el().querySelector('.user-avatar')!.textContent!.trim()).toBe('B');
+    });
+
+    it('an instructor sees overview, the two session screens and self-service only', () => {
+      setup('instructor');
+      expect(component.visibleNavItems.map(i => i.route)).toEqual([
+        '/dashboard', '/dashboard/sesi', '/dashboard/sesi-murid', ...SELF_SERVICE,
+      ]);
+      expect(component.navGroups.map(g => g.section)).toEqual([
+        null, 'DASHBOARD.SECTION_OPERATIONS', 'DASHBOARD.SECTION_MY_ATTENDANCE',
+      ]);
+      // A group whose items are all hidden never renders its heading.
+      expect(qa('.nav-section').map(s => s.textContent!.trim())).not.toContain('DASHBOARD.SECTION_MANAGEMENT');
+      expect(el().querySelector('.user-role')!.textContent).toContain('Instruktur');
+    });
+
+    // Every item used to be gated to manager/instructor, leaving an employee
+    // with an empty sidebar.
+    it('an employee sees the self-service items under one heading', () => {
+      setup('employee');
+      expect(component.visibleNavItems.map(i => i.route)).toEqual(SELF_SERVICE);
+      expect(component.navGroups.length).toBe(1);
+      expect(component.navGroups[0].section).toBe('DASHBOARD.SECTION_MY_ATTENDANCE');
+      expect(qa('a.nav-item').map(a => a.getAttribute('href'))).toEqual(SELF_SERVICE);
+    });
+
+    it('with nobody signed in only the role-free items remain', () => {
+      setup(null);
+      expect(component.visibleNavItems.map(i => i.route)).toEqual(SELF_SERVICE);
+      expect(el().querySelector('.user-name')!.textContent!.trim()).toBe('');
+    });
+
+    it('follows a role change without a reload', () => {
+      setup('employee');
+      user.set(makeUser('manager'));
+      fixture.detectChanges();
+      expect(qa('a.nav-item').length).toBe(22);
+    });
+  });
+
+  describe('sidebar', () => {
+    it('starts open on a wide screen', () => {
+      setup('manager', 1280);
+      expect(component.isMobile()).toBeFalse();
+      expect(component.isSidebarOpen()).toBeTrue();
+      expect(el().querySelector('.sidebar-overlay')).toBeNull();
+      expect(el().querySelector('.dashboard-shell')!.classList).not.toContain('sidebar-collapsed');
+    });
+
+    it('starts closed on a narrow screen', () => {
+      setup('manager', 800);
+      expect(component.isMobile()).toBeTrue();
+      expect(component.isSidebarOpen()).toBeFalse();
+      expect(el().querySelector('.dashboard-shell')!.classList).toContain('sidebar-collapsed');
+    });
+
+    it('the top-bar toggle opens and closes it', () => {
+      setup('manager');
+      (el().querySelector('#sidebar-toggle') as HTMLButtonElement).click();
+      expect(component.isSidebarOpen()).toBeFalse();
+      component.toggleSidebar();
+      expect(component.isSidebarOpen()).toBeTrue();
+    });
+
+    it('shrinking the window below 1024px switches to mobile and closes it', () => {
+      setup('manager', 1280);
+      width = 800;
+      window.dispatchEvent(new Event('resize'));
+      expect(component.isMobile()).toBeTrue();
+      expect(component.isSidebarOpen()).toBeFalse();
+    });
+
+    it('widening the window leaves mobile mode without forcing the sidebar', () => {
+      setup('manager', 800);
+      width = 1440;
+      component.onResize();
+      expect(component.isMobile()).toBeFalse();
+      expect(component.isSidebarOpen()).toBeFalse();
+    });
+
+    it('on mobile the overlay closes it, and so does following a link', () => {
+      setup('manager', 800);
+      component.toggleSidebar();
+      fixture.detectChanges();
+      const overlay = el().querySelector('.sidebar-overlay') as HTMLElement;
+      expect(overlay).not.toBeNull();
+      overlay.click();
+      expect(component.isSidebarOpen()).toBeFalse();
+
+      component.toggleSidebar();
+      fixture.detectChanges();
+      qa('a.nav-item')[0].click();
+      expect(component.isSidebarOpen()).toBeFalse();
+    });
+
+    it('on desktop following a link keeps it open', () => {
+      setup('manager', 1280);
+      qa('a.nav-item')[0].click();
+      expect(component.isSidebarOpen()).toBeTrue();
+    });
+  });
+
+  describe('language switch', () => {
+    it('opens the menu, lists every language and applies the choice through LanguageService', () => {
+      setup('manager');
+      expect(el().querySelector('.lang-btn span')!.textContent!.trim()).toBe('ID');
+      (el().querySelector('.lang-btn') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.isLangMenuOpen).toBeTrue();
+      const items = qa('.lang-dropdown-item');
+      expect(items.map(i => i.textContent!.trim())).toEqual(['LANGUAGE.ID', 'LANGUAGE.EN']);
+
+      items[1].click();
+      expect(language.use).toHaveBeenCalledWith('en');
+      expect(component.isLangMenuOpen).toBeFalse();
+    });
+
+    it('toggling twice closes the menu again', () => {
+      setup('manager');
+      component.toggleLangMenu();
+      component.toggleLangMenu();
+      expect(component.isLangMenuOpen).toBeFalse();
+    });
+
+    it('shows the active language on the button and marks it in the menu', () => {
+      setup('manager');
+      TestBed.inject(TranslateService).use('en');
+      component.toggleLangMenu();
+      fixture.detectChanges();
+      expect(el().querySelector('.lang-btn span')!.textContent!.trim()).toBe('EN');
+      const active = qa('.lang-dropdown-item.active');
+      expect(active.length).toBe(1);
+      expect(active[0].textContent!.trim()).toBe('LANGUAGE.EN');
+    });
+  });
+
+  it('logout signs out through AuthService', () => {
+    setup('manager');
+    (el().querySelector('#dashboard-logout') as HTMLButtonElement).click();
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+  });
+});

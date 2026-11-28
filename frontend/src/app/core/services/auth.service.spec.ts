@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { AuthService } from './auth.service';
 
 /**
@@ -115,5 +115,120 @@ describe('AuthService', () => {
     (service as any)._currentUser.set({ id: 1, username: 'admin', name: 'Admin', role: 'manager', isSuperAdmin: true });
     expect(service.isManager()).toBeTrue();
     expect(service.isSuperAdmin()).toBeTrue();
+  });
+});
+
+describe('AuthService (session restore, roles, logout)', () => {
+  let http: HttpTestingController;
+  let router: Router;
+
+  function make(): AuthService {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    return TestBed.inject(AuthService);
+  }
+
+  const asUser = (s: AuthService, role: 'employee' | 'manager' | 'instructor', isSuperAdmin = false) =>
+    (s as any)._currentUser.set({ id: 1, username: 'u', name: 'U', role, isSuperAdmin });
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    http?.verify();
+    localStorage.clear();
+  });
+
+  it('restores the stored user on construction', () => {
+    localStorage.setItem('handayani_auth_user', JSON.stringify({ id: 9, username: 'mgr', name: 'Mgr', role: 'manager', isSuperAdmin: false }));
+    localStorage.setItem('token', jwt(3600));
+    const s = make();
+    expect(s.currentUser()?.username).toBe('mgr');
+    expect(s.isAuthenticated()).toBeTrue();
+  });
+
+  it('drops a corrupt stored user instead of crashing', () => {
+    localStorage.setItem('handayani_auth_user', '{not json');
+    const s = make();
+    expect(s.currentUser()).toBeNull();
+    expect(localStorage.getItem('handayani_auth_user')).toBeNull();
+  });
+
+  it('is not authenticated with a token but no user', () => {
+    localStorage.setItem('token', jwt(3600));
+    const s = make();
+    expect(s.isAuthenticated()).toBeFalse();
+    expect(s.token()).toBe(localStorage.getItem('token'));
+  });
+
+  it('accepts a flat login response and fills defaults', (done) => {
+    const s = make();
+    const token = jwt(3600);
+    s.login('pegawai', 'pw').subscribe(ok => {
+      expect(ok).toBeTrue();
+      const u = s.currentUser()!;
+      expect(u).toEqual({ id: 4, username: 'pegawai', name: 'pegawai', role: 'employee', isSuperAdmin: false, officeId: null });
+      expect(JSON.parse(localStorage.getItem('handayani_auth_user')!)).toEqual(u);
+      done();
+    });
+    http.expectOne('http://localhost:8080/api/auth/login').flush({ token, id: 4, username: 'pegawai' });
+  });
+
+  it('keeps full_name, super-admin flag and office id from a nested response', (done) => {
+    const s = make();
+    s.login('boss', 'pw').subscribe(() => {
+      expect(s.currentUser()).toEqual({ id: 1, username: 'boss', name: 'Big Boss', role: 'manager', isSuperAdmin: true, officeId: 2 });
+      expect(s.isSuperAdmin()).toBeTrue();
+      done();
+    });
+    http.expectOne('http://localhost:8080/api/auth/login').flush({
+      token: jwt(3600),
+      user: { id: 1, username: 'boss', full_name: 'Big Boss', role: 'manager', is_super_admin: true, office_id: 2 },
+    });
+  });
+
+  it('reports false when the login request fails', (done) => {
+    const s = make();
+    s.login('x', 'y').subscribe(ok => {
+      expect(ok).toBeFalse();
+      expect(s.currentUser()).toBeNull();
+      done();
+    });
+    http.expectOne('http://localhost:8080/api/auth/login').flush({ error: 'bad' }, { status: 401, statusText: 'Unauthorized' });
+  });
+
+  it('logout clears the session and goes to /login', () => {
+    localStorage.setItem('token', jwt(3600));
+    localStorage.setItem('handayani_auth_user', JSON.stringify({ id: 1, username: 'u', name: 'U', role: 'employee', isSuperAdmin: false }));
+    const s = make();
+    s.logout();
+    expect(s.currentUser()).toBeNull();
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('handayani_auth_user')).toBeNull();
+    expect(router.navigate).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('answers role questions for each role', () => {
+    const s = make();
+    expect(s.hasRole(['manager'])).toBeFalse(); // nobody signed in
+    expect(s.isManager()).toBeFalse();
+    expect(s.isSuperAdmin()).toBeFalse();
+
+    asUser(s, 'instructor');
+    expect(s.isInstructor()).toBeTrue();
+    expect(s.isManager()).toBeFalse();
+    expect(s.isAdmin()).toBeFalse();
+    expect(s.hasRole(['manager', 'instructor'])).toBeTrue();
+    expect(s.hasRole(['manager'])).toBeFalse();
+
+    asUser(s, 'manager', false);
+    expect(s.isAdmin()).toBeTrue();
+    expect(s.isSuperAdmin()).toBeFalse();
+
+    // The flag alone is not enough: only a manager can be a super admin.
+    asUser(s, 'employee', true);
+    expect(s.isSuperAdmin()).toBeFalse();
   });
 });
