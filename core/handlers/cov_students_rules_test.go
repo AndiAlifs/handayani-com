@@ -234,6 +234,33 @@ func TestStuEndStudentSessionClampsANegativeBalance(t *testing.T) {
 	}
 }
 
+// ==================== calendar window ====================
+
+// The week runs Monday to Sunday: on every day of it, Sunday included, the
+// window starts the Monday on or before it. The month starts on the 1st.
+func TestStuCalendarPeriod(t *testing.T) {
+	loc := time.FixedZone("WITA", 8*3600)
+	monday := time.Date(2026, 11, 23, 0, 0, 0, 0, loc) // a Monday
+	for i := 0; i < 7; i++ {
+		now := monday.AddDate(0, 0, i).Add(15*time.Hour + 30*time.Minute)
+		start, end := calendarPeriod("week", now)
+		if !start.Equal(monday) || !end.Equal(monday.AddDate(0, 0, 7)) {
+			t.Errorf("%s: week %s – %s", now.Weekday(), start, end)
+		}
+	}
+	// A week that crosses a month boundary, seen from its Sunday.
+	start, end := calendarPeriod("week", time.Date(2026, 12, 6, 23, 59, 0, 0, loc))
+	if want := time.Date(2026, 11, 30, 0, 0, 0, 0, loc); !start.Equal(want) || !end.Equal(want.AddDate(0, 0, 7)) {
+		t.Errorf("week of Sunday 6 Dec: %s – %s", start, end)
+	}
+	for _, period := range []string{"month", "", "year"} {
+		start, end := calendarPeriod(period, time.Date(2026, 12, 31, 22, 0, 0, 0, loc))
+		if !start.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, loc)) || !end.Equal(time.Date(2027, 1, 1, 0, 0, 0, 0, loc)) {
+			t.Errorf("period %q: %s – %s", period, start, end)
+		}
+	}
+}
+
 // ==================== small branches ====================
 
 func TestStuToPublicMaterialCarriesFiles(t *testing.T) {

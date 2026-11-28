@@ -672,23 +672,7 @@ func AdminCreateLearningPlan(c *gin.Context) {
 func AdminGetLearningPlans(c *gin.Context) {
 	instructorFilter := c.Query("instructor_id")
 	studentFilter := c.Query("student_id")
-	period := c.DefaultQuery("period", "month")
-
-	now := time.Now()
-	var startDate time.Time
-	var endDate time.Time
-
-	if period == "week" {
-		weekdayOffset := int(now.Weekday())
-		if weekdayOffset == 0 {
-			weekdayOffset = 7
-		}
-		startDate = time.Date(now.Year(), now.Month(), now.Day()-weekdayOffset+1, 0, 0, 0, 0, now.Location())
-		endDate = startDate.AddDate(0, 0, 7)
-	} else {
-		startDate = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
-		endDate = startDate.AddDate(0, 1, 0)
-	}
+	startDate, endDate := calendarPeriod(c.DefaultQuery("period", "month"), time.Now())
 
 	if q := c.Query("start_date"); q != "" {
 		if parsed, err := parseLessonDate(q); err == nil {
