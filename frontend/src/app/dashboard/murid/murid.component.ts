@@ -86,6 +86,9 @@ export class MuridComponent implements OnInit {
   error = signal('');
   /** Page-level load failure. Distinct from error(), which is the modal's. */
   loadError = signal('');
+  /** A failed course or category load. Separate from loadError, which the
+   *  instructor load sets and clears on its own and so used to wipe this. */
+  catalogError = signal('');
 
   /** null while adding; the row being edited otherwise. */
   editing: StudentRow | null = null;
@@ -116,11 +119,11 @@ export class MuridComponent implements OnInit {
     // quota unit shown and entered, so they come from the gateway too.
     this.content.getCoursesForAdmin().subscribe({
       next: list => this.courses.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat daftar kursus.'),
+      error: () => this.catalogError.set('Gagal memuat daftar kursus.'),
     });
     this.content.getCourseCategoriesForAdmin().subscribe({
       next: list => this.categories.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat kategori kursus.'),
+      error: () => this.catalogError.set('Gagal memuat kategori kursus.'),
     });
   }
 

@@ -18,6 +18,9 @@
     </div>
   </header>
 
+  @if (catalogError()) {
+    <p class="form-error">{{ catalogError() }}</p>
+  }
   @if (loadError()) {
     <p class="form-error">{{ loadError() }}</p>
   }

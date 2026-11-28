@@ -216,13 +216,24 @@ describe('JadwalBelajarComponent', () => {
     it('warns that units may be wrong when courses or categories fail', () => {
       content.getCoursesForAdmin.and.returnValue(fail());
       init();
-      expect(c.loadError()).toBe('Gagal memuat daftar kursus; satuan kuota mungkin tidak tepat.');
+      expect(c.catalogError()).toBe('Gagal memuat daftar kursus; satuan kuota mungkin tidak tepat.');
     });
 
     it('warns when categories fail', () => {
       content.getCourseCategoriesForAdmin.and.returnValue(fail());
       init();
-      expect(c.loadError()).toBe('Gagal memuat kategori kursus; satuan kuota mungkin tidak tepat.');
+      expect(c.catalogError()).toBe('Gagal memuat kategori kursus; satuan kuota mungkin tidak tepat.');
+    });
+
+    it('Muat Ulang fetches the catalogue again and clears its warning once it loads', () => {
+      content.getCoursesForAdmin.and.returnValue(fail());
+      init();
+      expect(c.catalogError()).not.toBe('');
+      content.getCoursesForAdmin.and.returnValue(of([]));
+      const calls = content.getCoursesForAdmin.calls.count();
+      c.reload();
+      expect(content.getCoursesForAdmin.calls.count()).toBe(calls + 1);
+      expect(c.catalogError()).toBe('');
     });
   });
 

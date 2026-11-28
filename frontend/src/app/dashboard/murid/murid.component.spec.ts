@@ -189,16 +189,21 @@ describe('MuridComponent', () => {
       expect(text()).toContain('Gagal memuat daftar instruktur.');
     });
 
-    it('says when the courses fail to load', () => {
+    it('says when the courses fail to load, apart from the instructor message', () => {
       content.getCoursesForAdmin.and.returnValue(fail());
       init();
-      expect(c.loadError()).toBe('Gagal memuat daftar kursus.');
+      expect(c.catalogError()).toBe('Gagal memuat daftar kursus.');
+      // The instructor load sets and clears loadError on its own; sharing it
+      // used to wipe this message.
+      expect(c.loadError()).toBe('');
+      fixture.detectChanges();
+      expect(text()).toContain('Gagal memuat daftar kursus.');
     });
 
     it('says when the categories fail to load', () => {
       content.getCourseCategoriesForAdmin.and.returnValue(fail());
       init();
-      expect(c.loadError()).toBe('Gagal memuat kategori kursus.');
+      expect(c.catalogError()).toBe('Gagal memuat kategori kursus.');
     });
   });
 

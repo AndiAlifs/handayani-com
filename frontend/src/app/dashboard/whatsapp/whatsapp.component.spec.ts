@@ -300,8 +300,9 @@ describe('WhatsappComponent', () => {
       expect(passes({ phone: 'aul' }, msg(1, { contactName: null }))).toBeFalse();
     });
 
-    it('a whitespace-only phone box matches neither a number nor a name', () => {
-      expect(passes({ phone: '   ' }, msg(1, { contactName: 'Aulia' }))).toBeFalse();
+    it('a whitespace-only phone box is no filter, as the server (which trims it) treats it', () => {
+      // It used to hide every live row while the server's list showed them all.
+      expect(passes({ phone: '   ' }, msg(1, { contactName: 'Aulia' }))).toBeTrue();
     });
   });
 
@@ -694,10 +695,11 @@ describe('WhatsappComponent', () => {
         expect(c.configNotice).toBe('Terhubung. Sesi "default" ditemukan.');
       });
 
-      it('still reports success when the settings never loaded', () => {
+      it('still reports success when the settings never loaded, without quoting a name it lacks', () => {
         c.config = null;
         runTest(of({ ok: true, sessionExists: true }));
-        expect(c.configNotice).toMatch(/^Terhubung\. Sesi ".*" ditemukan\.$/);
+        // It used to read 'Sesi "undefined" ditemukan.'
+        expect(c.configNotice).toBe('Terhubung. Sesi ditemukan.');
       });
 
       it('connected but the session does not exist yet: says so with the server session count', () => {

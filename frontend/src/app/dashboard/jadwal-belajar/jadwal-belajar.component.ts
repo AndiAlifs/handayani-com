@@ -218,6 +218,9 @@ export class JadwalBelajarComponent implements OnInit {
   categories = signal<CourseCategory[]>([]);
   loadingStudents = signal(true);
   loadError = signal('');
+  /** A failed course or category load. Separate from loadError, which the
+   *  roster load clears, and refetched by reload(). */
+  catalogError = signal('');
 
   // ── Picker ───────────────────────────────────
   instructorFilter = signal<number | null>(null);
@@ -339,15 +342,20 @@ export class JadwalBelajarComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadRoster();
-    // No mock fallback: these decide each student's quota unit, and a bundled
-    // course under a reused id would label a real student's balance wrongly.
+    this.loadCatalog();
+  }
+
+  /** No mock fallback: these decide each student's quota unit, and a bundled
+   *  course under a reused id would label a real student's balance wrongly. */
+  private loadCatalog(): void {
+    this.catalogError.set('');
     this.content.getCoursesForAdmin().subscribe({
       next: list => this.courses.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat daftar kursus; satuan kuota mungkin tidak tepat.'),
+      error: () => this.catalogError.set('Gagal memuat daftar kursus; satuan kuota mungkin tidak tepat.'),
     });
     this.content.getCourseCategoriesForAdmin().subscribe({
       next: list => this.categories.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat kategori kursus; satuan kuota mungkin tidak tepat.'),
+      error: () => this.catalogError.set('Gagal memuat kategori kursus; satuan kuota mungkin tidak tepat.'),
     });
   }
 
@@ -405,6 +413,9 @@ export class JadwalBelajarComponent implements OnInit {
     this.notice.set(null);
     this.loadRoster();
     this.loadPlans();
+    // It used to clear the catalogue's failure message without fetching it
+    // again, so the quota units stayed wrong with nothing saying so.
+    this.loadCatalog();
   }
 
   // ── Picker ───────────────────────────────────

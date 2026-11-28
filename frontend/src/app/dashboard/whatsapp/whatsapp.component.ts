@@ -5,7 +5,6 @@ import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
-import { AttendanceService } from '../../core/services/attendance.service';
 import { WhatsAppEventsService } from '../../core/services/whatsapp-events.service';
 import {
   WhatsAppStatus,
@@ -78,7 +77,6 @@ export class WhatsappComponent implements OnInit, OnDestroy {
     private api: ApiService,
     private sanitizer: DomSanitizer,
     private eventsService: WhatsAppEventsService,
-    private attendance: AttendanceService
   ) {}
 
   ngOnInit() {
@@ -203,7 +201,7 @@ export class WhatsappComponent implements OnInit, OnDestroy {
     if (f.context && m.context !== f.context) return false;
     if (f.contactType && m.contactType !== f.contactType) return false;
     if (f.q && !(m.content ?? '').toLowerCase().includes(f.q.toLowerCase())) return false;
-    if (f.phone) {
+    if (f.phone?.trim()) {
       // Mirrors the server's `phone_number LIKE ? OR contact_name LIKE ?`.
       // Matching the number alone was not enough once the box began searching
       // names: normalizePhoneQuery('Aulia') is '', so the guard short-circuited
@@ -322,8 +320,10 @@ export class WhatsappComponent implements OnInit, OnDestroy {
           return;
         }
         const name = this.form.sessionName || this.config?.sessionName;
+        // With the settings unloaded and the box empty there is no name to
+        // quote; it used to read 'Sesi "undefined" ditemukan.'
         this.configNotice = r.sessionExists
-          ? 'Terhubung. Sesi "' + name + '" ditemukan.'
+          ? (name ? 'Terhubung. Sesi "' + name + '" ditemukan.' : 'Terhubung. Sesi ditemukan.')
           : 'Terhubung, tetapi sesi belum ada — tekan Start untuk membuatnya. (' +
             r.sessionCount + ' sesi di server)';
       },
