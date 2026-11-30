@@ -23,4 +23,9 @@ router = APIRouter(prefix="/api/wa", tags=["whatsapp-ai"])
 @router.post("/chat", response_model=ChatReply)
 def chat(body: ChatRequest, _: object = Depends(require_auth), db: Connection = Depends(get_db)):
     kb_markdown, _chunks = _build_kb(db)
-    return chat_reply(body.message, kb_markdown, load_ai_config(db))
+    return chat_reply(
+        body.message,
+        kb_markdown,
+        load_ai_config(db),
+        conversation_id=body.conversationId,
+    )

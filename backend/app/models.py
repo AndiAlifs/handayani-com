@@ -39,6 +39,7 @@ class AnalyzeRequest(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
+    conversationId: Optional[str] = None
 
 
 class ChatReply(BaseModel):

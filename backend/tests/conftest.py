@@ -68,7 +68,7 @@ class _NoNetworkHttpx:
 def _hermetic(monkeypatch):
     import psycopg
 
-    from app import llm
+    from app import ai_trace, llm
     from app.main import app
     from app.routers import rag
 
@@ -86,6 +86,8 @@ def _hermetic(monkeypatch):
     monkeypatch.setattr(rag, "httpx", _NoNetworkHttpx)
     monkeypatch.setattr(rag, "_token_cache", {"token": None, "exp": 0.0})
     monkeypatch.setattr(llm, "_client", _no_llm)
+    ai_trace.reset_langfuse_client()
     app.dependency_overrides.clear()
     yield
+    ai_trace.reset_langfuse_client()
     app.dependency_overrides.clear()

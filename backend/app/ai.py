@@ -4,6 +4,7 @@ and otherwise falls back to a deterministic stub so the feature works with zero
 configuration (graceful degradation, as elsewhere in this app)."""
 from .ai_config import AIConfig, from_env
 from .ai_metrics import fallback_reason, record_llm, record_outcome
+from .ai_trace import ai_trace
 from .llm import complete
 from .models import AiAnalysis, Session
 
@@ -71,10 +72,16 @@ def analyze_session_notes(
     of truth for "which model does this app run?" is one too many. cfg defaults
     to the environment for callers with no database handle."""
     cfg = cfg or from_env()
-    if not cfg.usable:
-        record_outcome("analysis", "stub", "no_key")
-        return _stub(session, raw_notes)
-    try:
+    with ai_trace(
+        "session.analysis",
+        session_id=None,
+        input={"session_id": session.id, "notes": raw_notes},
+    ) as trace:
+        if not cfg.usable:
+            record_outcome("analysis", "stub", "no_key")
+            stub = _stub(session, raw_notes)
+            trace.finish(stub.model_dump(), outcome="stub", reason="no_key")
+            return stub
         prompt = _PROMPT.format(
             student=session.studentName,
             course=session.courseName,
@@ -82,21 +89,30 @@ def analyze_session_notes(
             total=session.totalSessions,
             notes=raw_notes,
         )
-        res = complete(cfg, prompt)
-        record_llm("analysis", cfg, res)
-        data = res.data
-        upsell = data.get("upsellRecommendation")
-        if isinstance(upsell, str) and upsell.strip().lower() in ("null", "none", ""):
-            upsell = None
-        analysis = AiAnalysis(
-            strengths=_as_list(data.get("strengths", [])),
-            weaknesses=_as_list(data.get("weaknesses", [])),
-            recommendedNextFocus=data.get("recommendedNextFocus", ""),
-            upsellRecommendation=upsell,
-        )
-        record_outcome("analysis", "ok")
-        return analysis
-    except Exception as exc:
-        # Any HTTP/network/parse failure degrades to the deterministic stub.
-        record_outcome("analysis", "stub", fallback_reason(exc))
-        return _stub(session, raw_notes)
+        res = None
+        try:
+            res = complete(cfg, prompt)
+            record_llm("analysis", cfg, res)
+            trace.generation(cfg, prompt, res, None)
+            data = res.data
+            upsell = data.get("upsellRecommendation")
+            if isinstance(upsell, str) and upsell.strip().lower() in ("null", "none", ""):
+                upsell = None
+            analysis = AiAnalysis(
+                strengths=_as_list(data.get("strengths", [])),
+                weaknesses=_as_list(data.get("weaknesses", [])),
+                recommendedNextFocus=data.get("recommendedNextFocus", ""),
+                upsellRecommendation=upsell,
+            )
+            record_outcome("analysis", "ok")
+            trace.finish(analysis.model_dump(), outcome="ok")
+            return analysis
+        except Exception as exc:
+            # Any HTTP/network/parse failure degrades to the deterministic stub.
+            if res is None:
+                trace.generation(cfg, prompt, None, exc)
+            reason = fallback_reason(exc)
+            record_outcome("analysis", "stub", reason)
+            stub = _stub(session, raw_notes)
+            trace.finish(stub.model_dump(), outcome="stub", reason=reason)
+            return stub

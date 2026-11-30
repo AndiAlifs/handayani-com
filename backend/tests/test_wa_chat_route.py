@@ -16,8 +16,8 @@ def test_chat_route_returns_reply(monkeypatch):
     monkeypatch.setattr(wa_router, "_build_kb", lambda db: ("KB MARKDOWN", []))
     seen = {}
 
-    def fake_chat_reply(message, kb, cfg):
-        seen.update(message=message, kb=kb, cfg=cfg)
+    def fake_chat_reply(message, kb, cfg, conversation_id=None):
+        seen.update(message=message, kb=kb, cfg=cfg, conversation_id=conversation_id)
         return ChatReply(reply="Halo! Biaya SIM A ...", citations=["kursus-3"])
 
     monkeypatch.setattr(wa_router, "chat_reply", fake_chat_reply)
@@ -100,8 +100,8 @@ def test_chat_route_grounds_on_db_kb_and_stored_settings(monkeypatch):
     monkeypatch.setattr(database, "get_connection", lambda: conn)
     seen = {}
 
-    def fake_chat_reply(message, kb, cfg):
-        seen.update(message=message, kb=kb, cfg=cfg)
+    def fake_chat_reply(message, kb, cfg, conversation_id=None):
+        seen.update(message=message, kb=kb, cfg=cfg, conversation_id=conversation_id)
         return ChatReply(reply="Rp1.500.000, Kak.", citations=["kursus-3"])
 
     monkeypatch.setattr(wa_router, "chat_reply", fake_chat_reply)
