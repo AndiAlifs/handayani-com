@@ -14,20 +14,63 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// RunAll executes all seeding functions in order
-func RunAll() {
-	log.Println("Starting database seeding...")
-	SeedContent()
-	SeedSuperAdmins()
-	SeedInstructors()
-	SeedOffices()
-	SeedDefaultOfficeAssignment()
-	SeedEmployees()
-	SeedInstructorStudentsAndPlans()
-	SeedAttendanceRecords()
+// RunAll seeds what every install needs — the course catalogue, the system
+// settings, the course categories and one super admin — and, when demo is
+// true, the demo dataset on top: two more managers, instructors with students,
+// lessons and sessions, offices, employees with attendance history, and CRM
+// leads with training sessions. Every seeder is insert-only and keyed, so this
+// runs on every boot.
+//
+// Production runs with demo off (SEED_DEMO unset), where the super admin's
+// password must come from SEED_ADMIN_PASSWORD: the error is returned when it
+// is missing and no admin exists yet, so a fresh deployment cannot come up
+// with admin/admin.
+func RunAll(demo bool) error {
+	log.Printf("Starting database seeding (demo data: %v)...", demo)
+	SeedCatalog()
+	if demo {
+		SeedDemoContent()
+		SeedSuperAdmins()
+		SeedInstructors()
+		SeedOffices()
+		SeedDefaultOfficeAssignment()
+		SeedEmployees()
+		SeedInstructorStudentsAndPlans()
+		SeedAttendanceRecords()
+	} else if err := SeedFirstAdmin(); err != nil {
+		return err
+	}
 	SeedSystemSettings()
 	SeedCourseCategories()
 	log.Println("Database seeding completed!")
+	return nil
+}
+
+// SeedFirstAdmin creates the one super admin a production install starts
+// with, `admin`, with the password in SEED_ADMIN_PASSWORD. Nothing to do once
+// it exists — its password is then the dashboard's to change, and the variable
+// can be removed.
+func SeedFirstAdmin() error {
+	var existing models.User
+	if database.DB.Where("username = ?", "admin").First(&existing).Error == nil {
+		return nil
+	}
+	password := os.Getenv("SEED_ADMIN_PASSWORD")
+	if password == "" {
+		return fmt.Errorf("no admin account exists yet: set SEED_ADMIN_PASSWORD to create 'admin' " +
+			"(or SEED_DEMO=true for the demo dataset with its default passwords)")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("hashing SEED_ADMIN_PASSWORD: %w", err)
+	}
+	admin := models.User{Username: "admin", FullName: "Administrator", PasswordHash: string(hash),
+		Role: "manager", IsSuperAdmin: true}
+	if err := database.DB.Create(&admin).Error; err != nil {
+		return fmt.Errorf("creating the admin account: %w", err)
+	}
+	log.Println("✓ Super admin 'admin' created with the password from SEED_ADMIN_PASSWORD")
+	return nil
 }
 
 // SeedSuperAdmins creates admin users (1 super admin, 1 regular manager)
@@ -89,10 +132,9 @@ func SeedSuperAdmins() {
 			roleType = "Super Admin"
 		}
 
-		log.Printf("✓ Admin user '%s' created successfully", admin.username)
-		log.Printf("  Username: %s", admin.username)
-		log.Printf("  Password: %s", admin.password)
-		log.Printf("  Role: manager (%s)", roleType)
+		// The password is never logged: with SEED_ADMIN_PASSWORD set it is a
+		// real secret, and the defaults are documented in seed-credentials.md.
+		log.Printf("✓ Admin user '%s' created successfully (manager, %s)", admin.username, roleType)
 	}
 }
 

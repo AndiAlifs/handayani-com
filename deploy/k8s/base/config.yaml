@@ -1,0 +1,30 @@
+# Non-secret settings shared by the gateway and the AI service. Secrets live in
+# the `handayani-secrets` Secret, created by hand (see ../README.md), and the
+# database credentials in `postgres-app`, which CloudNativePG generates.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: handayani-config
+data:
+  # Every wall-clock rule (quiet hours, daily schedules, attendance days) runs
+  # in WITA. Both images embed or ship tzdata.
+  TZ: Asia/Makassar
+  GIN_MODE: release
+  PORT: "8080"
+  # The one HTTPS origin serving the SPA and /api. Lands in students' WhatsApp
+  # as their page link. Overlays set the real hostname.
+  PUBLIC_BASE_URL: https://handayani.example.com
+  # CIDRs of the ingress controller's pods, so the gateway trusts their
+  # X-Forwarded-For and rate-limits by the real client IP. Overlays narrow
+  # this to the cluster's pod network.
+  TRUSTED_PROXIES: 10.0.0.0/8
+  AI_SERVICE_URL: http://ai:8081
+  GO_BACKEND_URL: http://core:8080
+  WAHA_URL: http://waha:3000
+  WAHA_SESSION_NAME: default
+  UPLOAD_DIR: /data/uploads
+  AI_BASE_URL: https://openrouter.ai/api/v1
+  AI_MODEL: openai/gpt-4o-mini
+  # Demo data off: only the catalogue, settings, categories and one admin
+  # (password from SEED_ADMIN_PASSWORD) are seeded. Staging turns it on.
+  SEED_DEMO: "false"

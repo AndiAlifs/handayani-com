@@ -109,7 +109,9 @@ func TestPplRunAllSeedsOnceAndIsIdempotent(t *testing.T) {
 	t.Setenv("SEED_ADMIN_PASSWORD", "")
 	buf := pplLog(t)
 
-	RunAll()
+	if err := RunAll(true); err != nil {
+		t.Fatal(err)
+	}
 
 	if !strings.Contains(buf.String(), "insecure default password") {
 		t.Error("no warning for the default admin passwords")
@@ -176,7 +178,9 @@ func TestPplRunAllSeedsOnceAndIsIdempotent(t *testing.T) {
 		before[i] = pplCount(t, db, m)
 	}
 	buf.Reset()
-	RunAll()
+	if err := RunAll(true); err != nil {
+		t.Fatal(err)
+	}
 	for i, m := range tables {
 		if after := pplCount(t, db, m); after != before[i] {
 			t.Errorf("%T grew from %d to %d on a restart", m, before[i], after)
@@ -204,6 +208,66 @@ func pplAssertOneAttendancePerUserDay(t *testing.T, db *gorm.DB) {
 			t.Fatalf("user %d has two attendance rows on %s", a.UserID, a.ClockInTime.Format("2006-01-02"))
 		}
 		seen[key] = true
+	}
+}
+
+// Without demo data an install gets only what it needs: the settings, the
+// categories and one super admin, whose password must be supplied. No demo
+// managers, instructors, offices, employees or students.
+func TestPplRunAllWithoutDemo(t *testing.T) {
+	db := pplSeedDB(t)
+	pplLog(t)
+
+	t.Setenv("SEED_ADMIN_PASSWORD", "")
+	err := RunAll(false)
+	if err == nil || !strings.Contains(err.Error(), "SEED_ADMIN_PASSWORD") {
+		t.Fatalf("no admin password: err = %v, want it to name SEED_ADMIN_PASSWORD", err)
+	}
+	if n := pplCount(t, db, &models.User{}); n != 0 {
+		t.Fatalf("%d users created without an admin password", n)
+	}
+
+	t.Setenv("SEED_ADMIN_PASSWORD", "ppl-prod-pass")
+	if err := RunAll(false); err != nil {
+		t.Fatal(err)
+	}
+	var users []models.User
+	db.Find(&users)
+	if len(users) != 1 || users[0].Username != "admin" || !users[0].IsSuperAdmin || users[0].Role != "manager" {
+		t.Fatalf("users = %+v, want the one super admin", users)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(users[0].PasswordHash), []byte("ppl-prod-pass")) != nil {
+		t.Error("admin does not use SEED_ADMIN_PASSWORD")
+	}
+	for _, m := range []interface{}{&models.OfficeLocation{}, &models.Student{}, &models.LearningPlan{},
+		&models.StudentSession{}, &models.Attendance{}} {
+		if n := pplCount(t, db, m); n != 0 {
+			t.Errorf("%T: %d demo rows seeded with demo off", m, n)
+		}
+	}
+	if n := pplCount(t, db, &models.SystemSettings{}); n != 2 {
+		t.Errorf("%d settings, want 2", n)
+	}
+	if n := pplCount(t, db, &models.CourseCategory{}); n != int64(len(handlers.DefaultCourseCategories())) {
+		t.Errorf("%d categories, want the defaults", n)
+	}
+
+	// Once the admin exists the variable is no longer needed.
+	t.Setenv("SEED_ADMIN_PASSWORD", "")
+	if err := RunAll(false); err != nil {
+		t.Fatalf("restart without the variable: %v", err)
+	}
+}
+
+func TestPplSeedFirstAdminRefusesAnUnhashablePassword(t *testing.T) {
+	db := pplSeedDB(t)
+	pplLog(t)
+	t.Setenv("SEED_ADMIN_PASSWORD", strings.Repeat("p", 73))
+	if err := SeedFirstAdmin(); err == nil || !strings.Contains(err.Error(), "hashing") {
+		t.Fatalf("err = %v, want a hashing error", err)
+	}
+	if n := pplCount(t, db, &models.User{}); n != 0 {
+		t.Errorf("%d users created", n)
 	}
 }
 

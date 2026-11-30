@@ -1,0 +1,43 @@
+# Backups through the Barman Cloud plugin for CloudNativePG (installed
+# cluster-wide; see ../../README.md): continuous WAL archiving plus a nightly
+# base backup, kept 30 days. Point destinationPath/endpointURL at a bucket
+# OUTSIDE this cluster, and create the `backup-credentials` Secret (keys
+# ACCESS_KEY_ID, ACCESS_SECRET_KEY) before applying.
+#
+# Uploaded pre-read files (the core-uploads volume) and the WAHA session
+# volume are not covered here: snapshot those volumes with the cluster's
+# storage tooling, or move uploads to object storage.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: handayani-backups
+spec:
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://REPLACE-ME-bucket/handayani
+    endpointURL: https://REPLACE-ME.s3-endpoint.example.com
+    s3Credentials:
+      accessKeyId:
+        name: backup-credentials
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: backup-credentials
+        key: ACCESS_SECRET_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: postgres-nightly
+spec:
+  # Six-field cron (seconds first), in UTC: 18:00 UTC is 02:00 WITA.
+  schedule: "0 0 18 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: postgres
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

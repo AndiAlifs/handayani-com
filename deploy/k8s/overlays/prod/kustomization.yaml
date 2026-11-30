@@ -1,0 +1,38 @@
+# Production: no demo data, two Postgres instances (automatic failover), and
+# nightly backups with point-in-time recovery to object storage. Before the
+# first apply, see ../../README.md: the secrets, the backup bucket, and the
+# Barman Cloud plugin. Then:
+#   kubectl apply -k deploy/k8s/overlays/prod
+#
+# Pin each release: kustomize edit set image handayani-core=ghcr.io/...:sha-<commit>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: handayani
+
+resources:
+  - namespace.yaml
+  - ../../base
+  - backup.yaml
+
+patches:
+  - target: {kind: ConfigMap, name: handayani-config}
+    patch: |-
+      - op: replace
+        path: /data/PUBLIC_BASE_URL
+        value: https://handayani.example.com
+  - target: {kind: Cluster, name: postgres}
+    patch: |-
+      - op: replace
+        path: /spec/instances
+        value: 2
+      - op: replace
+        path: /spec/storage/size
+        value: 20Gi
+      - op: add
+        path: /spec/plugins
+        value:
+          - name: barman-cloud.cloudnative-pg.io
+            isWALArchiver: true
+            parameters:
+              barmanObjectName: handayani-backups

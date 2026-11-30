@@ -7,7 +7,10 @@ The browser authenticates against the Go gateway at `/api/auth/login` (its nativ
 The content tables (courses, mechanisms, CRM students, sessions) are seeded by the same service from
 `core/seed/content_catalog.sql` + `core/seed/content_demo.sql` — they hold no login accounts.
 
-> ⚠️ **Demo data.** Every password equals its username. Do not deploy these to production.
+> ⚠️ **Demo data.** Every password equals its username. Seeded only with `SEED_DEMO=true`
+> (compose and the staging overlay set it). Without it — production — the gateway seeds the
+> catalogue, settings and categories plus one super admin `admin` whose password comes from
+> `SEED_ADMIN_PASSWORD`, and none of the accounts below.
 
 ## Login accounts (Go service)
 

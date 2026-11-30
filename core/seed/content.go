@@ -21,15 +21,24 @@ var contentCatalogSQL string
 //go:embed content_demo.sql
 var contentDemoSQL string
 
-// SeedContent fills the catalogue (what the landing page and the RAG sync
-// serve) and the demo CRM leads and training sessions. Postgres only: the
-// files are Postgres SQL and the sqlite test suite seeds its own rows.
-func SeedContent() {
-	if database.DB == nil || database.DB.Dialector.Name() != "postgres" {
-		return
+// SeedCatalog fills the course catalogue and the administrative requirements
+// — what the landing page and the RAG sync serve. SeedDemoContent fills the
+// demo CRM leads and training sessions. Postgres only: the files are Postgres
+// SQL, and the sqlite test suite seeds its own rows.
+func SeedCatalog() {
+	if onPostgres() {
+		seedContentFile("catalogue", contentCatalogSQL, "courses", "mechanisms")
 	}
-	seedContentFile("catalogue", contentCatalogSQL, "courses", "mechanisms")
-	seedContentFile("demo CRM and sessions", contentDemoSQL, "students_crm", "sessions")
+}
+
+func SeedDemoContent() {
+	if onPostgres() {
+		seedContentFile("demo CRM and sessions", contentDemoSQL, "students_crm", "sessions")
+	}
+}
+
+func onPostgres() bool {
+	return database.DB != nil && database.DB.Dialector.Name() == "postgres"
 }
 
 // seedContentFile runs body when every one of tables is empty, then moves each

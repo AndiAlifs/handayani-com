@@ -1,0 +1,101 @@
+# WAHA, the WhatsApp HTTP API. Exactly one replica, ever: one paired phone is
+# one WhatsApp Web session, kept on the volume below. Losing that volume means
+# scanning the QR again on /dashboard/whatsapp. Not exposed by the Ingress;
+# reach its own dashboard with
+#   kubectl port-forward svc/waha 3000:3000
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: waha
+  labels:
+    app.kubernetes.io/name: waha
+spec:
+  replicas: 1
+  serviceName: waha
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: waha
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: waha
+    spec:
+      containers:
+        - name: waha
+          # Pinned; same tag as compose.yml. Upgrade on purpose.
+          image: devlikeapro/waha:latest-2026.10.1
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: WHATSAPP_DEFAULT_ENGINE
+              value: WEBJS
+            - name: WAHA_DASHBOARD_ENABLED
+              value: "true"
+            - name: WAHA_DASHBOARD_USERNAME
+              valueFrom:
+                secretKeyRef: {name: handayani-secrets, key: WAHA_DASHBOARD_USERNAME}
+            - name: WAHA_DASHBOARD_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: handayani-secrets, key: WAHA_DASHBOARD_PASSWORD}
+            # Same values the gateway uses: it calls WAHA with the API key and
+            # verifies the webhook signature with the HMAC key.
+            - name: WAHA_API_KEY
+              valueFrom:
+                secretKeyRef: {name: handayani-secrets, key: WAHA_API_KEY}
+            - name: WHATSAPP_HOOK_HMAC_KEY
+              valueFrom:
+                secretKeyRef: {name: handayani-secrets, key: WAHA_HMAC_KEY}
+            - name: WHATSAPP_HOOK_URL
+              value: http://core:8080/api/webhooks/whatsapp
+            - name: WHATSAPP_HOOK_EVENTS
+              value: message,message.ack,session.status
+            # Survive a restart without re-pairing.
+            - name: WHATSAPP_RESTART_ALL_SESSIONS
+              value: "True"
+            - name: TZ
+              value: Asia/Makassar
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            # Chromium (the WEBJS engine) is the heavy part of the stack.
+            requests: {cpu: 200m, memory: 512Mi}
+            limits: {memory: 1536Mi}
+          volumeMounts:
+            - name: sessions
+              mountPath: /app/.sessions
+            # Chromium crashes on the container default 64 MB /dev/shm.
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: sessions
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: waha
+  labels:
+    app.kubernetes.io/name: waha
+spec:
+  selector:
+    app.kubernetes.io/name: waha
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

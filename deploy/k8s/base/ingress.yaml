@@ -1,0 +1,38 @@
+# One HTTPS hostname for everything: /api goes to the gateway, the rest to the
+# SPA. Same origin is what the SPA's production build expects (apiBaseUrl '')
+# and what the student-page cookie needs. Overlays set the host.
+#
+# Assumes ingress-nginx and a cert-manager ClusterIssuer named letsencrypt.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: handayani
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    # Uploads are capped at 10 MB by the gateway; leave room for multipart.
+    nginx.ingress.kubernetes.io/proxy-body-size: 12m
+    # The WhatsApp screen holds a server-sent event stream open; buffering
+    # would hold its events back and the default 60 s timeout would cut it.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [handayani.example.com]
+      secretName: handayani-tls
+  rules:
+    - host: handayani.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: core
+                port: {name: http}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port: {name: http}

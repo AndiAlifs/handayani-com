@@ -1,0 +1,57 @@
+# Served by nginxinc/nginx-unprivileged, whose entrypoint renders this file into
+# /etc/nginx/conf.d/ with envsubst. Only defined environment variables are
+# substituted (API_UPSTREAM here), so nginx's own $uri etc. are left alone.
+#
+# The SPA is built with apiBaseUrl '' (environment.prod.ts), so the browser
+# calls /api on this same origin. This server forwards those calls to the Go
+# gateway — what compose relies on. In Kubernetes the Ingress routes /api to
+# the gateway directly, so this block only serves requests that reach the pod
+# some other way.
+
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Pre-read files and course images are capped at 10 MB by the gateway;
+    # leave room for the multipart overhead.
+    client_max_body_size 12m;
+
+    # WhatsApp screen live status (server-sent events): never buffer, and keep
+    # the stream open far longer than a normal request.
+    location = /api/admin/whatsapp/events {
+        proxy_pass ${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+    }
+
+    location /api/ {
+        proxy_pass ${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # /analyze waits on the AI provider.
+        proxy_read_timeout 120s;
+    }
+
+    # SPA: route everything not matching a real file back to index.html.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Long-cache hashed build assets.
+    location ~* \.(?:js|css|png|jpg|jpeg|gif|ico|svg|woff2?)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+}

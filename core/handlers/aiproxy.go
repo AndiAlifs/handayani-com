@@ -6,10 +6,14 @@ package handlers
 // (mirroring the old FastAPI gateway's behaviour).
 
 import (
+	"context"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"time"
+
+	"handayani-core/database"
 
 	"github.com/gin-gonic/gin"
 )
@@ -47,7 +51,26 @@ func ProxyToAI(c *gin.Context) {
 	aiProxy.ServeHTTP(c.Writer, c.Request)
 }
 
-// Health is a public liveness probe for the Go gateway.
+// Health is a public liveness probe for the Go gateway: the process is up and
+// serving. Deliberately not dependent on the database — a database outage
+// must not make Kubernetes restart every gateway pod.
 func Health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+// Ready is the readiness probe: 200 while the database answers, 503 when it
+// does not, so a pod that cannot serve is taken out of the Service rather than
+// handed requests that would all fail.
+func Ready(c *gin.Context) {
+	sqlDB, err := database.DB.DB()
+	if err == nil {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		err = sqlDB.PingContext(ctx)
+	}
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unavailable", "error": "database unreachable"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ready"})
 }

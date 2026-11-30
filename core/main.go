@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
+	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
 	"handayani-core/auth"
 	"handayani-core/database"
@@ -29,47 +34,104 @@ import (
 	_ "time/tzdata"
 )
 
+// main serves the gateway, or with the argument "migrate" brings the schema
+// and seed data up to date and exits — what a Kubernetes init container runs
+// before the gateway container starts.
 func main() {
 	if err := loadEnv(); err != nil {
 		log.Fatal(err)
 	}
-
 	database.Connect()
 
-	// Schema: the Go models, then the versioned SQL in database/migrations,
-	// under one advisory lock (see database/migrations.go). Fatal on failure:
-	// serving from a half-built schema is worse than not starting.
-	if err := database.Migrate(appModels()...); err != nil {
-		log.Fatalf("Migrating the database: %v", err)
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := setupDatabase(); err != nil {
+			log.Fatalf("Setting up the database: %v", err)
+		}
+		log.Println("Database is up to date")
+		return
+	}
+	if len(os.Args) > 1 {
+		log.Fatalf("Unknown command %q (want no argument to serve, or \"migrate\")", os.Args[1])
 	}
 
-	// Seed database with initial data
-	seed.RunAll()
-	// The seeder inserts students directly, without page tokens or QR codes.
-	if err := database.BackfillStudentTokens(); err != nil {
-		log.Printf("Backfilling student tokens: %v", err)
+	// Locally and in compose the gateway sets the database up itself. In the
+	// cluster the init container already did, so the pod sets
+	// RUN_MIGRATIONS=false and starts straight away.
+	if os.Getenv("RUN_MIGRATIONS") != "false" {
+		if err := setupDatabase(); err != nil {
+			log.Fatalf("Setting up the database: %v", err)
+		}
 	}
 
-	// Time-driven notifications (session reminders, the instructors' daily
-	// schedule). Every kind is off until a manager enables it, so this is
-	// silent on a fresh install.
-	handlers.StartNotificationDispatcher()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	// Outbound queue drainer. Every WhatsApp message is enqueued rather than
-	// sent inline, so this goroutine is what actually delivers them — under
-	// the rate limits, jitter and quiet hours that keep an unofficial WhatsApp
-	// account from being banned for looking automated.
-	handlers.StartWhatsAppSender()
+	// The background workers run in one pod at a time, the one holding the
+	// worker lock (database/leader.go); the others serve requests only.
+	database.StartWorkers(ctx, func() {
+		// Time-driven notifications (session reminders, the instructors'
+		// daily schedule). Every kind is off until a manager enables it, so
+		// this is silent on a fresh install.
+		handlers.StartNotificationDispatcher()
+		// Outbound queue drainer. Every WhatsApp message is enqueued rather
+		// than sent inline, so this goroutine is what actually delivers them —
+		// under the rate limits, jitter and quiet hours that keep an
+		// unofficial WhatsApp account from being banned for looking automated.
+		handlers.StartWhatsAppSender()
+	})
 
-	// Renders each course's duration text from duration_value; needs the
-	// course handler's renderer, which the database package cannot import.
-	handlers.RenderLegacyCourseDurations()
+	srv := &http.Server{
+		Addr:              ":" + listenPort(),
+		Handler:           newRouter(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() {
+		log.Printf("Server starting on %s...", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("Serving: %v", err)
+		}
+	}()
 
-	r := newRouter()
+	<-ctx.Done()
+	stop()
+	log.Println("Shutting down: finishing in-flight requests...")
+	// Under Kubernetes' default 30 s grace period. Open event streams (the
+	// WhatsApp screen) never go idle, so they are cut at the deadline; the
+	// browser reconnects to another pod.
+	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdown); err != nil {
+		log.Printf("Shutdown: %v; closing the remaining connections", err)
+		_ = srv.Close()
+	}
+	// ctx is done, so StartWorkers is releasing the worker lock for the next
+	// pod; give it a moment before the connections close under it.
+	time.Sleep(500 * time.Millisecond)
+	if sqlDB, err := database.DB.DB(); err == nil {
+		_ = sqlDB.Close()
+	}
+	log.Println("Stopped")
+}
 
-	port := listenPort()
-	log.Printf("Server starting on port %s...", port)
-	r.Run(":" + port)
+// setupDatabase migrates the schema and seeds it, under the migration lock so
+// that several pods starting together do each step once.
+func setupDatabase() error {
+	return database.Setup(appModels(), func() error {
+		// SEED_DEMO=true adds the demo dataset (local development, staging).
+		// Without it only what every install needs is seeded, and the first
+		// admin's password must come from SEED_ADMIN_PASSWORD.
+		if err := seed.RunAll(os.Getenv("SEED_DEMO") == "true"); err != nil {
+			return err
+		}
+		// The seeder inserts students directly, without page tokens or QR codes.
+		if err := database.BackfillStudentTokens(); err != nil {
+			log.Printf("Backfilling student tokens: %v", err)
+		}
+		// Renders each course's duration text from duration_value; needs the
+		// course handler's renderer, which the database package cannot import.
+		handlers.RenderLegacyCourseDurations()
+		return nil
+	})
 }
 
 // loadEnv reads .env (development) and checks the environment the gateway
@@ -296,6 +358,7 @@ func newRouter() *gin.Engine {
 	// Public groups live on the root engine so the /api AuthMiddleware group
 	// above does not force auth onto them.
 	r.GET("/api/health", handlers.Health)
+	r.GET("/api/ready", handlers.Ready)
 
 	// ── Public student page (no auth) ───────────────────────────────────────
 	// On the root engine so the /api AuthMiddleware group does not force auth

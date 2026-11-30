@@ -247,6 +247,21 @@ func TestMsgHealth(t *testing.T) {
 	}
 }
 
+// Ready follows the database: 200 while it answers, 503 once it does not.
+func TestMsgReadyFollowsTheDatabase(t *testing.T) {
+	db := newTestDB(t)
+	w := callHandler(t, Ready, http.MethodGet, "/api/ready", "/api/ready", "", asUser{})
+	if w.Code != http.StatusOK || decodeJSON(t, w)["status"] != "ready" {
+		t.Fatalf("database up: got %d %s", w.Code, w.Body.String())
+	}
+	sqlDB, _ := db.DB()
+	_ = sqlDB.Close()
+	w = callHandler(t, Ready, http.MethodGet, "/api/ready", "/api/ready", "", asUser{})
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("database closed: got %d %s", w.Code, w.Body.String())
+	}
+}
+
 // ==================== AI CONFIG ====================
 
 func msgPutAI(t *testing.T, body string) (int, map[string]any) {

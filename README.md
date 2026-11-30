@@ -139,7 +139,7 @@ Key design decisions:
 │   │   ├── core/             # services (api, auth, attendance, theme), guards, interceptors, models
 │   │   └── shared/           # navbar, shared components
 │   ├── public/i18n/{id,en}.json
-│   ├── Dockerfile · nginx.conf
+│   ├── Dockerfile · nginx/default.conf.template   # unprivileged nginx; forwards /api to core
 │
 ├── backend/                 # FastAPI internal AI service (analyze + RAG)
 │   ├── app/
@@ -281,8 +281,26 @@ Run uvicorn on `--port 8081` (the Go gateway is the front door on 8080).
 
 ### Frontend
 
-`frontend/src/environments/environment.ts` sets `apiBaseUrl: http://localhost:8080`. This is baked
-into the production build; to host the API elsewhere, change it and rebuild the `web` image.
+`ng serve` uses `environment.ts` (`apiBaseUrl: http://localhost:8080`). The production build swaps in
+`environment.prod.ts` (`apiBaseUrl: ''`): the bundle calls `/api` on whatever origin serves it — `web`'s
+nginx forwards it to the gateway in compose, the Ingress routes it in Kubernetes.
+
+### Seeding and startup (`core`)
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SEED_DEMO` | *(unset = off)* | `true` adds the demo dataset (users with password = username, students, lessons, CRM). Compose turns it on; production leaves it off |
+| `SEED_ADMIN_PASSWORD` | *(empty)* | Password of the super admin `admin`. **Required on the first start with demo off**: the gateway refuses to start without it while no admin exists |
+| `RUN_MIGRATIONS` | `true` | `false` skips migrate + seed at start (Kubernetes runs `server migrate` in an init container instead) |
+
+`server migrate` migrates and seeds, then exits. The gateway drains in-flight requests on SIGTERM;
+`/api/health` is the liveness probe, `/api/ready` (database ping) the readiness probe.
+
+## Kubernetes
+
+Manifests (Kustomize, CloudNativePG for Postgres) and the step-by-step guide are in
+[`deploy/k8s/README.md`](deploy/k8s/README.md). CI (`.github/workflows/images.yml`) tests every push
+and publishes the images to GHCR from `main`.
 
 ---
 

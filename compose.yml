@@ -19,13 +19,21 @@
 #               both directions out of the box: core drives it at
 #               http://waha:3000, it posts webhooks back to http://core:8080.
 #               Pair a phone at /dashboard/whatsapp (manager login).
-#   web         Angular SPA built and served by nginx, published on host :4200.
+#   web         Angular SPA served by unprivileged nginx, published on host
+#               :4200. It also forwards /api to core, so the browser uses one
+#               origin — the same shape as the Kubernetes Ingress.
 #
-# The browser talks to the API gateway on http://localhost:8080 (baked into the
-# Angular build) and to the SPA on http://localhost:4200.
+# Open http://localhost:4200. The gateway is also published on :8080 for API
+# tools and for `ng serve` (whose dev environment still points there).
 #
-# Optional: export GEMINI_API_KEY=... before `up` to enable real Gemini 2.5
-# session analysis; leave it unset to use the deterministic stub.
+# SEED_DEMO=true below fills the database with the demo dataset and its
+# documented passwords (docs/reference/seed-credentials.md). Production leaves
+# it unset and sets SEED_ADMIN_PASSWORD instead.
+#
+# Optional: export AI_API_KEY=... (and optionally AI_BASE_URL / AI_MODEL)
+# before `up` to enable real LLM session analysis and Yani's WhatsApp replies;
+# leave AI_API_KEY unset to use the offline fallbacks. Managers can also switch
+# provider on Notifikasi -> Asisten AI.
 #
 # Infra-only mode — run the Go/FastAPI/Angular apps on the HOST and bring up
 # just `docker compose up db waha`. WAHA then cannot reach a `core` container,
@@ -68,6 +76,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:-super-secret-key-default}
       PORT: "8080"
       GIN_MODE: release
+      SEED_DEMO: ${SEED_DEMO:-true}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       # Every wall-clock rule in the gateway runs in this zone: quiet hours for
       # outbound WhatsApp, the instructors' daily schedule, the daily rate
       # counters, and attendance day boundaries. Kendari is WITA (UTC+8).
@@ -75,15 +85,21 @@ services:
       TZ: ${TZ:-Asia/Makassar}
       # Where the gateway reverse-proxies the AI endpoints (analyze + rag sync).
       AI_SERVICE_URL: http://ai:8081
-      # Origin the student page link is composed from (/s/<token>). Locally the
-      # SPA is on :4200 and calls the API at :8080 directly, so the split origin
-      # is fine; in production both must sit behind one HTTPS hostname.
+      # AI provider defaults (shared with `ai` so the Asisten AI screen reports
+      # source and readiness accurately).
+      AI_BASE_URL: ${AI_BASE_URL:-https://openrouter.ai/api/v1}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-openai/gpt-4o-mini}
+      # Origin the student page link is composed from (/s/<token>): the one
+      # origin serving both the SPA and /api — here web on :4200, in
+      # production the HTTPS hostname.
       # An http:// value also tells the gateway to drop the Secure flag on the
       # gate cookie, which browsers would otherwise discard over plain HTTP.
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:4200}
-      # Proxy CIDRs to trust for client IPs (rate limiting). Empty is correct
-      # here: nothing sits in front of core in this stack.
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Proxy CIDRs to trust for client IPs (rate limiting). web's nginx sits
+      # in front of core and sets X-Forwarded-For; compose networks are carved
+      # from 172.16.0.0/12.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
       # WhatsApp (WAHA). Service name, not localhost — inside this network
       # localhost would be the core container itself. WAHA_API_KEY and
       # WAHA_HMAC_KEY are the SAME variables the `waha` service reads below, so
@@ -119,8 +135,11 @@ services:
       # MUST match the Go service: validates the token Go forwards on /analyze,
       # and Go validates the service token RAG mints.
       JWT_SECRET: ${JWT_SECRET:-super-secret-key-default}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      AI_BASE_URL: ${AI_BASE_URL:-https://openrouter.ai/api/v1}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-openai/gpt-4o-mini}
+      # The RAG document's "synced at" time is wall-clock WITA, like core's.
+      TZ: ${TZ:-Asia/Makassar}
       # RAG calls the Go gateway for the instructor list.
       GO_BACKEND_URL: http://core:8080
       RAG_SERVICE_USERNAME: ${RAG_SERVICE_USERNAME:-}
@@ -139,7 +158,10 @@ services:
   # compose stack). Override WAHA_HOOK_URL for the infra-only mode described in
   # the header — host.docker.internal is kept mapped below for exactly that.
   waha:
-    image: devlikeapro/waha:latest
+    # Pinned: `latest` changes under you on any rebuild, and WhatsApp Web
+    # breakage is what WAHA releases fix — upgrade on purpose, then re-check the
+    # pairing on /dashboard/whatsapp. Same tag as deploy/k8s.
+    image: devlikeapro/waha:latest-2026.10.1
     environment:
       WHATSAPP_DEFAULT_ENGINE: WEBJS
       WAHA_DASHBOARD_ENABLED: "true"
@@ -166,8 +188,10 @@ services:
 
   web:
     build: ./frontend
+    environment:
+      API_UPSTREAM: http://core:8080
     ports:
-      - "4200:80"
+      - "4200:8080"
     depends_on:
       - core
 

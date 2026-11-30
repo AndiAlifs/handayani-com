@@ -1,0 +1,34 @@
+# Staging: the demo dataset (SEED_DEMO=true, every password = its username),
+# one Postgres instance, no backups. Edit the hostname, then:
+#   kubectl apply -k deploy/k8s/overlays/staging
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: handayani-staging
+
+resources:
+  - namespace.yaml
+  - ../../base
+
+patches:
+  - target: {kind: ConfigMap, name: handayani-config}
+    patch: |-
+      - op: replace
+        path: /data/PUBLIC_BASE_URL
+        value: https://staging.handayani.example.com
+      - op: replace
+        path: /data/SEED_DEMO
+        value: "true"
+  - target: {kind: Ingress, name: handayani}
+    patch: |-
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: staging.handayani.example.com
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging.handayani.example.com
+  - target: {kind: Deployment, name: web}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1

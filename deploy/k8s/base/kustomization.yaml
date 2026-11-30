@@ -1,0 +1,32 @@
+# Everything one environment of YPA Handayani needs, in one namespace (set by
+# the overlay). Cluster-wide prerequisites are NOT here — see ../README.md:
+# the CloudNativePG operator, an ingress controller (ingress-nginx), and
+# cert-manager.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: handayani
+    includeSelectors: false
+
+resources:
+  - config.yaml
+  - postgres.yaml
+  - core.yaml
+  - ai.yaml
+  - web.yaml
+  - waha.yaml
+  - ingress.yaml
+  - networkpolicies.yaml
+
+images:
+  - name: handayani-core
+    newName: ghcr.io/andialifs/handayani-com/core
+    newTag: main
+  - name: handayani-ai
+    newName: ghcr.io/andialifs/handayani-com/ai
+    newTag: main
+  - name: handayani-web
+    newName: ghcr.io/andialifs/handayani-com/web
+    newTag: main

@@ -9,7 +9,7 @@ docker compose up --build
 
 | Service | URL / port            | Notes                                                          |
 |---------|-----------------------|----------------------------------------------------------------|
-| `web`   | http://localhost:4200 | Angular SPA (nginx-served production build)                    |
+| `web`   | http://localhost:4200 | Angular SPA (unprivileged nginx); also forwards `/api` to `core` |
 | `core`  | http://localhost:8080 | NYAMPE Go gateway — auth + attendance + content CRUD + AI proxy |
 | `ai`    | (internal `:8081`)    | FastAPI AI service — `/analyze` + RAG; not published by default |
 | `db`    | localhost:5432        | Postgres 16, single `handayani` database (`handayani`/`password`) |
@@ -19,8 +19,10 @@ the Go service's seeder on first boot).
 
 ## How it fits together
 
-- The browser calls the API at `http://localhost:8080` (the Go gateway, baked into
-  the Angular build) and the SPA at `http://localhost:4200`.
+- The browser uses one origin, `http://localhost:4200`: the production build calls
+  `/api` on its own origin and `web`'s nginx forwards it to `core` — the same
+  shape as the Kubernetes Ingress. `core` is also published on `:8080` for API
+  tools and `ng serve`.
 - `core` serves auth, attendance, and CRUD for courses/mechanisms/CRM/sessions
   natively, and reverse-proxies the AI endpoints (`/api/sessions/{id}/analyze`,
   `/api/rag/knowledge-sync`) to `ai` via `AI_SERVICE_URL=http://ai:8081`.
@@ -67,6 +69,11 @@ docker compose down -v           # stop and wipe the database (re-seeds next up)
 - Coming from the MySQL stack: the database volume is now `pg-data`; the old
   `db-data` (MySQL files) is left untouched and can be removed with
   `docker volume rm handayani-com_db-data` once nothing in it is needed.
-- The SPA build bakes `apiBaseUrl=http://localhost:8080`. If you host the API
-  elsewhere, change `frontend/src/environments/environment.ts` and rebuild the
-  `web` image.
+- Demo data: compose sets `SEED_DEMO=true`, so a fresh volume gets the demo
+  dataset and its documented passwords. Run with `SEED_DEMO=false
+  SEED_ADMIN_PASSWORD=...` to see what production seeds (catalogue, settings,
+  categories, one `admin`).
+- The `core` and `ai` images run as uid 10001. An uploads volume created by an
+  older (root) image keeps root-owned files; if uploads fail with a permission
+  error, `docker compose run --rm --user root --entrypoint chown core -R 10001:10001 /data/uploads`.
+- Kubernetes: see [`deploy/k8s/README.md`](deploy/k8s/README.md).

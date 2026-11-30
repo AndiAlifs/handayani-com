@@ -47,8 +47,21 @@ func isPostgres(db *gorm.DB) bool {
 // Migrate brings the schema up to date. An error means the schema is not in a
 // state the gateway can serve from, so the caller should stop.
 func Migrate(models ...interface{}) error {
+	return Setup(models, nil)
+}
+
+// Setup migrates the schema and then runs after (the seeders), both under the
+// migration lock: seeding checks "is this table empty?" before inserting, and
+// two pods doing that at once would both see empty. after may be nil.
+func Setup(models []interface{}, after func() error) error {
 	if !isPostgres(DB) {
-		return DB.AutoMigrate(models...)
+		if err := DB.AutoMigrate(models...); err != nil {
+			return err
+		}
+		if after != nil {
+			return after()
+		}
+		return nil
 	}
 
 	ctx := context.Background()
@@ -80,7 +93,13 @@ func Migrate(models ...interface{}) error {
 	if err := DB.AutoMigrate(models...); err != nil {
 		return fmt.Errorf("auto-migrating the models: %w", err)
 	}
-	return applySQLMigrations(ctx, conn, migrationFiles)
+	if err := applySQLMigrations(ctx, conn, migrationFiles); err != nil {
+		return err
+	}
+	if after != nil {
+		return after()
+	}
+	return nil
 }
 
 // applySQLMigrations runs every file in migrations/ not yet recorded, in

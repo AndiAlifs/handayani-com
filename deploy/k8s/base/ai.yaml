@@ -1,0 +1,84 @@
+# The FastAPI AI service: internal only (no Ingress path), reached by the
+# gateway's reverse proxy. Stateless, so it may run several replicas.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai
+  labels:
+    app.kubernetes.io/name: ai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ai
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ai
+          image: handayani-ai
+          ports:
+            - name: http
+              containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: handayani-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: postgres-app, key: uri}
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef: {name: handayani-secrets, key: JWT_SECRET}
+            - name: AI_API_KEY
+              valueFrom:
+                secretKeyRef: {name: handayani-secrets, key: AI_API_KEY, optional: true}
+            - name: RAG_SERVICE_USERNAME
+              valueFrom:
+                secretKeyRef: {name: handayani-secrets, key: RAG_SERVICE_USERNAME, optional: true}
+            - name: RAG_SERVICE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: handayani-secrets, key: RAG_SERVICE_PASSWORD, optional: true}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai
+  labels:
+    app.kubernetes.io/name: ai
+spec:
+  selector:
+    app.kubernetes.io/name: ai
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
