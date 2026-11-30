@@ -1,35 +1,45 @@
 import json
 
-from app.ai_config import DEFAULT_CONTACT, DEFAULT_MODEL, DEFAULT_PERSONA, AIConfig
+import httpx
+import pytest
+
+from app.ai_config import DEFAULT_BASE_URL, DEFAULT_CONTACT, DEFAULT_MODEL, DEFAULT_PERSONA, AIConfig
 from app.wa_ai import _fallback, _parse_reply, chat_reply
-from tests.fakes import block_genai, install_fake_genai
+from tests.fakes import chat_completion, install_fake_llm
 
 
 def _cfg(**overrides):
     values = dict(
         api_key="key-123",
-        model="gemini-test",
+        model="model-test",
         persona="Anda adalah Yani (persona uji).",
         contact="0811-TEST",
         chat_enabled=True,
+        base_url="https://api.example/v1",
     )
     values.update(overrides)
     return AIConfig(**values)
 
 
-def test_chat_reply_without_api_key_defers(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+def test_without_a_usable_config_returns_fallback_and_never_calls_the_provider(monkeypatch):
+    reqs = install_fake_llm(monkeypatch, chat_completion('{"reply": "should not be used"}'))
+    out = chat_reply("Berapa biaya SIM A?", "BASIS PENGETAHUAN: ...", _cfg(api_key=""))
+    assert out == _fallback("0811-TEST")
+    assert reqs == []
+
+
+def test_chat_reply_without_api_key_defers():
     out = chat_reply("Berapa biaya SIM A?", "BASIS PENGETAHUAN: ...")
     assert out.citations == []
     assert "082191927620" in out.reply
 
 
 def test_chat_reply_blank_message_defers(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
-    calls = install_fake_genai(monkeypatch, text='{"reply": "should not be used"}')
+    monkeypatch.setenv("AI_API_KEY", "fake-key")
+    reqs = install_fake_llm(monkeypatch, chat_completion('{"reply": "should not be used"}'))
     out = chat_reply("   ", "KB")
     assert out.reply == _fallback(DEFAULT_CONTACT).reply
-    assert calls.api_key is None  # the SDK was never touched
+    assert reqs == []
 
 
 def test_parse_reply_extracts_reply_and_citations():
@@ -65,25 +75,28 @@ def test_fallback_carries_the_configured_contact_and_no_citations():
     assert out.citations == []
 
 
-def test_chat_reply_env_config_uses_default_contact(monkeypatch):
+def test_chat_reply_env_config_uses_default_contact():
     # No cfg passed: from_env() supplies the default contact for the fallback.
     out = chat_reply("Halo", "KB")
     assert out == _fallback(DEFAULT_CONTACT)
 
 
-def test_chat_reply_calls_gemini_with_grounded_prompt(monkeypatch):
-    calls = install_fake_genai(
+def test_chat_reply_calls_provider_with_grounded_prompt(monkeypatch):
+    reqs = install_fake_llm(
         monkeypatch,
-        text=json.dumps({"reply": "Biaya SIM A Rp1.500.000.", "citations": ["kursus-3"]}),
+        chat_completion(json.dumps({"reply": "Biaya SIM A Rp1.500.000.", "citations": ["kursus-3"]})),
     )
     out = chat_reply("Berapa biaya SIM A?", "- Kursus SIM A [#kursus-3]", _cfg())
 
     assert out.reply == "Biaya SIM A Rp1.500.000."
     assert out.citations == ["kursus-3"]
-    assert calls.api_key == "key-123"
-    assert calls.model == "gemini-test"
-    assert calls.config.kwargs == {"response_mime_type": "application/json"}
-    prompt = calls.contents
+    assert len(reqs) == 1
+    assert str(reqs[0].url) == "https://api.example/v1/chat/completions"
+    assert reqs[0].headers["authorization"] == "Bearer key-123"
+    body = json.loads(reqs[0].content)
+    assert body["model"] == "model-test"
+    assert body["response_format"] == {"type": "json_object"}
+    prompt = body["messages"][0]["content"]
     assert prompt.startswith("Anda adalah Yani (persona uji).\n\nATURAN:")
     assert "arahkan calon\n   siswa ke kontak resmi: 0811-TEST." in prompt
     assert '"""- Kursus SIM A [#kursus-3]"""' in prompt
@@ -93,30 +106,36 @@ def test_chat_reply_calls_gemini_with_grounded_prompt(monkeypatch):
 
 
 def test_chat_reply_env_key_and_default_persona(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "  env-key  ")
-    calls = install_fake_genai(monkeypatch, text='{"reply": "Halo Kak", "citations": []}')
+    monkeypatch.setenv("AI_API_KEY", "  env-key  ")
+    reqs = install_fake_llm(monkeypatch, chat_completion('{"reply": "Halo Kak", "citations": []}'))
     out = chat_reply("Halo", "KB")
     assert out.reply == "Halo Kak"
-    assert calls.api_key == "env-key"
-    assert calls.model == DEFAULT_MODEL
-    assert calls.contents.startswith(DEFAULT_PERSONA)
+    assert len(reqs) == 1
+    assert str(reqs[0].url) == f"{DEFAULT_BASE_URL}/chat/completions"
+    assert reqs[0].headers["authorization"] == "Bearer env-key"
+    body = json.loads(reqs[0].content)
+    assert body["model"] == DEFAULT_MODEL
+    assert body["messages"][0]["content"].startswith(DEFAULT_PERSONA)
 
 
-def test_chat_reply_sdk_error_falls_back_with_configured_contact(monkeypatch):
-    install_fake_genai(monkeypatch, error=RuntimeError("quota exceeded"))
+@pytest.mark.parametrize(
+    "response",
+    [
+        pytest.param(httpx.Response(500, text="server error"), id="http-500"),
+        pytest.param(httpx.ConnectError("network down"), id="connect-error"),
+        pytest.param(httpx.ReadTimeout("slow provider"), id="read-timeout"),
+    ],
+)
+def test_provider_failure_degrades_to_fallback(monkeypatch, response):
+    install_fake_llm(monkeypatch, response)
     assert chat_reply("Halo", "KB", _cfg()) == _fallback("0811-TEST")
 
 
 def test_chat_reply_non_json_response_falls_back(monkeypatch):
-    install_fake_genai(monkeypatch, text="Maaf, saya tidak bisa membantu.")
+    install_fake_llm(monkeypatch, chat_completion("Maaf, saya tidak bisa membantu."))
     assert chat_reply("Halo", "KB", _cfg()) == _fallback("0811-TEST")
 
 
 def test_chat_reply_blank_model_reply_falls_back(monkeypatch):
-    install_fake_genai(monkeypatch, text='{"reply": "", "citations": ["kursus-1"]}')
-    assert chat_reply("Halo", "KB", _cfg()) == _fallback("0811-TEST")
-
-
-def test_chat_reply_without_sdk_installed_falls_back(monkeypatch):
-    block_genai(monkeypatch)
+    install_fake_llm(monkeypatch, chat_completion('{"reply": "", "citations": ["kursus-1"]}'))
     assert chat_reply("Halo", "KB", _cfg()) == _fallback("0811-TEST")

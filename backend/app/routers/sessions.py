@@ -1,7 +1,7 @@
 """Training session AI analysis (internal AI service).
 
 Session CRUD (list/create/update/delete) now lives in the Go gateway; this
-service only runs the Gemini analysis and persists the result. Analyze requires
+service only runs the LLM analysis and persists the result. Analyze requires
 any authenticated user. The four ai_* columns map to a nested AiAnalysis object
 on the wire (`aiAnalysis`, or null when empty) to match the Angular Session
 interface. psycopg decodes the jsonb columns into Python lists; _as_list also

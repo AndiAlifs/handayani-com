@@ -1,14 +1,13 @@
 """WhatsApp chatbot reply generation (internal AI service, Phase 3).
 
-Mirrors ai.py: uses Gemini via the google-genai SDK when a key is configured —
-in the dashboard's AI settings, else GEMINI_API_KEY — and otherwise falls back
-to a deterministic defer-to-human reply, so the bot stays safe with zero
-configuration (graceful degradation, as elsewhere in this app).
+Mirrors ai.py: calls the configured OpenAI-compatible provider — from the
+dashboard's AI settings, else AI_BASE_URL / AI_API_KEY / AI_MODEL — and
+otherwise falls back to a deterministic defer-to-human reply, so the bot stays
+safe with zero configuration (graceful degradation, as elsewhere in this app).
 The reply text is customer-facing and carries NO source markers; cited source
 ids are returned separately for audit only."""
-import json
-
 from .ai_config import AIConfig, from_env
+from .llm import complete_json
 from .models import ChatReply
 
 
@@ -73,22 +72,13 @@ def chat_reply(message: str, kb_markdown: str, cfg: AIConfig | None = None) -> C
     cfg defaults to the environment so a caller with no database handle still
     works; the router passes the stored settings."""
     cfg = cfg or from_env()
-    if not cfg.api_key or not message.strip():
+    if not cfg.usable or not message.strip():
         return _fallback(cfg.contact)
     try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=cfg.api_key)
         prompt = _PROMPT.format(
             persona=cfg.persona, contact=cfg.contact, kb=kb_markdown, message=message
         )
-        resp = client.models.generate_content(
-            model=cfg.model,
-            contents=prompt,
-            config=types.GenerateContentConfig(response_mime_type="application/json"),
-        )
-        return _parse_reply(json.loads(resp.text), cfg.contact)
+        return _parse_reply(complete_json(cfg, prompt), cfg.contact)
     except Exception:
-        # Any SDK/network/parse failure degrades to the deterministic fallback.
+        # Any HTTP/network/parse failure degrades to the deterministic fallback.
         return _fallback(cfg.contact)

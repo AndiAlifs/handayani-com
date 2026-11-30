@@ -12,7 +12,7 @@ chunks as structured JSON for bots that prefer machine-readable citation.
 Instructor data lives in the NYAMPE Go service now, so it is fetched server-side
 via a manager service account (``RAG_SERVICE_USERNAME`` / ``RAG_SERVICE_PASSWORD``).
 Leave those unset to disable the instructor section — the rest of the KB still
-builds (graceful degradation, consistent with the Gemini stub fallback).
+builds (graceful degradation, consistent with the offline analysis stub).
 """
 import logging
 import os

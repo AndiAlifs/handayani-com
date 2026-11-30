@@ -5,19 +5,21 @@ AutoMigrate and edited under /api/admin/ai/config); this service only reads it,
 as it reads the content tables. Sharing one database is what makes that work
 without an internal API.
 
-Precedence matches the Go side exactly — a non-empty stored value wins, then the
-environment variable, then the shipped default — so the model named on the
-settings screen is the model that actually answers. Any failure to read the row
-degrades to the environment alone, because an unreachable settings table must
-not take the AI down with it."""
-import os
+Precedence matches the Go side exactly — stored, else environment, else the
+shipped default, with the key bound to the base URL it was saved for — so the
+provider and model named on the settings screen are what actually answer. Any
+failure to read the row degrades to the environment alone, because an
+unreachable settings table must not take the AI down with it."""
+from collections.abc import Mapping
 from dataclasses import dataclass
+import os
 
 from psycopg import Connection
 
 _ROW_ID = 1
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_MODEL = "openai/gpt-4o-mini"
 
 # Kept in sync with DefaultAIPersona in core/handlers/aiconfig.go. Duplicated
 # rather than fetched: this service must be able to answer with no row stored at
@@ -37,6 +39,11 @@ permintaan khusus, atau urusan pembayaran — arahkan ke tim kantor."""
 DEFAULT_CONTACT = "082191927620 atau 082193234971"
 
 
+def normalize_base_url(s: str | None) -> str:
+    """Trim spaces and strip trailing slashes so host comparisons agree."""
+    return (s or "").strip().rstrip("/")
+
+
 @dataclass(frozen=True)
 class AIConfig:
     api_key: str
@@ -44,6 +51,11 @@ class AIConfig:
     persona: str
     contact: str
     chat_enabled: bool
+    base_url: str = DEFAULT_BASE_URL
+
+    @property
+    def usable(self) -> bool:
+        return bool(self.api_key and self.model and self.base_url)
 
 
 def _env(name: str) -> str:
@@ -53,13 +65,42 @@ def _env(name: str) -> str:
 def from_env() -> AIConfig:
     """Configuration with no database involved. Also the fallback path."""
     return AIConfig(
-        api_key=_env("GEMINI_API_KEY"),
-        model=_env("GEMINI_MODEL") or DEFAULT_MODEL,
+        api_key=_env("AI_API_KEY"),
+        model=_env("AI_MODEL") or DEFAULT_MODEL,
         persona=DEFAULT_PERSONA,
         contact=DEFAULT_CONTACT,
         # Enabling the assistant is a dashboard decision with no environment
         # equivalent, so with no stored row there is nothing switched on.
         chat_enabled=False,
+        base_url=normalize_base_url(_env("AI_BASE_URL")) or DEFAULT_BASE_URL,
+    )
+
+
+def resolve(row: Mapping | None, env: AIConfig) -> AIConfig:
+    """Apply the shared precedence and host-binding rules to a stored row."""
+    if not row:
+        return env
+
+    env_base = normalize_base_url(env.base_url) or DEFAULT_BASE_URL
+    stored_base = normalize_base_url(row.get("base_url"))
+    base_url = stored_base or env_base
+    model = (row.get("model") or "").strip() or env.model
+
+    stored_key = (row.get("api_key") or "").strip()
+    if stored_key and normalize_base_url(row.get("api_key_base_url")) == base_url:
+        api_key = stored_key
+    elif not stored_base:
+        api_key = env.api_key
+    else:
+        api_key = ""
+
+    return AIConfig(
+        api_key=api_key,
+        model=model,
+        persona=(row.get("persona") or "").strip() or env.persona,
+        contact=(row.get("contact_info") or "").strip() or env.contact,
+        chat_enabled=bool(row.get("chat_enabled")),
+        base_url=base_url,
     )
 
 
@@ -69,7 +110,8 @@ def load(db: Connection) -> AIConfig:
     try:
         with db.cursor() as cur:
             cur.execute(
-                "SELECT chat_enabled, model, api_key, persona, contact_info "
+                "SELECT chat_enabled, model, api_key, persona, contact_info, "
+                "base_url, api_key_base_url "
                 "FROM ai_configs WHERE id = %(id)s",
                 {"id": _ROW_ID},
             )
@@ -84,17 +126,4 @@ def load(db: Connection) -> AIConfig:
         except Exception:
             pass  # no usable connection at all: nothing to end
         return base
-    if not row:
-        return base
-
-    # database.py sets dict_row on every connection, so rows are dicts.
-    def pick(key: str, default: str) -> str:
-        return (row.get(key) or "").strip() or default
-
-    return AIConfig(
-        api_key=pick("api_key", base.api_key),
-        model=pick("model", base.model),
-        persona=pick("persona", base.persona),
-        contact=pick("contact_info", base.contact),
-        chat_enabled=bool(row.get("chat_enabled")),
-    )
+    return resolve(row, base)

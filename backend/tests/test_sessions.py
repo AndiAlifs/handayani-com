@@ -190,7 +190,17 @@ def test_analyze_persists_stub_analysis_and_returns_completed_session(db):
 def test_analyze_uses_stored_ai_settings(monkeypatch, db):
     db.results[1] = (
         "FROM ai_configs",
-        [{"chat_enabled": 0, "model": "gemini-db", "api_key": "db-key", "persona": "", "contact_info": ""}],
+        [
+            {
+                "chat_enabled": 0,
+                "model": "m-db",
+                "api_key": "db-key",
+                "persona": "",
+                "contact_info": "",
+                "base_url": "https://api.groq.com/openai/v1",
+                "api_key_base_url": "https://api.groq.com/openai/v1",
+            }
+        ],
     )
     seen = {}
 
@@ -208,7 +218,11 @@ def test_analyze_uses_stored_ai_settings(monkeypatch, db):
         "recommendedNextFocus": "Tanjakan",
         "upsellRecommendation": None,
     }
-    assert (seen["cfg"].api_key, seen["cfg"].model) == ("db-key", "gemini-db")
+    assert (seen["cfg"].base_url, seen["cfg"].api_key, seen["cfg"].model) == (
+        "https://api.groq.com/openai/v1",
+        "db-key",
+        "m-db",
+    )
     assert seen["notes"] == "Catatan baru"
     assert seen["current"].sessionNumber == 9
     [(_, params)] = db.sql_matching("UPDATE sessions")

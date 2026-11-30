@@ -1,7 +1,7 @@
 """YPA Handayani internal AI service (FastAPI + Postgres).
 
 A slim internal service behind the Go API gateway. It serves only:
-  - POST /api/sessions/{id}/analyze   (Gemini session analysis)
+  - POST /api/sessions/{id}/analyze   (LLM session analysis)
   - GET  /api/rag/knowledge-sync[.json]   (RAG knowledge base for the chat bot)
   - GET  /api/health
 
@@ -17,7 +17,7 @@ from .routers import rag, sessions, whatsapp_ai
 app = FastAPI(
     title="YPA Handayani AI Service",
     version="2.0.0",
-    description="Gemini session analysis + RAG knowledge sync (internal, behind the Go gateway).",
+    description="LLM session analysis + RAG knowledge sync (internal, behind the Go gateway).",
 )
 
 app.include_router(rag.router)

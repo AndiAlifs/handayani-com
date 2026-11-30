@@ -1,8 +1,7 @@
 """Test doubles for the AI service: a psycopg-shaped connection, the Go
-gateway (behind httpx.MockTransport), the google-genai SDK, and Go-style JWTs."""
-import sys
+gateway (behind httpx.MockTransport), the OpenAI-compatible LLM client, and Go-style JWTs."""
 import time
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 
 import httpx
 import jwt
@@ -121,47 +120,33 @@ class FakeGo:
         return [r for r in self.requests if r.method == method and r.url.path == path]
 
 
-# ── google-genai SDK ─────────────────────────────────────────────────────────
+# ── OpenAI-compatible LLM ────────────────────────────────────────────────────
 
 
-def install_fake_genai(monkeypatch, text="", error=None):
-    """Put a stand-in google.genai into sys.modules. Returns a record of the
-    Client/generate_content call; ``error`` is raised from generate_content."""
-    calls = SimpleNamespace(api_key=None, model=None, contents=None, config=None)
-
-    class GenerateContentConfig:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-
-    class _Models:
-        def generate_content(self, *, model, contents, config):
-            calls.model, calls.contents, calls.config = model, contents, config
-            if error is not None:
-                raise error
-            return SimpleNamespace(text=text)
-
-    class Client:
-        def __init__(self, *, api_key):
-            calls.api_key = api_key
-            self.models = _Models()
-
-    google = ModuleType("google")
-    google.__path__ = []
-    genai = ModuleType("google.genai")
-    genai.__path__ = []
-    gtypes = ModuleType("google.genai.types")
-    gtypes.GenerateContentConfig = GenerateContentConfig
-    genai.Client = Client
-    genai.types = gtypes
-    google.genai = genai
-    for name, module in (("google", google), ("google.genai", genai), ("google.genai.types", gtypes)):
-        monkeypatch.setitem(sys.modules, name, module)
-    return calls
+def chat_completion(content: str) -> httpx.Response:
+    """A 200 /chat/completions response carrying ``content`` as the assistant message."""
+    return httpx.Response(
+        200,
+        json={"choices": [{"message": {"role": "assistant", "content": content}}]},
+    )
 
 
-def block_genai(monkeypatch):
-    """Make ``from google import genai`` fail, as when the SDK is not installed."""
-    google = ModuleType("google")
-    google.__path__ = []
-    monkeypatch.setitem(sys.modules, "google", google)
-    monkeypatch.setitem(sys.modules, "google.genai", None)
+def install_fake_llm(monkeypatch, *responses) -> list:
+    """Replace ``app.llm._client`` with an httpx MockTransport serving ``responses``
+    in order (raising any item that is an exception). Returns recorded requests."""
+    import app.llm as llm
+
+    queue = list(responses)
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if not queue:
+            raise AssertionError(f"unexpected extra LLM request: {request.method} {request.url}")
+        item = queue.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+    monkeypatch.setattr(llm, "_client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
+    return requests

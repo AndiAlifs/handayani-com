@@ -1,11 +1,9 @@
-"""Session-note analysis. Uses Gemini 2.5 via the google-genai SDK when a key is
-configured — in the dashboard's AI settings, else GEMINI_API_KEY — and
-otherwise falls back to a deterministic stub so the
-feature works with zero configuration (graceful degradation, as elsewhere in
-this app)."""
-import json
-
+"""Session-note analysis. Calls the configured OpenAI-compatible provider —
+from the dashboard's AI settings, else AI_BASE_URL / AI_API_KEY / AI_MODEL —
+and otherwise falls back to a deterministic stub so the feature works with zero
+configuration (graceful degradation, as elsewhere in this app)."""
 from .ai_config import AIConfig, from_env
+from .llm import complete_json
 from .models import AiAnalysis, Session
 
 _PROMPT = """Anda adalah evaluator instruktur mengemudi di YPA Handayani.
@@ -49,7 +47,7 @@ def _stub(session: Session, raw_notes: str) -> AiAnalysis:
 def _as_list(value) -> list:
     """A model field that should be a list of strings, as one.
 
-    Gemini sometimes answers a one-item list with a bare string. ``list()`` on
+    Models sometimes answer a one-item list with a bare string. ``list()`` on
     that string split it into single characters, which were then saved to
     sessions.ai_* and shown as one letter per bullet. Anything else that is
     not a list (null, a number, an object) is still unusable output: it raises,
@@ -67,18 +65,14 @@ def analyze_session_notes(
 ) -> AiAnalysis:
     """Summarise a session's notes.
 
-    Takes the same configuration as the chatbot so the key and model named on
-    the settings screen are the ones both AI features use — two sources of
-    truth for "which model does this app run?" is one too many. cfg defaults to
-    the environment for callers with no database handle."""
+    Takes the same configuration as the chatbot so the provider, key and model
+    named on the settings screen are the ones both AI features use — two sources
+    of truth for "which model does this app run?" is one too many. cfg defaults
+    to the environment for callers with no database handle."""
     cfg = cfg or from_env()
-    if not cfg.api_key:
+    if not cfg.usable:
         return _stub(session, raw_notes)
     try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=cfg.api_key)
         prompt = _PROMPT.format(
             student=session.studentName,
             course=session.courseName,
@@ -86,12 +80,7 @@ def analyze_session_notes(
             total=session.totalSessions,
             notes=raw_notes,
         )
-        resp = client.models.generate_content(
-            model=cfg.model,
-            contents=prompt,
-            config=types.GenerateContentConfig(response_mime_type="application/json"),
-        )
-        data = json.loads(resp.text)
+        data = complete_json(cfg, prompt)
         upsell = data.get("upsellRecommendation")
         if isinstance(upsell, str) and upsell.strip().lower() in ("null", "none", ""):
             upsell = None
@@ -102,5 +91,5 @@ def analyze_session_notes(
             upsellRecommendation=upsell,
         )
     except Exception:
-        # Any SDK/network/parse failure degrades to the deterministic stub.
+        # Any HTTP/network/parse failure degrades to the deterministic stub.
         return _stub(session, raw_notes)

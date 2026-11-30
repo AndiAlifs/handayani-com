@@ -1,12 +1,13 @@
-"""Session-note analysis: Gemini when a key is configured, else a deterministic stub."""
+"""Session-note analysis: OpenAI-compatible provider when usable, else a deterministic stub."""
 import json
 
+import httpx
 import pytest
 
 from app.ai import _stub, analyze_session_notes
-from app.ai_config import DEFAULT_MODEL, AIConfig
+from app.ai_config import DEFAULT_BASE_URL, DEFAULT_MODEL, AIConfig
 from app.models import AiAnalysis, Session
-from tests.fakes import block_genai, install_fake_genai
+from tests.fakes import chat_completion, install_fake_llm
 
 UPSELL = (
     "Siswa hampir menyelesaikan paket namun masih ada kekurangan teknis. "
@@ -30,8 +31,15 @@ def _session(number=3, total=10):
     )
 
 
-def _cfg(api_key="key-1", model="gemini-test"):
-    return AIConfig(api_key=api_key, model=model, persona="p", contact="c", chat_enabled=False)
+def _cfg(api_key="key-1", model="model-test", base_url="https://api.example/v1"):
+    return AIConfig(
+        api_key=api_key,
+        model=model,
+        persona="p",
+        contact="c",
+        chat_enabled=False,
+        base_url=base_url,
+    )
 
 
 def _stub_for(number, total=10):
@@ -55,36 +63,42 @@ def test_stub_offers_top_up_only_in_last_three_sessions(number, total, upsell):
     assert out.recommendedNextFocus == "Fokus pada teknik parkir paralel dan mundur di area sempit."
 
 
-def test_without_api_key_returns_stub_and_never_loads_sdk(monkeypatch):
-    calls = install_fake_genai(monkeypatch, text="{}")
+def test_without_a_usable_config_returns_stub_and_never_calls_the_provider(monkeypatch):
+    reqs = install_fake_llm(monkeypatch, chat_completion("{}"))
     assert analyze_session_notes(_session(9), "catatan", _cfg(api_key="")) == _stub_for(9)
-    assert calls.api_key is None
+    assert reqs == []
 
 
 def test_defaults_to_environment_config(monkeypatch):
-    # No cfg and no GEMINI_API_KEY: the stub.
+    # No cfg and no AI_API_KEY: the stub (and tripwire proves no HTTP call).
     assert analyze_session_notes(_session(2), "catatan") == _stub_for(2)
-    # No cfg but GEMINI_API_KEY set: Gemini with the env key and default model.
-    monkeypatch.setenv("GEMINI_API_KEY", "env-key")
-    calls = install_fake_genai(monkeypatch, text=json.dumps({"strengths": ["Rem halus"]}))
+    # No cfg but AI_API_KEY set: calls the default provider with the env key and default model.
+    monkeypatch.setenv("AI_API_KEY", "env-key")
+    reqs = install_fake_llm(monkeypatch, chat_completion(json.dumps({"strengths": ["Rem halus"]})))
     out = analyze_session_notes(_session(2), "catatan")
     assert out.strengths == ["Rem halus"]
-    assert (calls.api_key, calls.model) == ("env-key", DEFAULT_MODEL)
+    assert len(reqs) == 1
+    assert str(reqs[0].url) == f"{DEFAULT_BASE_URL}/chat/completions"
+    assert reqs[0].headers["authorization"] == "Bearer env-key"
+    assert json.loads(reqs[0].content)["model"] == DEFAULT_MODEL
 
 
-def test_gemini_result_is_parsed_and_prompt_carries_session_context(monkeypatch):
-    calls = install_fake_genai(
+def test_prompt_carries_session_context(monkeypatch):
+    reqs = install_fake_llm(
         monkeypatch,
-        text=json.dumps(
-            {
-                "strengths": ["Kontrol setir stabil"],
-                "weaknesses": ["Parkir mundur", "Tanjakan"],
-                "recommendedNextFocus": "Latihan tanjakan",
-                "upsellRecommendation": "Tambah 2 sesi",
-            }
+        chat_completion(
+            json.dumps(
+                {
+                    "strengths": ["Kontrol setir stabil"],
+                    "weaknesses": ["Parkir mundur", "Tanjakan"],
+                    "recommendedNextFocus": "Latihan tanjakan",
+                    "upsellRecommendation": "Tambah 2 sesi",
+                }
+            )
         ),
     )
-    out = analyze_session_notes(_session(9, 10), "Masih ragu di tanjakan.", _cfg())
+    cfg = _cfg(base_url="https://api.groq.com/openai/v1")
+    out = analyze_session_notes(_session(3, 10), "Masih ragu di tanjakan.", cfg)
 
     assert out == AiAnalysis(
         strengths=["Kontrol setir stabil"],
@@ -92,58 +106,69 @@ def test_gemini_result_is_parsed_and_prompt_carries_session_context(monkeypatch)
         recommendedNextFocus="Latihan tanjakan",
         upsellRecommendation="Tambah 2 sesi",
     )
-    assert (calls.api_key, calls.model) == ("key-1", "gemini-test")
-    assert calls.config.kwargs == {"response_mime_type": "application/json"}
-    prompt = calls.contents
-    assert "- Siswa: Budi Santoso\n- Kursus: SIM A Reguler\n- Sesi ke-9 dari 10" in prompt
+    assert len(reqs) == 1
+    assert str(reqs[0].url) == f"{cfg.base_url}/chat/completions"
+    assert reqs[0].headers["authorization"] == "Bearer key-1"
+    body = json.loads(reqs[0].content)
+    assert body["model"] == "model-test"
+    assert body["response_format"] == {"type": "json_object"}
+    prompt = body["messages"][0]["content"]
+    assert "- Siswa: Budi Santoso\n- Kursus: SIM A Reguler\n- Sesi ke-3 dari 10" in prompt
     assert '"""Masih ragu di tanjakan."""' in prompt
     assert '"upsellRecommendation": "... atau null"' in prompt  # literal braces survive format()
 
 
 @pytest.mark.parametrize("raw", ["null", " None ", "", "NULL", None])
 def test_null_like_upsell_becomes_none(monkeypatch, raw):
-    install_fake_genai(
+    install_fake_llm(
         monkeypatch,
-        text=json.dumps({"strengths": [], "weaknesses": [], "recommendedNextFocus": "x", "upsellRecommendation": raw}),
+        chat_completion(
+            json.dumps({"strengths": [], "weaknesses": [], "recommendedNextFocus": "x", "upsellRecommendation": raw})
+        ),
     )
     assert analyze_session_notes(_session(), "n", _cfg()).upsellRecommendation is None
 
 
 def test_missing_fields_default_to_empty(monkeypatch):
-    install_fake_genai(monkeypatch, text="{}")
+    install_fake_llm(monkeypatch, chat_completion("{}"))
     assert analyze_session_notes(_session(), "n", _cfg()) == AiAnalysis()
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        pytest.param("```json\n{}\n```", id="markdown-fenced"),
+        pytest.param("not json", id="invalid-json"),
         pytest.param("[]", id="json-array"),
         pytest.param('{"recommendedNextFocus": null}', id="null-focus"),
         pytest.param('{"strengths": null}', id="null-list"),
     ],
 )
 def test_unusable_model_output_degrades_to_stub(monkeypatch, text):
-    install_fake_genai(monkeypatch, text=text)
+    install_fake_llm(monkeypatch, chat_completion(text))
     assert analyze_session_notes(_session(9), "n", _cfg()) == _stub_for(9)
 
 
-def test_sdk_error_degrades_to_stub(monkeypatch):
-    install_fake_genai(monkeypatch, error=ConnectionError("network down"))
+@pytest.mark.parametrize(
+    "response",
+    [
+        pytest.param(httpx.Response(500, text="server error"), id="http-500"),
+        pytest.param(httpx.ConnectError("network down"), id="connect-error"),
+        pytest.param(httpx.ReadTimeout("slow provider"), id="read-timeout"),
+    ],
+)
+def test_provider_failure_degrades_to_stub(monkeypatch, response):
+    install_fake_llm(monkeypatch, response)
     assert analyze_session_notes(_session(1), "n", _cfg()) == _stub_for(1)
 
 
-def test_missing_sdk_degrades_to_stub(monkeypatch):
-    block_genai(monkeypatch)
-    assert analyze_session_notes(_session(8), "n", _cfg()) == _stub_for(8)
-
-
 def test_bare_string_for_a_list_becomes_one_item(monkeypatch):
-    # Gemini sometimes answers a one-item list with a bare string. list() on
+    # Models sometimes answer a one-item list with a bare string. list() on
     # it used to save one character per bullet.
-    install_fake_genai(
+    install_fake_llm(
         monkeypatch,
-        text=json.dumps({"strengths": "Kontrol setir baik", "weaknesses": "  ", "recommendedNextFocus": "Parkir"}),
+        chat_completion(
+            json.dumps({"strengths": "Kontrol setir baik", "weaknesses": "  ", "recommendedNextFocus": "Parkir"})
+        ),
     )
     out = analyze_session_notes(_session(2), "catatan", _cfg())
     assert out.strengths == ["Kontrol setir baik"]
@@ -153,5 +178,5 @@ def test_bare_string_for_a_list_becomes_one_item(monkeypatch):
 
 @pytest.mark.parametrize("value", [5, {"a": 1}, True])
 def test_non_list_strengths_still_degrade_to_stub(monkeypatch, value):
-    install_fake_genai(monkeypatch, text=json.dumps({"strengths": value}))
+    install_fake_llm(monkeypatch, chat_completion(json.dumps({"strengths": value})))
     assert analyze_session_notes(_session(9), "catatan", _cfg()) == _stub_for(9)

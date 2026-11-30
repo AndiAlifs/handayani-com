@@ -1,6 +1,6 @@
 """Shared setup for the AI-service tests.
 
-Everything is hermetic: no Postgres, no Go gateway, no Gemini. Each test starts
+Everything is hermetic: no Postgres, no Go gateway, no external AI provider. Each test starts
 with the service's environment variables cleared (a developer's backend/.env is
 loaded by app.database at import time and must not leak in), an empty RAG token
 cache, no FastAPI dependency overrides, and tripwires on psycopg.connect and on
@@ -33,8 +33,9 @@ _ensure_pyjwt()
 
 _SERVICE_ENV = (
     "JWT_SECRET",
-    "GEMINI_API_KEY",
-    "GEMINI_MODEL",
+    "AI_BASE_URL",
+    "AI_API_KEY",
+    "AI_MODEL",
     "RAG_SERVICE_USERNAME",
     "RAG_SERVICE_PASSWORD",
     "DB_HOST",
@@ -59,6 +60,7 @@ class _NoNetworkHttpx:
 def _hermetic(monkeypatch):
     import psycopg
 
+    from app import llm
     from app.main import app
     from app.routers import rag
 
@@ -68,9 +70,13 @@ def _hermetic(monkeypatch):
     def _no_postgres(*_args, **_kwargs):
         raise AssertionError("test tried to open a real Postgres connection")
 
+    def _no_llm(*_args, **_kwargs):
+        raise AssertionError("test tried to reach an AI provider without install_fake_llm")
+
     monkeypatch.setattr(psycopg, "connect", _no_postgres)
     monkeypatch.setattr(rag, "httpx", _NoNetworkHttpx)
     monkeypatch.setattr(rag, "_token_cache", {"token": None, "exp": 0.0})
+    monkeypatch.setattr(llm, "_client", _no_llm)
     app.dependency_overrides.clear()
     yield
     app.dependency_overrides.clear()

@@ -86,10 +86,12 @@ def test_chat_route_grounds_on_db_kb_and_stored_settings(monkeypatch):
                 [
                     {
                         "chat_enabled": 1,
-                        "model": "gemini-x",
+                        "model": "m-db",
                         "api_key": "stored-key",
                         "persona": "",
                         "contact_info": "0899-KANTOR",
+                        "base_url": "https://api.groq.com/openai/v1",
+                        "api_key_base_url": "https://api.groq.com/openai/v1",
                     }
                 ],
             ),
@@ -112,9 +114,10 @@ def test_chat_route_grounds_on_db_kb_and_stored_settings(monkeypatch):
     assert r.json() == {"reply": "Rp1.500.000, Kak.", "citations": ["kursus-3"]}
     assert "Biaya kursus: Rp1.500.000. Biaya pendaftaran: Gratis." in seen["kb"]
     assert "[#kursus-3]" in seen["kb"]
-    assert (seen["cfg"].api_key, seen["cfg"].model, seen["cfg"].contact) == (
+    assert (seen["cfg"].base_url, seen["cfg"].api_key, seen["cfg"].model, seen["cfg"].contact) == (
+        "https://api.groq.com/openai/v1",
         "stored-key",
-        "gemini-x",
+        "m-db",
         "0899-KANTOR",
     )
     assert seen["cfg"].chat_enabled is True
