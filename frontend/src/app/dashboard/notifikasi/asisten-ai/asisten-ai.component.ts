@@ -7,12 +7,15 @@ export type AIConfigSource = 'db' | 'env' | 'default' | 'unset';
 
 export interface AIConfigView {
   chatEnabled: boolean;
+  baseUrl: string;
   model: string;
   persona: string;
   contactInfo: string;
   apiKeySet: boolean;
   /** Whether it will actually answer — the switch alone is not enough. */
   ready: boolean;
+  defaultBaseUrl: string;
+  defaultModel: string;
   defaultPersona: string;
   defaultContactInfo: string;
   source: Record<string, AIConfigSource>;
@@ -59,6 +62,7 @@ export class AsistenAiComponent implements OnInit {
   testError = signal('');
   testQuestion = '';
 
+  draftBaseUrl = '';
   draftModel = '';
   draftPersona = '';
   draftContact = '';
@@ -86,10 +90,39 @@ export class AsistenAiComponent implements OnInit {
   private apply(d: AIConfigView | undefined) {
     if (!d) return;
     this.cfg.set(d);
+    // Blank means environment or default: do not pin the live URL on save.
+    this.draftBaseUrl = d.source?.['baseUrl'] === 'db' ? d.baseUrl : '';
     this.draftModel = d.model;
     this.draftPersona = d.persona;
     this.draftContact = d.contactInfo;
     this.draftApiKey = '';
+  }
+
+  normalizeBaseUrl(s: string): string {
+    return s.trim().replace(/\/+$/, '');
+  }
+
+  private storedBaseUrl(): string {
+    const c = this.cfg();
+    return c?.source?.['baseUrl'] === 'db' ? this.normalizeBaseUrl(c.baseUrl) : '';
+  }
+
+  baseUrlPayload(): { baseUrl?: string } {
+    const draft = this.normalizeBaseUrl(this.draftBaseUrl);
+    return draft === this.storedBaseUrl() ? {} : { baseUrl: draft };
+  }
+
+  needsNewKey(): boolean {
+    const draft = this.normalizeBaseUrl(this.draftBaseUrl);
+    return draft !== '' && draft !== this.storedBaseUrl() && this.draftApiKey.trim() === '';
+  }
+
+  host(url: string): string {
+    try {
+      return new URL(url).host;
+    } catch {
+      return url;
+    }
   }
 
   toggleExpanded() {
@@ -109,6 +142,7 @@ export class AsistenAiComponent implements OnInit {
 
   save() {
     this.persist({
+      ...this.baseUrlPayload(),
       model: this.draftModel,
       persona: this.draftPersona,
       contactInfo: this.draftContact,

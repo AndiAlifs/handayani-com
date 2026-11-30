@@ -198,6 +198,7 @@ export class AttendanceService {
   }
   updateAIConfig(d: {
     chatEnabled?: boolean;
+    baseUrl?: string;
     model?: string;
     apiKey?: string;
     persona?: string;

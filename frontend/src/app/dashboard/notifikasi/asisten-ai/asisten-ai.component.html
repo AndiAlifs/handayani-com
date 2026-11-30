@@ -29,12 +29,12 @@
   @if (!loading() && cfg(); as c) {
     <p class="ai-state">
       Status: <span class="status-pill" [ngClass]="statusPill().cls">{{ statusPill().text }}</span>
-      <small class="text-muted">Model: {{ c.model }} ({{ sourceLabel('model') }})</small>
+      <small class="text-muted">Model: {{ c.model }} di {{ host(c.baseUrl) }} ({{ sourceLabel('model') }})</small>
     </p>
 
     @if (!c.apiKeySet) {
       <p class="ai-notice">
-        Belum ada API key Gemini, jadi setiap pesan masuk hanya dibalas teks bawaan
+        Belum ada API key untuk {{ host(c.baseUrl) }}, jadi setiap pesan masuk hanya dibalas teks bawaan
         yang mengarahkan ke nomor kantor. Masukkan key di bawah untuk mengaktifkan Yani.
       </p>
     }
@@ -46,17 +46,34 @@
     @if (expanded()) {
       <div class="ai-editor">
         <div class="form-grid">
+          <div class="form-group full-width">
+            <label class="form-label" for="ai-base-url">Alamat API (Base URL)</label>
+            <input id="ai-base-url" class="form-input" type="url" name="ai-base-url"
+                   [(ngModel)]="draftBaseUrl" [placeholder]="c.defaultBaseUrl" />
+            <small class="form-hint">
+              Kosongkan untuk memakai nilai dari environment atau bawaan. Contoh: OpenRouter
+              https://openrouter.ai/api/v1 · OpenAI https://api.openai.com/v1 · Groq
+              https://api.groq.com/openai/v1 · Ollama http://localhost:11434/v1. Saat ini:
+              {{ c.baseUrl }} ({{ sourceLabel('baseUrl') }}).
+            </small>
+            @if (needsNewKey()) {
+              <p class="ai-notice">
+                Alamat API berubah — isi API key untuk alamat baru. Key lama tidak dikirim ke alamat lain.
+              </p>
+            }
+          </div>
+
           <div class="form-group">
             <label class="form-label" for="ai-model">Model</label>
             <input id="ai-model" class="form-input" type="text" name="ai-model"
-                   [(ngModel)]="draftModel" placeholder="gemini-2.5-flash" />
+                   [(ngModel)]="draftModel" [placeholder]="c.defaultModel" />
             <small class="form-hint">
               Kosongkan untuk memakai nilai dari environment. Saat ini: {{ sourceLabel('model') }}.
             </small>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="ai-key">API key Gemini</label>
+            <label class="form-label" for="ai-key">API key</label>
             <input id="ai-key" class="form-input" type="password" name="ai-key"
                    autocomplete="off"
                    [(ngModel)]="draftApiKey"

@@ -5,14 +5,17 @@ import { AttendanceService } from '../../../core/services/attendance.service';
 
 const view = (extra: Partial<AIConfigView> = {}): AIConfigView => ({
   chatEnabled: true,
-  model: 'gemini-2.5-flash',
+  baseUrl: 'https://openrouter.ai/api/v1',
+  model: 'openai/gpt-4o-mini',
   persona: 'Kamu Yani.',
   contactInfo: '0811-0000',
   apiKeySet: true,
   ready: true,
+  defaultBaseUrl: 'https://openrouter.ai/api/v1',
+  defaultModel: 'openai/gpt-4o-mini',
   defaultPersona: 'Persona bawaan.',
   defaultContactInfo: '0811-9999',
-  source: { model: 'env', persona: 'db', contactInfo: 'default', apiKey: 'db' },
+  source: { baseUrl: 'env', model: 'env', persona: 'db', contactInfo: 'default', apiKey: 'db' },
   ...extra,
 });
 
@@ -49,16 +52,17 @@ describe('AsistenAiComponent', () => {
 
       expect(api.getAIConfig).toHaveBeenCalledTimes(1);
       expect(c.loading()).toBeFalse();
-      expect(c.cfg()?.model).toBe('gemini-2.5-flash');
-      expect(c.draftModel).toBe('gemini-2.5-flash');
+      expect(c.cfg()?.model).toBe('openai/gpt-4o-mini');
+      expect(c.draftBaseUrl).toBe('');
+      expect(c.draftModel).toBe('openai/gpt-4o-mini');
       expect(c.draftPersona).toBe('Kamu Yani.');
       expect(c.draftContact).toBe('0811-0000');
       expect(c.draftApiKey).toBe('');
 
       const t = text();
       expect(t).toContain('Aktif — membalas otomatis');
-      expect(t).toContain('Model: gemini-2.5-flash (dari environment)');
-      expect(t).not.toContain('Belum ada API key Gemini');
+      expect(t).toContain('Model: openai/gpt-4o-mini di openrouter.ai (dari environment)');
+      expect(t).not.toContain('Belum ada API key untuk openrouter.ai');
       expect(el().querySelector('.ai-card')?.classList).toContain('is-live');
       expect((el().querySelector('.switch input') as HTMLInputElement).checked).toBeTrue();
     });
@@ -67,7 +71,7 @@ describe('AsistenAiComponent', () => {
       api.getAIConfig.and.returnValue(of({ data: view({ apiKeySet: false, ready: false }) }));
       create();
       expect(text()).toContain('API key belum diatur');
-      expect(text()).toContain('Belum ada API key Gemini');
+      expect(text()).toContain('Belum ada API key untuk openrouter.ai');
       expect(el().querySelector('.status-pill.is-danger')).not.toBeNull();
       expect(el().querySelector('.ai-card')?.classList).not.toContain('is-live');
     });
@@ -154,21 +158,23 @@ describe('AsistenAiComponent', () => {
       expect((el().querySelector('#ai-key') as HTMLInputElement).placeholder)
         .toBe('Tersimpan — isi hanya untuk mengganti');
 
-      c.draftModel = 'gemini-2.5-pro';
+      c.draftModel = 'anthropic/claude-3.5-haiku';
       c.draftPersona = 'Baru';
       c.draftContact = '0812';
       c.draftApiKey = '   ';
-      api.updateAIConfig.and.returnValue(of({ data: view({ model: 'gemini-2.5-pro' }) }));
+      api.updateAIConfig.and.returnValue(of({ data: view({ model: 'anthropic/claude-3.5-haiku' }) }));
       button('Simpan').click();
 
-      expect(api.updateAIConfig).toHaveBeenCalledOnceWith({ model: 'gemini-2.5-pro', persona: 'Baru', contactInfo: '0812' });
-      expect(c.draftModel).toBe('gemini-2.5-pro');
+      expect(api.updateAIConfig).toHaveBeenCalledOnceWith({
+        model: 'anthropic/claude-3.5-haiku', persona: 'Baru', contactInfo: '0812',
+      });
+      expect(c.draftModel).toBe('anthropic/claude-3.5-haiku');
       tick(2500);
 
-      c.draftApiKey = '  AIza-key  ';
+      c.draftApiKey = '  sk-test-key  ';
       c.save();
       expect(api.updateAIConfig.calls.mostRecent().args[0]).toEqual({
-        model: 'gemini-2.5-pro', persona: 'Kamu Yani.', contactInfo: '0811-0000', apiKey: 'AIza-key',
+        model: 'anthropic/claude-3.5-haiku', persona: 'Kamu Yani.', contactInfo: '0811-0000', apiKey: 'sk-test-key',
       });
       // The key box is cleared again from the server answer.
       expect(c.draftApiKey).toBe('');
@@ -178,6 +184,99 @@ describe('AsistenAiComponent', () => {
       button('Sembunyikan pengaturan').click();
       expect(c.expanded()).toBeFalse();
     }));
+
+    it('omits baseUrl from the save when the address was not touched', fakeAsync(() => {
+      // Source env with a blank draft.
+      create();
+      api.updateAIConfig.and.returnValue(of({ data: view() }));
+      c.save();
+      let payload = api.updateAIConfig.calls.mostRecent().args[0] as Record<string, unknown>;
+      expect('baseUrl' in payload).toBeFalse();
+      tick(2500);
+
+      // Source db with draft equal to stored value (exact and with trailing slash).
+      const dbView = view({
+        baseUrl: 'https://api.groq.com/openai/v1',
+        source: { baseUrl: 'db', model: 'env', persona: 'db', contactInfo: 'default', apiKey: 'db' },
+      });
+      api.getAIConfig.and.returnValue(of({ data: dbView }));
+      api.updateAIConfig.and.returnValue(of({ data: dbView }));
+      c.load();
+      expect(c.draftBaseUrl).toBe('https://api.groq.com/openai/v1');
+
+      c.save();
+      payload = api.updateAIConfig.calls.mostRecent().args[0] as Record<string, unknown>;
+      expect('baseUrl' in payload).toBeFalse();
+      tick(2500);
+
+      c.draftBaseUrl = '  https://api.groq.com/openai/v1/  ';
+      c.save();
+      payload = api.updateAIConfig.calls.mostRecent().args[0] as Record<string, unknown>;
+      expect('baseUrl' in payload).toBeFalse();
+      tick(2500);
+    }));
+
+    it('sends the new address when it changed', fakeAsync(() => {
+      create();
+      c.draftBaseUrl = ' https://api.groq.com/openai/v1/ ';
+      c.draftApiKey = 'groq-key';
+      api.updateAIConfig.and.returnValue(of({ data: view() }));
+      c.save();
+      expect(api.updateAIConfig.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({
+        baseUrl: 'https://api.groq.com/openai/v1',
+        apiKey: 'groq-key',
+      }));
+      tick(2500);
+    }));
+
+    it('sends an empty address to clear a stored one', fakeAsync(() => {
+      const dbView = view({
+        baseUrl: 'https://api.groq.com/openai/v1',
+        source: { baseUrl: 'db', model: 'env', persona: 'db', contactInfo: 'default', apiKey: 'db' },
+      });
+      api.getAIConfig.and.returnValue(of({ data: dbView }));
+      create();
+      c.draftBaseUrl = '   ';
+      api.updateAIConfig.and.returnValue(of({ data: view() }));
+      c.save();
+      expect(api.updateAIConfig.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({
+        baseUrl: '',
+      }));
+      tick(2500);
+    }));
+
+    it('asks for a key when the address changes', () => {
+      create();
+      c.expanded.set(true);
+      fixture.detectChanges();
+      expect(c.needsNewKey()).toBeFalse();
+
+      c.draftBaseUrl = 'https://api.groq.com/openai/v1';
+      fixture.detectChanges();
+      expect(c.needsNewKey()).toBeTrue();
+      expect(text()).toContain('Alamat API berubah — isi API key untuk alamat baru. Key lama tidak dikirim ke alamat lain.');
+
+      c.draftApiKey = 'new-key';
+      fixture.detectChanges();
+      expect(c.needsNewKey()).toBeFalse();
+    });
+
+    it('shows the provider host', () => {
+      create();
+      expect(text()).toContain('openrouter.ai');
+      expect(c.host('https://openrouter.ai/api/v1')).toBe('openrouter.ai');
+      expect(c.host('not a url')).toBe('not a url');
+    });
+
+    it('never mentions Gemini', () => {
+      api.getAIConfig.and.returnValue(of({ data: view({ apiKeySet: false, ready: false }) }));
+      create();
+      c.expanded.set(true);
+      fixture.detectChanges();
+      expect(text()).not.toMatch(/gemini/i);
+      const inputs = Array.from(el().querySelectorAll('input')) as HTMLInputElement[];
+      expect(inputs.some(i => /gemini/i.test(i.placeholder))).toBeFalse();
+    });
 
     it('the key placeholder says "Belum diatur" when no key is stored', () => {
       api.getAIConfig.and.returnValue(of({ data: view({ apiKeySet: false }) }));
@@ -318,12 +417,12 @@ describe('AsistenAiComponent', () => {
     });
 
     it('a failure shows the server message, or a generic one', () => {
-      api.testAIConfig.and.returnValue(throwError(() => ({ status: 503, error: { error: 'Gemini tidak merespons' } })));
+      api.testAIConfig.and.returnValue(throwError(() => ({ status: 503, error: { error: 'Layanan AI tidak merespons' } })));
       c.runTest();
       fixture.detectChanges();
       expect(c.testing()).toBeFalse();
-      expect(c.testError()).toBe('Gemini tidak merespons');
-      expect(text()).toContain('Gemini tidak merespons');
+      expect(c.testError()).toBe('Layanan AI tidak merespons');
+      expect(text()).toContain('Layanan AI tidak merespons');
 
       api.testAIConfig.and.returnValue(throwError(() => ({ status: 500 })));
       c.runTest();
