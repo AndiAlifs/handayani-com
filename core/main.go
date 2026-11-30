@@ -15,6 +15,7 @@ import (
 	"handayani-core/database"
 	"handayani-core/handlers"
 	"handayani-core/models"
+	"handayani-core/observability"
 	"handayani-core/seed"
 	"handayani-core/utils"
 
@@ -65,6 +66,15 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	if sqlDB, err := database.DB.DB(); err == nil {
+		observability.RegisterDBStats(sqlDB)
+	}
+	if addr := observability.MetricsListenAddr(); addr != "" {
+		if _, _, err := observability.StartMetricsServer(ctx, addr); err != nil {
+			log.Printf("WARNING: metrics server failed to start on %s: %v", addr, err)
+		}
+	}
 
 	// The background workers run in one pod at a time, the one holding the
 	// worker lock (database/leader.go); the others serve requests only.
@@ -204,6 +214,7 @@ func listenPort() string {
 // environment"), so it runs after the DB is connected and migrated.
 func newRouter() *gin.Engine {
 	r := gin.Default()
+	r.Use(observability.GinMiddleware())
 
 	// c.ClientIP() drives the public rate limiter. Without this, every request
 	// behind TLS termination looks like it came from the proxy and they all
