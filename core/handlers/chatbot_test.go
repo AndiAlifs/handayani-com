@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -34,7 +35,7 @@ func TestReplyToChatbotMessageSendsGroundedReply(t *testing.T) {
 	defer ai.Close()
 	t.Setenv("AI_SERVICE_URL", ai.URL)
 
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628111222333@c.us", Body: "berapa harga SIM A?"})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628111222333@c.us", Body: "berapa harga SIM A?"})
 
 	var logRec models.WhatsAppMessageLog
 	if err := database.DB.Where("direction = ?", "outbound").First(&logRec).Error; err != nil {
@@ -58,7 +59,7 @@ func TestReplyToChatbotMessageIgnoresGroups(t *testing.T) {
 	wa := stubWAHA(t)
 	defer wa.Close()
 
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "62000@g.us", Body: "halo grup"})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "62000@g.us", Body: "halo grup"})
 
 	var count int64
 	database.DB.Model(&models.WhatsAppMessageLog{}).Count(&count)
@@ -73,7 +74,7 @@ func TestReplyToChatbotMessageFallsBackWhenAIDown(t *testing.T) {
 	defer wa.Close()
 	t.Setenv("AI_SERVICE_URL", "http://127.0.0.1:1") // unreachable
 
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628999@c.us", Body: "halo"})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628999@c.us", Body: "halo"})
 
 	var logRec models.WhatsAppMessageLog
 	if err := database.DB.Where("direction = ?", "outbound").First(&logRec).Error; err != nil {

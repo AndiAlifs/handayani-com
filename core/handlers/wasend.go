@@ -17,6 +17,7 @@ package handlers
 // seconds to close.
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"strings"
@@ -216,16 +217,21 @@ func isOptedOut(chatID string) bool {
 // the failure this log exists to prevent, and "suppressed by opt-out" is
 // something a manager has to be able to see.
 func enqueue(rec *models.WhatsAppMessageLog) (models.WhatsAppMessageLog, error) {
+	return enqueueCtx(context.Background(), rec)
+}
+
+func enqueueCtx(ctx context.Context, rec *models.WhatsAppMessageLog) (models.WhatsAppMessageLog, error) {
+	db := database.DB.WithContext(ctx)
 	if honoursOptOut(rec.Context) && isOptedOut(rec.ChatID) {
 		detail := truncateErrorDetail(ErrOptedOut.Error())
 		rec.Status, rec.ErrorDetail, rec.ScheduledAt = statusBlocked, &detail, nil
-		database.DB.Create(rec)
+		db.Create(rec)
 		observability.WhatsAppMessage(rec.Context, statusBlocked)
 		publishWAMessage(*rec)
 		return *rec, ErrOptedOut
 	}
 
-	if err := database.DB.Create(rec).Error; err != nil {
+	if err := db.Create(rec).Error; err != nil {
 		return *rec, err
 	}
 	observability.WhatsAppMessage(rec.Context, statusQueued)
@@ -240,9 +246,14 @@ func enqueue(rec *models.WhatsAppMessageLog) (models.WhatsAppMessageLog, error) 
 // send happens later, on the worker, and its outcome lands on the same log row.
 // Callers that used to log a send failure here now see failures only in the
 // message log, which is where a manager looks anyway.
-func SendAndLog(chatID, text, context string, refID *uint) (models.WhatsAppMessageLog, error) {
-	rec := newOutboundLog(chatID, text, context, refID)
-	return enqueue(&rec)
+func SendAndLog(chatID, text, contextLabel string, refID *uint) (models.WhatsAppMessageLog, error) {
+	return SendAndLogCtx(context.Background(), chatID, text, contextLabel, refID)
+}
+
+// SendAndLogCtx is SendAndLog carrying ctx for database trace propagation.
+func SendAndLogCtx(ctx context.Context, chatID, text, contextLabel string, refID *uint) (models.WhatsAppMessageLog, error) {
+	rec := newOutboundLog(chatID, text, contextLabel, refID)
+	return enqueueCtx(ctx, &rec)
 }
 
 // SendImageAndLog queues an image with a caption, so a QR-bearing welcome is as

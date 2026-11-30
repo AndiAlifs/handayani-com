@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha512"
 	"encoding/hex"
@@ -247,7 +248,7 @@ func TestMsgWebhookStopKeywordOptsOut(t *testing.T) {
 	db.Create(&models.AIConfig{ID: models.AIConfigRowID, ChatEnabled: true})
 	dispatched := make(chan whatsapp.MessagePayload, 1)
 	prev := chatbotDispatch
-	chatbotDispatch = func(p whatsapp.MessagePayload) { dispatched <- p }
+	chatbotDispatch = func(_ context.Context, p whatsapp.MessagePayload) { dispatched <- p }
 	t.Cleanup(func() { chatbotDispatch = prev })
 
 	events := msgSubscribe(t)
@@ -316,7 +317,7 @@ func TestMsgWebhookDispatchesToChatbotOnlyWhenEnabled(t *testing.T) {
 	db := msgWebhookDB(t)
 	dispatched := make(chan whatsapp.MessagePayload, 2)
 	prev := chatbotDispatch
-	chatbotDispatch = func(p whatsapp.MessagePayload) { dispatched <- p }
+	chatbotDispatch = func(_ context.Context, p whatsapp.MessagePayload) { dispatched <- p }
 	t.Cleanup(func() { chatbotDispatch = prev })
 
 	msgDeliver(t, "message", "default", map[string]any{"id": "Q0", "from": "6281200004@c.us", "body": "harga?"})

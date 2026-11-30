@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // Client wraps the WAHA HTTP API. Construct with New.
@@ -25,7 +27,10 @@ func New(c Config) *Client {
 		BaseURL: c.BaseURL,
 		APIKey:  c.APIKey,
 		Session: c.Session,
-		HTTP:    &http.Client{Timeout: 30 * time.Second},
+		HTTP: &http.Client{
+			Timeout:   30 * time.Second,
+			Transport: otelhttp.NewTransport(http.DefaultTransport),
+		},
 	}
 }
 

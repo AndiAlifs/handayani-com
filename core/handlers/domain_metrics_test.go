@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha512"
 	"encoding/hex"
@@ -138,7 +139,7 @@ func TestChatbotOutcomes(t *testing.T) {
 	t.Setenv("CHAT_ID_SALT", "salt-abc")
 
 	beforeAI := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "ai"})
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628111222@c.us", Body: "harga?"})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628111222@c.us", Body: "harga?"})
 	if got := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "ai"}) - beforeAI; got != 1 {
 		t.Fatalf("ai delta = %v, want 1", got)
 	}
@@ -155,7 +156,7 @@ func TestChatbotOutcomes(t *testing.T) {
 	defer aiFallback.Close()
 	t.Setenv("AI_SERVICE_URL", aiFallback.URL)
 	beforeFB := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "fallback"})
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628111222@c.us", Body: "harga?"})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628111222@c.us", Body: "harga?"})
 	if got := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "fallback"}) - beforeFB; got != 1 {
 		t.Fatalf("fallback (from Python flag) delta = %v, want 1", got)
 	}
@@ -163,21 +164,21 @@ func TestChatbotOutcomes(t *testing.T) {
 	// Unreachable AI counts fallback.
 	t.Setenv("AI_SERVICE_URL", "http://127.0.0.1:1")
 	beforeFB2 := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "fallback"})
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628111222@c.us", Body: "harga?"})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628111222@c.us", Body: "harga?"})
 	if got := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "fallback"}) - beforeFB2; got != 1 {
 		t.Fatalf("fallback (AI down) delta = %v, want 1", got)
 	}
 
 	// Empty body counts text_only_notice.
 	beforeText := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "text_only_notice"})
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628111222@c.us", Body: "   "})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628111222@c.us", Body: "   "})
 	if got := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "text_only_notice"}) - beforeText; got != 1 {
 		t.Fatalf("text_only_notice delta = %v, want 1", got)
 	}
 
 	// Keyword ack counts keyword_ack.
 	beforeKW := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "keyword_ack"})
-	sendKeywordAck("628111222@c.us", optOutAckText)
+	sendKeywordAck(context.Background(), "628111222@c.us", optOutAckText)
 	if got := metricVal(t, "handayani_chatbot_replies_total", map[string]string{"outcome": "keyword_ack"}) - beforeKW; got != 1 {
 		t.Fatalf("keyword_ack delta = %v, want 1", got)
 	}

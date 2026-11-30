@@ -7,12 +7,15 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
 
 	"handayani-core/auth"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 type chatReply struct {
@@ -26,9 +29,12 @@ type chatRequest struct {
 	ConversationID string `json:"conversationId,omitempty"`
 }
 
-var aiHTTPClient = &http.Client{Timeout: 30 * time.Second}
+var aiHTTPClient = &http.Client{
+	Timeout:   30 * time.Second,
+	Transport: otelhttp.NewTransport(http.DefaultTransport),
+}
 
-func callChatbotAI(message, conversationID string) (*chatReply, error) {
+func callChatbotAI(ctx context.Context, message, conversationID string) (*chatReply, error) {
 	token, err := auth.GenerateToken(0, "manager", 1)
 	if err != nil {
 		return nil, err
@@ -37,7 +43,7 @@ func callChatbotAI(message, conversationID string) (*chatReply, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest(http.MethodPost, aiServiceURL()+"/api/wa/chat", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, aiServiceURL()+"/api/wa/chat", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

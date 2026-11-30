@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -48,13 +49,16 @@ func WAWebhook(c *gin.Context) {
 		return
 	}
 
+	reqCtx := c.Request.Context()
+	db := database.DB.WithContext(reqCtx)
+
 	switch env.Event {
 	case "session.status":
 		var p whatsapp.SessionStatusPayload
 		_ = json.Unmarshal(env.Payload, &p)
 		if env.Session != "" && p.Status != "" {
 			rec := models.WhatsAppSession{SessionName: env.Session}
-			database.DB.Where(models.WhatsAppSession{SessionName: env.Session}).
+			db.Where(models.WhatsAppSession{SessionName: env.Session}).
 				Assign(models.WhatsAppSession{Status: p.Status}).
 				FirstOrCreate(&rec)
 			// This is what makes the dashboard badge move on its own: WAHA
@@ -65,12 +69,12 @@ func WAWebhook(c *gin.Context) {
 		var p whatsapp.AckPayload
 		_ = json.Unmarshal(env.Payload, &p)
 		if st := whatsapp.AckToStatus(p.Ack); st != "" && p.ID != "" {
-			database.DB.Model(&models.WhatsAppMessageLog{}).
+			db.Model(&models.WhatsAppMessageLog{}).
 				Where("waha_message_id = ?", p.ID).Update("status", st)
 			// Re-read so the dashboard gets the whole row rather than a bare
 			// status: the browser upserts message frames by id.
 			var rec models.WhatsAppMessageLog
-			if database.DB.Where("waha_message_id = ?", p.ID).First(&rec).Error == nil {
+			if db.Where("waha_message_id = ?", p.ID).First(&rec).Error == nil {
 				publishWAMessage(rec)
 			}
 		}
@@ -95,10 +99,14 @@ func WAWebhook(c *gin.Context) {
 		// redelivers a webhook it did not get a 200 for, so acting on a message
 		// whose row already exists would answer the same question twice. Bailing
 		// out here makes everything below exactly-once for free.
-		if err := database.DB.Create(&rec).Error; err != nil {
+		if err := db.Create(&rec).Error; err != nil {
 			break
 		}
 		publishWAMessage(rec)
+
+		// Detach from request cancellation while keeping the active trace span
+		// so background replies join the webhook trace.
+		bgCtx := context.WithoutCancel(reqCtx)
 
 		// Opt-out keywords come FIRST, before the assistant sees the message.
 		// Two reasons: "STOP" has to mean stop whether or not anything is
@@ -112,13 +120,13 @@ func WAWebhook(c *gin.Context) {
 		// been unsubscribed would itself be blocked by the unsubscribe.
 		if optOut, optIn := classifyOptOutMessage(p.Body); optOut {
 			if _, err := recordOptOut(p.From, "keyword", strings.TrimSpace(p.Body)); err != nil {
-				log.Printf("[whatsapp] opt-out for %s failed: %v", p.From, err)
+				log.Printf("[whatsapp] %sopt-out for %s failed: %v", observability.TraceLogPrefix(reqCtx), p.From, err)
 			}
-			go sendKeywordAck(p.From, optOutAckText)
+			go sendKeywordAck(bgCtx, p.From, optOutAckText)
 			break
 		} else if optIn {
 			clearOptOut(p.From)
-			go sendKeywordAck(p.From, optInAckText)
+			go sendKeywordAck(bgCtx, p.From, optInAckText)
 			break
 		}
 
@@ -127,7 +135,7 @@ func WAWebhook(c *gin.Context) {
 		// and WAHA is waiting on this response — a slow webhook gets retried,
 		// which is how one question becomes three answers.
 		if AIChatEnabled() {
-			go dispatchChatbot(p)
+			go dispatchChatbot(bgCtx, p)
 		} else {
 			observability.ChatbotReply("disabled")
 		}

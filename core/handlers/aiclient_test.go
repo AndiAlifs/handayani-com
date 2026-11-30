@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +24,7 @@ func TestCallChatbotAIDecodesReply(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("AI_SERVICE_URL", srv.URL)
 
-	out, err := callChatbotAI("berapa harga SIM A?", "")
+	out, err := callChatbotAI(context.Background(), "berapa harga SIM A?", "")
 	if err != nil {
 		t.Fatalf("callChatbotAI: %v", err)
 	}
@@ -51,7 +52,7 @@ func TestCallChatbotAIErrorsOnNon2xx(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("AI_SERVICE_URL", srv.URL)
 
-	if _, err := callChatbotAI("halo", ""); err == nil {
+	if _, err := callChatbotAI(context.Background(), "halo", ""); err == nil {
 		t.Fatal("expected error on 500, got nil")
 	}
 }

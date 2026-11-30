@@ -14,6 +14,7 @@ package handlers
 // AND a key is configured; see aiconfig.go.
 
 import (
+	"context"
 	"log"
 	"strings"
 
@@ -46,13 +47,13 @@ var chatbotDispatch = replyToChatbotMessage
 // The recover is load-bearing: a panic in an unrecovered goroutine takes the
 // whole process down, so one malformed model reply would stop attendance,
 // sessions and payroll rather than merely failing to answer a WhatsApp message.
-func dispatchChatbot(p whatsapp.MessagePayload) {
+func dispatchChatbot(ctx context.Context, p whatsapp.MessagePayload) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("[chatbot] recovered while replying to %s: %v", p.From, r)
+			log.Printf("[chatbot] %srecovered while replying to %s: %v", observability.TraceLogPrefix(ctx), p.From, r)
 		}
 	}()
-	chatbotDispatch(p)
+	chatbotDispatch(ctx, p)
 }
 
 // Fixed acknowledgements for the two keywords. Not model-generated on purpose:
@@ -70,23 +71,24 @@ const (
 
 // sendKeywordAck confirms a keyword took effect. Panic-safe like the
 // dispatcher, because it also runs in a goroutine off the webhook.
-func sendKeywordAck(chatID, text string) {
+func sendKeywordAck(ctx context.Context, chatID, text string) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("[chatbot] recovered while acknowledging %s: %v", chatID, r)
+			log.Printf("[chatbot] %srecovered while acknowledging %s: %v", observability.TraceLogPrefix(ctx), chatID, r)
 		}
 	}()
 	observability.ChatbotReply("keyword_ack")
-	if _, err := SendAndLog(chatID, text, ContextChatbot, nil); err != nil {
-		log.Printf("[chatbot] keyword ack to %s failed: %v", chatID, err)
+	if _, err := SendAndLogCtx(ctx, chatID, text, ContextChatbot, nil); err != nil {
+		log.Printf("[chatbot] %skeyword ack to %s failed: %v", observability.TraceLogPrefix(ctx), chatID, err)
 	}
 }
 
-func replyToChatbotMessage(p whatsapp.MessagePayload) {
+func replyToChatbotMessage(ctx context.Context, p whatsapp.MessagePayload) {
 	if strings.HasSuffix(p.From, "@g.us") {
 		return // groups are out of scope this phase
 	}
 
+	prefix := observability.TraceLogPrefix(ctx)
 	text := chatbotFallbackText()
 	var citations []string
 	outcome := "fallback"
@@ -95,9 +97,9 @@ func replyToChatbotMessage(p whatsapp.MessagePayload) {
 		text = chatbotTextOnlyNotice
 		outcome = "text_only_notice"
 	default:
-		reply, err := callChatbotAI(p.Body, conversationID(p.From))
+		reply, err := callChatbotAI(ctx, p.Body, conversationID(p.From))
 		if err != nil {
-			log.Printf("[chatbot] AI reply failed for %s: %v", p.From, err)
+			log.Printf("[chatbot] %sAI reply failed for %s: %v", prefix, p.From, err)
 		} else if strings.TrimSpace(reply.Reply) != "" {
 			text = reply.Reply
 			citations = reply.Citations
@@ -107,13 +109,14 @@ func replyToChatbotMessage(p whatsapp.MessagePayload) {
 		}
 	}
 	observability.ChatbotReply(outcome)
+	log.Printf("[chatbot] %soutcome=%s citations=%d", prefix, outcome, len(citations))
 	if len(citations) > 0 {
 		// No ChatbotMessage table this phase — surface citations in the log only.
-		log.Printf("[chatbot] reply to %s cited %v", p.From, citations)
+		log.Printf("[chatbot] %sreply to %s cited %v", prefix, p.From, citations)
 	}
 
-	if _, err := SendAndLog(p.From, text, ContextChatbot, nil); err != nil {
-		log.Printf("[chatbot] reply to %s failed: %v", p.From, err)
+	if _, err := SendAndLogCtx(ctx, p.From, text, ContextChatbot, nil); err != nil {
+		log.Printf("[chatbot] %sreply to %s failed: %v", prefix, p.From, err)
 		return
 	}
 }

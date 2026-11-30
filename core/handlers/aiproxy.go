@@ -17,6 +17,7 @@ import (
 	"handayani-core/observability"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 type proxyRouteCtxKey struct{}
@@ -35,6 +36,7 @@ func newAIProxy() *httputil.ReverseProxy {
 		target, _ = url.Parse("http://localhost:8081")
 	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = otelhttp.NewTransport(http.DefaultTransport)
 	// The target has no path, so the default Director preserves req.URL.Path
 	// verbatim (e.g. /api/sessions/5/analyze, /api/rag/knowledge-sync) — exactly
 	// what the Python routes expect. Authorization is not hop-by-hop, so it is

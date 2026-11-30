@@ -67,6 +67,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	shutdownTracing := observability.SetupTracing(ctx)
+	if observability.TracingEnabled() {
+		database.EnableTracing()
+	}
+
 	if sqlDB, err := database.DB.DB(); err == nil {
 		observability.RegisterDBStats(sqlDB)
 	}
@@ -115,6 +120,11 @@ func main() {
 		log.Printf("Shutdown: %v; closing the remaining connections", err)
 		_ = srv.Close()
 	}
+	traceCtx, traceCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := shutdownTracing(traceCtx); err != nil {
+		log.Printf("Tracing shutdown: %v", err)
+	}
+	traceCancel()
 	// ctx is done, so StartWorkers is releasing the worker lock for the next
 	// pod; give it a moment before the connections close under it.
 	time.Sleep(500 * time.Millisecond)
@@ -214,7 +224,10 @@ func listenPort() string {
 // the database (the WhatsApp config resolves "stored override, else
 // environment"), so it runs after the DB is connected and migrated.
 func newRouter() *gin.Engine {
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.Recovery())
+	r.Use(observability.GinAccessLogger())
+	r.Use(observability.OtelGinMiddleware("core"))
 	r.Use(observability.GinMiddleware())
 
 	// c.ClientIP() drives the public rate limiter. Without this, every request

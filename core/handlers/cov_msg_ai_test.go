@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -55,12 +56,12 @@ func msgStartAI(t *testing.T, h http.HandlerFunc) *msgFakeAI {
 
 func TestMsgCallChatbotAIErrors(t *testing.T) {
 	t.Setenv("AI_SERVICE_URL", "http://bad\x7fhost")
-	if _, err := callChatbotAI("halo", ""); err == nil {
+	if _, err := callChatbotAI(context.Background(), "halo", ""); err == nil {
 		t.Fatal("a malformed service URL must error")
 	}
 
 	msgStartAI(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "{not json") })
-	if out, err := callChatbotAI("halo", ""); err == nil || out != nil {
+	if out, err := callChatbotAI(context.Background(), "halo", ""); err == nil || out != nil {
 		t.Fatalf("an undecodable reply must error, got %+v %v", out, err)
 	}
 }
@@ -72,19 +73,19 @@ func TestMsgDispatchChatbotCallsSeamAndSurvivesPanic(t *testing.T) {
 	t.Cleanup(func() { chatbotDispatch = prev })
 
 	var got whatsapp.MessagePayload
-	chatbotDispatch = func(p whatsapp.MessagePayload) { got = p }
-	dispatchChatbot(whatsapp.MessagePayload{From: "628@c.us", Body: "halo"})
+	chatbotDispatch = func(_ context.Context, p whatsapp.MessagePayload) { got = p }
+	dispatchChatbot(context.Background(), whatsapp.MessagePayload{From: "628@c.us", Body: "halo"})
 	if got.From != "628@c.us" || got.Body != "halo" {
 		t.Fatalf("dispatched = %+v", got)
 	}
 
-	chatbotDispatch = func(whatsapp.MessagePayload) { panic("malformed model reply") }
-	dispatchChatbot(whatsapp.MessagePayload{From: "628@c.us"}) // must not propagate
+	chatbotDispatch = func(context.Context, whatsapp.MessagePayload) { panic("malformed model reply") }
+	dispatchChatbot(context.Background(), whatsapp.MessagePayload{From: "628@c.us"}) // must not propagate
 }
 
 func TestMsgSendKeywordAck(t *testing.T) {
 	db := msgDB(t)
-	sendKeywordAck("628123@c.us", optInAckText)
+	sendKeywordAck(context.Background(), "628123@c.us", optInAckText)
 	rows := msgLogs(t, db)
 	if len(rows) != 1 || rows[0].Content != optInAckText || rows[0].Context != ContextChatbot || rows[0].Status != statusQueued {
 		t.Fatalf("rows = %+v", rows)
@@ -92,7 +93,7 @@ func TestMsgSendKeywordAck(t *testing.T) {
 
 	// A failed write is logged, not panicked over.
 	msgFailOn(t, db, "create", "whats_app_message_logs")
-	sendKeywordAck("628123@c.us", optOutAckText)
+	sendKeywordAck(context.Background(), "628123@c.us", optOutAckText)
 	if rows := msgLogs(t, db); len(rows) != 1 {
 		t.Fatalf("rows = %d after a failed write", len(rows))
 	}
@@ -102,7 +103,7 @@ func TestMsgSendKeywordAck(t *testing.T) {
 	saved := database.DB
 	database.DB = nil
 	defer func() { database.DB = saved }()
-	sendKeywordAck("628123@c.us", optOutAckText)
+	sendKeywordAck(context.Background(), "628123@c.us", optOutAckText)
 }
 
 // A message with no text gets the text-only notice without asking the model.
@@ -111,7 +112,7 @@ func TestMsgReplyToChatbotMessageWithoutText(t *testing.T) {
 	ai := msgStartAI(t, func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("the model was asked about an empty message")
 	})
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628777@c.us", Body: "   ", HasMedia: true})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628777@c.us", Body: "   ", HasMedia: true})
 	rows := msgLogs(t, db)
 	if len(rows) != 1 || rows[0].Content != chatbotTextOnlyNotice || rows[0].ChatID != "628777@c.us" {
 		t.Fatalf("rows = %+v", rows)
@@ -129,7 +130,7 @@ func TestMsgReplyToChatbotMessageBlankReplyFallsBack(t *testing.T) {
 	ai := msgStartAI(t, func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(chatReply{Reply: "  ", Citations: []string{"x"}})
 	})
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628777@c.us", Body: "jadwal?"})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628777@c.us", Body: "jadwal?"})
 	rows := msgLogs(t, db)
 	if len(rows) != 1 || !strings.Contains(rows[0].Content, "0800-111") || rows[0].Content != chatbotFallbackText() {
 		t.Fatalf("rows = %+v", rows)
@@ -147,7 +148,7 @@ func TestMsgReplyToChatbotMessageQueueFailure(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(chatReply{Reply: "Rp500.000"})
 	})
 	msgFailOn(t, db, "create", "whats_app_message_logs")
-	replyToChatbotMessage(whatsapp.MessagePayload{From: "628777@c.us", Body: "harga?"})
+	replyToChatbotMessage(context.Background(), whatsapp.MessagePayload{From: "628777@c.us", Body: "harga?"})
 	if rows := msgLogs(t, db); len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}

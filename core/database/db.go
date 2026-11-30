@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/plugin/opentelemetry/tracing"
 )
 
 var DB *gorm.DB
@@ -80,4 +81,17 @@ func Connect() {
 		return
 	}
 	log.Println("Database connection established")
+}
+
+// EnableTracing installs the GORM OpenTelemetry plugin without SQL query variables.
+func EnableTracing() {
+	if DB == nil {
+		return
+	}
+	if err := DB.Use(tracing.NewPlugin(
+		tracing.WithoutQueryVariables(),
+		tracing.WithoutMetrics(),
+	)); err != nil {
+		log.Printf("WARNING: failed to register GORM OpenTelemetry plugin: %v", err)
+	}
 }
