@@ -5,11 +5,12 @@ import "time"
 // AIConfig is the single-row, DB-backed configuration of the AI assistant that
 // answers inbound WhatsApp messages.
 //
-// It exists for the same reason WhatsAppConfig does: the model and the key
-// arrive as GEMINI_* environment variables, which means changing either needs a
-// redeploy, and the persona lived in a Python string literal where nobody who
-// writes the customer copy could reach it. A blank field falls back to the
-// environment, so clearing one reverts it rather than breaking it.
+// It exists for the same reason WhatsAppConfig does: the provider address, the
+// model and the key arrive as AI_* environment variables, which means changing
+// any of them needs a redeploy, and the persona lived in a Python string
+// literal where nobody who writes the customer copy could reach it. A blank
+// field falls back to the environment, so clearing one reverts it rather than
+// breaking it.
 //
 // Read by BOTH services. Go owns the DDL (it is in AutoMigrate) and the FastAPI
 // service reads this row over the shared database, the mirror image of
@@ -25,9 +26,17 @@ type AIConfig struct {
 	// customers until somebody decides it should be there.
 	ChatEnabled bool `json:"chatEnabled"`
 
-	// Model and APIKey override GEMINI_MODEL and GEMINI_API_KEY when set.
-	Model  string `gorm:"size:64" json:"model"`
-	APIKey string `gorm:"size:255" json:"-"`
+	// BaseURL, Model and APIKey override AI_BASE_URL, AI_MODEL and AI_API_KEY
+	// when set. BaseURL is any OpenAI-compatible endpoint (".../v1").
+	BaseURL string `gorm:"size:255" json:"baseUrl"`
+	Model   string `gorm:"size:128" json:"model"`
+	APIKey  string `gorm:"size:255" json:"-"`
+
+	// APIKeyBaseURL is the base URL APIKey was saved with. The key is only
+	// ever sent there: typing a new address on the screen cannot redirect a
+	// saved secret to another host. Empty means bound to nothing — which is
+	// how a key saved before this column existed (a Gemini key) is retired.
+	APIKeyBaseURL string `gorm:"size:255" json:"-"`
 
 	// Persona is the editable part of the prompt — who the assistant is and how
 	// it should speak.

@@ -31,7 +31,7 @@ func chatbotFallbackText() string {
 
 // aiContactInfo is the configured human fallback contact.
 func aiContactInfo() string {
-	return resolveAIConfig(loadAIConfigRow(), "", "").ContactInfo
+	return resolveAIConfig(loadAIConfigRow(), aiEnv{}).ContactInfo
 }
 
 const chatbotTextOnlyNotice = "Maaf, saat ini saya hanya dapat memproses pesan teks. " +
