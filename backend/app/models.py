@@ -44,3 +44,4 @@ class ChatRequest(BaseModel):
 class ChatReply(BaseModel):
     reply: str
     citations: list[str] = []
+    fallback: bool = False

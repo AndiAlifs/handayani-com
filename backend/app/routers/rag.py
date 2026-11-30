@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse
 from psycopg import Connection
 
+from ..ai_metrics import set_kb_size
 from ..database import get_db
 
 logger = logging.getLogger(__name__)
@@ -254,7 +255,9 @@ def _build_kb(db: Connection) -> tuple[str, list[KbChunk]]:
 
     sections.append(_render_legend(all_chunks))
 
-    return header + "\n".join(sections), all_chunks
+    markdown = header + "\n".join(sections)
+    set_kb_size(markdown)
+    return markdown, all_chunks
 
 
 @router.get("/knowledge-sync", response_class=PlainTextResponse)

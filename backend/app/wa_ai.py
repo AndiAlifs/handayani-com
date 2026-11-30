@@ -7,7 +7,8 @@ safe with zero configuration (graceful degradation, as elsewhere in this app).
 The reply text is customer-facing and carries NO source markers; cited source
 ids are returned separately for audit only."""
 from .ai_config import AIConfig, from_env
-from .llm import complete_json
+from .ai_metrics import fallback_reason, record_citations, record_llm, record_outcome, set_kb_size
+from .llm import complete
 from .models import ChatReply
 
 
@@ -25,6 +26,7 @@ def _fallback(contact: str) -> ChatReply:
             f"Silakan hubungi tim kami melalui WhatsApp di {contact}. 🙏"
         ),
         citations=[],
+        fallback=True,
     )
 
 
@@ -71,14 +73,28 @@ def chat_reply(message: str, kb_markdown: str, cfg: AIConfig | None = None) -> C
 
     cfg defaults to the environment so a caller with no database handle still
     works; the router passes the stored settings."""
+    set_kb_size(kb_markdown)
     cfg = cfg or from_env()
-    if not cfg.usable or not message.strip():
+    if not cfg.usable:
+        record_outcome("chat", "fallback", "no_key")
+        return _fallback(cfg.contact)
+    if not message.strip():
+        record_outcome("chat", "fallback", "empty_message")
         return _fallback(cfg.contact)
     try:
         prompt = _PROMPT.format(
             persona=cfg.persona, contact=cfg.contact, kb=kb_markdown, message=message
         )
-        return _parse_reply(complete_json(cfg, prompt), cfg.contact)
-    except Exception:
+        res = complete(cfg, prompt)
+        record_llm("chat", cfg, res)
+        parsed = _parse_reply(res.data, cfg.contact)
+        if parsed.fallback:
+            record_outcome("chat", "fallback", "empty_reply")
+        else:
+            record_outcome("chat", "ok")
+            record_citations(parsed.citations)
+        return parsed
+    except Exception as exc:
         # Any HTTP/network/parse failure degrades to the deterministic fallback.
+        record_outcome("chat", "fallback", fallback_reason(exc))
         return _fallback(cfg.contact)

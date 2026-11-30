@@ -36,6 +36,7 @@ _SERVICE_ENV = (
     "AI_BASE_URL",
     "AI_API_KEY",
     "AI_MODEL",
+    "AI_PRICES_USD_PER_MTOK",
     "RAG_SERVICE_USERNAME",
     "RAG_SERVICE_PASSWORD",
     "DB_HOST",
@@ -43,6 +44,13 @@ _SERVICE_ENV = (
     "DB_USER",
     "DB_PASSWORD",
     "DB_NAME",
+    "LANGFUSE_HOST",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_SERVICE_NAME",
+    "DEPLOY_ENV",
+    "METRICS_PORT",
 )
 
 
@@ -66,6 +74,7 @@ def _hermetic(monkeypatch):
 
     for name in _SERVICE_ENV:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("METRICS_PORT", "0")
 
     def _no_postgres(*_args, **_kwargs):
         raise AssertionError("test tried to open a real Postgres connection")

@@ -111,7 +111,7 @@ def test_chat_route_grounds_on_db_kb_and_stored_settings(monkeypatch):
     )
 
     assert r.status_code == 200
-    assert r.json() == {"reply": "Rp1.500.000, Kak.", "citations": ["kursus-3"]}
+    assert r.json() == {"reply": "Rp1.500.000, Kak.", "citations": ["kursus-3"], "fallback": False}
     assert "Biaya kursus: Rp1.500.000. Biaya pendaftaran: Gratis." in seen["kb"]
     assert "[#kursus-3]" in seen["kb"]
     assert (seen["cfg"].base_url, seen["cfg"].api_key, seen["cfg"].model, seen["cfg"].contact) == (

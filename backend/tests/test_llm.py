@@ -138,3 +138,62 @@ def test_client_timeout():
     assert TIMEOUT_SECONDS == 25.0
     with _REAL_CLIENT_FACTORY() as client:
         assert client.timeout.read == 25.0
+
+
+def test_complete_returns_usage_and_latency(monkeypatch):
+    from app.llm import complete
+
+    install_fake_llm(
+        monkeypatch,
+        httpx.Response(
+            200,
+            json={
+                "model": "vendor/model-x",
+                "choices": [{"message": {"role": "assistant", "content": '{"a": 1}'}}],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 30},
+            },
+        ),
+    )
+    res = complete(_cfg(), "halo prompt")
+    assert res.data == {"a": 1}
+    assert res.content == '{"a": 1}'
+    assert res.model == "vendor/model-x"
+    assert res.prompt_tokens == 120
+    assert res.completion_tokens == 30
+    assert res.latency_s >= 0
+    assert res.json_mode_retry is False
+
+
+def test_complete_flags_json_mode_retry(monkeypatch):
+    from app.llm import complete
+
+    install_fake_llm(
+        monkeypatch,
+        httpx.Response(400, json={"error": "response_format unsupported"}),
+        chat_completion('{"ok": true}'),
+    )
+    res = complete(_cfg(), "prompt")
+    assert res.data == {"ok": True}
+    assert res.json_mode_retry is True
+
+
+@pytest.mark.parametrize(
+    ("response", "expected_reason"),
+    [
+        (httpx.Response(500, text="boom"), "http_error"),
+        (httpx.Response(200, text="not json"), "bad_json"),
+        (httpx.Response(200, json={"choices": []}), "bad_json"),
+        (httpx.Response(200, json={"choices": [{"message": {"content": None}}]}), "empty_reply"),
+        (chat_completion("not json"), "bad_json"),
+        (chat_completion("[]"), "bad_json"),
+    ],
+)
+def test_llm_error_reasons(monkeypatch, response, expected_reason):
+    from app.llm import complete
+
+    install_fake_llm(monkeypatch, response)
+    with pytest.raises(LLMError) as exc_info:
+        complete(_cfg(), "prompt")
+    assert exc_info.value.reason == expected_reason
+
+

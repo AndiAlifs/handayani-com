@@ -3,7 +3,8 @@ from the dashboard's AI settings, else AI_BASE_URL / AI_API_KEY / AI_MODEL —
 and otherwise falls back to a deterministic stub so the feature works with zero
 configuration (graceful degradation, as elsewhere in this app)."""
 from .ai_config import AIConfig, from_env
-from .llm import complete_json
+from .ai_metrics import fallback_reason, record_llm, record_outcome
+from .llm import complete
 from .models import AiAnalysis, Session
 
 _PROMPT = """Anda adalah evaluator instruktur mengemudi di YPA Handayani.
@@ -71,6 +72,7 @@ def analyze_session_notes(
     to the environment for callers with no database handle."""
     cfg = cfg or from_env()
     if not cfg.usable:
+        record_outcome("analysis", "stub", "no_key")
         return _stub(session, raw_notes)
     try:
         prompt = _PROMPT.format(
@@ -80,16 +82,21 @@ def analyze_session_notes(
             total=session.totalSessions,
             notes=raw_notes,
         )
-        data = complete_json(cfg, prompt)
+        res = complete(cfg, prompt)
+        record_llm("analysis", cfg, res)
+        data = res.data
         upsell = data.get("upsellRecommendation")
         if isinstance(upsell, str) and upsell.strip().lower() in ("null", "none", ""):
             upsell = None
-        return AiAnalysis(
+        analysis = AiAnalysis(
             strengths=_as_list(data.get("strengths", [])),
             weaknesses=_as_list(data.get("weaknesses", [])),
             recommendedNextFocus=data.get("recommendedNextFocus", ""),
             upsellRecommendation=upsell,
         )
-    except Exception:
+        record_outcome("analysis", "ok")
+        return analysis
+    except Exception as exc:
         # Any HTTP/network/parse failure degrades to the deterministic stub.
+        record_outcome("analysis", "stub", fallback_reason(exc))
         return _stub(session, raw_notes)
