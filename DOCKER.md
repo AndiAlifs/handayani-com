@@ -39,10 +39,13 @@ the Go service's seeder on first boot).
 Defaults work out of the box. Override via environment before `up`:
 
 ```bash
-# Real Gemini 2.5 session analysis (otherwise a deterministic stub is used):
-export GEMINI_API_KEY=your_key_here
-# Optionally change the model (default gemini-2.5-flash) or signing secret:
-export GEMINI_MODEL=gemini-2.5-pro
+# Any OpenAI-compatible /chat/completions provider (leave AI_API_KEY unset for offline fallbacks):
+export AI_API_KEY=your_key_here
+# Optionally override the base URL (default https://openrouter.ai/api/v1),
+# model (default openai/gpt-4o-mini), or signing secret. Managers can also
+# switch provider and model in the dashboard under Notifikasi → Asisten AI.
+export AI_BASE_URL=https://openrouter.ai/api/v1
+export AI_MODEL=openai/gpt-4o-mini
 export JWT_SECRET=some-long-random-string
 
 docker compose up --build

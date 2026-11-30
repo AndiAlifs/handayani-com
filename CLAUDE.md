@@ -10,7 +10,7 @@ The repo is split into three apps:
 
 - `frontend/` — Angular 18 standalone-component SPA
 - `core/` — Go (Gin + GORM) "NYAMPE" service (module `handayani-core`). The **public API gateway** on port 8080: serves auth, attendance, and CRUD for courses/mechanisms/CRM/sessions, and reverse-proxies the AI endpoints to the FastAPI service.
-- `backend/` — Python 3.10+ / FastAPI **internal AI service** on port 8081: Gemini session analysis + RAG knowledge-sync. Reached only through the Go gateway's reverse proxy.
+- `backend/` — Python 3.10+ / FastAPI **internal AI service** on port 8081: LLM session analysis (any OpenAI-compatible API) + RAG knowledge-sync. Reached only through the Go gateway's reverse proxy.
 
 ## Commands
 
@@ -32,7 +32,7 @@ The repo is split into three apps:
 - `python -m venv .venv`, activate, `pip install -r requirements.txt`, `copy .env.example .env`
 - Run: `uvicorn app.main:app --reload --port 8081`. Docs: http://localhost:8081/docs. Health: `GET /api/health`
 - Both services must share the same `JWT_SECRET`.
-- Tests: `python -m pytest backend/tests -q` (hermetic: fake DB cursor, `httpx.MockTransport` for the gateway, a fake Gemini). Coverage without extra packages: `python backend/tests/measure_coverage.py` (stdlib tracer, per-file table with missing lines). The app needs Python 3.10+; on an older interpreter `tests/_py39_compat.py` imports it with postponed annotations, and `tests/_pyjwt_fallback.py` stands in only when the installed `jwt` module is not real PyJWT. Add `-p no:faulthandler` if a broken bcrypt DLL prints a Windows fatal-exception dump.
+- Tests: `python -m pytest backend/tests -q` (hermetic: fake DB cursor, `httpx.MockTransport` for the gateway, a fake OpenAI-compatible provider (`install_fake_llm`)). Coverage without extra packages: `python backend/tests/measure_coverage.py` (stdlib tracer, per-file table with missing lines). The app needs Python 3.10+; on an older interpreter `tests/_py39_compat.py` imports it with postponed annotations, and `tests/_pyjwt_fallback.py` stands in only when the installed `jwt` module is not real PyJWT. Add `-p no:faulthandler` if a broken bcrypt DLL prints a Windows fatal-exception dump.
 
 ## Architecture
 
@@ -62,5 +62,6 @@ The repo is split into three apps:
 ### FastAPI AI service structure (`backend/`)
 - `app/main.py` — FastAPI app (no CORS — internal, reached only via the gateway), registers the `rag` + `sessions` routers + `/api/health`.
 - `app/database.py` — **raw psycopg 3** (`dict_row`, session TimeZone `Asia/Makassar`), not an ORM. `get_db` yields a connection that commits on success / rolls back on exception. Postgres-specific: a failed statement aborts the transaction, so code that catches a DB error and carries on must `rollback()` first (see `ai_config.load`); camelCase column aliases must be double-quoted (`AS "studentId"`) or Postgres lowercases them. Reads courses/mechanisms and reads/writes `sessions.ai_*` on the shared DB.
-- `app/routers/sessions.py` — only `POST /api/sessions/{id}/analyze` (Gemini analysis via `app/ai.py`, with a deterministic offline stub).
+- `app/llm.py` — the only model call: `POST {base_url}/chat/completions` (httpx, 25 s timeout, JSON mode with one retry without it). Base URL, key and model come from the Asisten AI settings, else `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL`; a stored key is only used with the base URL it was saved for.
+- `app/routers/sessions.py` — only `POST /api/sessions/{id}/analyze` (LLM analysis via `app/ai.py`, with a deterministic offline stub).
 - **RAG sync** (`app/routers/rag.py`, `GET /api/rag/knowledge-sync[.json]`): returns `text/markdown` (or JSON chunks) — a single flattened KB document the chat bot polls on an interval (no webhooks, PRD §4.2). Fetches the instructor list from the Go gateway (`GO_BACKEND_URL`) with a manager service account.

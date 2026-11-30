@@ -25,7 +25,7 @@ their comments.
 - [Configuration & environment variables](#configuration--environment-variables)
 - [Authentication, roles & seeded accounts](#authentication-roles--seeded-accounts)
 - [HTTP API reference](#http-api-reference)
-- [AI session analysis (Gemini)](#ai-session-analysis-gemini)
+- [AI session analysis](#ai-session-analysis)
 - [RAG knowledge sync](#rag-knowledge-sync)
 - [Frontend notes](#frontend-notes)
 - [Data model](#data-model)
@@ -44,7 +44,7 @@ their comments.
 | AI service | Python 3.10+/3.12 · FastAPI · raw **psycopg 3** (no ORM) · `httpx` — internal on `:8081`, behind the Go gateway |
 | Database | Postgres 16 — a single `handayani` database shared by both backends; schema owned by the Go gateway |
 | Auth | HS256 JWT minted by the Go service; the AI service validates the forwarded token on `/analyze` with a shared `JWT_SECRET` |
-| AI | Google **Gemini 2.5** via the `google-genai` SDK (with a deterministic offline stub) |
+| AI | Any OpenAI-compatible `/chat/completions` API via `httpx` (OpenRouter by default, `openai/gpt-4o-mini`; configurable on Notifikasi → Asisten AI; offline fallbacks when unconfigured) |
 | Orchestration | Docker Compose (`compose.yml`) — 4 services on one network |
 
 ---
@@ -71,7 +71,7 @@ their comments.
                               ┌───────────────────────────────────────────────┐
                               │             FastAPI AI service (ai)             │
                               │          http://localhost:8081 (internal)       │
-                              │  /api/sessions/{id}/analyze   → Gemini 2.5      │
+                              │  /api/sessions/{id}/analyze   → OpenAI-compat   │
                               │  /api/rag/knowledge-sync      → text/markdown   │
                               └───────────────────────────────────────────────┘
                                             │                     │
@@ -147,7 +147,8 @@ Key design decisions:
 │   │   ├── database.py       # psycopg connection (get_db dependency)
 │   │   ├── models.py         # Pydantic schemas for /analyze (camelCase)
 │   │   ├── auth.py           # validates the Go-issued JWT (forwarded on /analyze)
-│   │   ├── ai.py             # Gemini session analysis (+ stub)
+│   │   ├── llm.py            # OpenAI-compatible /chat/completions client (httpx)
+│   │   ├── ai.py             # LLM session analysis (+ offline stub)
 │   │   └── routers/          # rag, sessions (analyze-only)
 │   ├── requirements.txt · Dockerfile
 │   └── tests/
@@ -196,8 +197,9 @@ docker compose down              # stop (keeps the db volume)
 docker compose down -v           # stop and wipe the database (re-seeds next up)
 ```
 
-Optionally export `GEMINI_API_KEY`, `GEMINI_MODEL`, and/or `JWT_SECRET` before `up` to override the
-defaults. See [`DOCKER.md`](DOCKER.md) for more detail.
+Optionally export `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, and/or `JWT_SECRET` before `up` to
+override the defaults (or switch provider and model in the dashboard under **Notifikasi → Asisten
+AI**). See [`DOCKER.md`](DOCKER.md) for more detail.
 
 ---
 
@@ -258,8 +260,9 @@ npm test                          # Karma + Jasmine unit tests (Chrome)
 | `DB_SSLMODE` | `disable` | libpq sslmode |
 | `DATABASE_URL` | *(empty)* | Replaces all the `DB_*` above when set |
 | `JWT_SECRET` | `super-secret-key-default` | **Must equal the Go service's secret** to validate the forwarded token |
-| `GEMINI_API_KEY` | *(empty)* | Enables real Gemini analysis; blank → deterministic stub |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model id |
+| `AI_BASE_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible API base URL (OpenRouter, OpenAI, Groq, local Ollama, etc.) |
+| `AI_API_KEY` | *(empty)* | Enables live LLM analysis and Yani replies; blank → offline fallbacks |
+| `AI_MODEL` | `openai/gpt-4o-mini` | Model id sent to the configured provider |
 | `GO_BACKEND_URL` | `http://localhost:8080` | Go gateway address; RAG fetches the instructor list from it |
 | `RAG_SERVICE_USERNAME` / `RAG_SERVICE_PASSWORD` | *(empty)* | Manager service account for the RAG instructor fetch; blank → omit that section |
 
@@ -347,12 +350,12 @@ The gateway forwards these unchanged to the internal AI service (`AI_SERVICE_URL
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `POST` | `/api/sessions/{id}/analyze` | any auth | Run Gemini analysis on instructor notes; persists `ai_*` |
+| `POST` | `/api/sessions/{id}/analyze` | any auth | Run LLM analysis on instructor notes; persists `ai_*` |
 | `GET` | `/api/rag/knowledge-sync[.json]` | public | Whole KB flattened to `text/markdown` (or JSON chunks) for the bot |
 
 ---
 
-## AI session analysis (Gemini)
+## AI session analysis
 
 `POST /api/sessions/{id}/analyze` takes `{ "rawNotes": "..." }` (free-text instructor notes in
 Indonesian), runs them through `backend/app/ai.py`, persists the result, flips the session to
@@ -367,9 +370,11 @@ Indonesian), runs them through `backend/app/ai.py`, persists the result, flips t
 }
 ```
 
-- With `GEMINI_API_KEY` set, it calls **Gemini 2.5** (`GEMINI_MODEL`, default `gemini-2.5-flash`) with
-  a JSON-only Indonesian prompt and parses the response.
-- With no key — or on any SDK/network/parse error — it falls back to a **deterministic stub** so the
+- With a usable provider configured — via **Notifikasi → Asisten AI** in the dashboard, or via
+  `AI_BASE_URL` (default `https://openrouter.ai/api/v1`), `AI_API_KEY`, and `AI_MODEL` (default
+  `openai/gpt-4o-mini`) — `backend/app/llm.py` calls `POST {base_url}/chat/completions` with a
+  JSON-only Indonesian prompt and parses the response.
+- With no key — or on any HTTP/network/parse error — it falls back to a **deterministic stub** so the
   feature works with zero configuration. The Angular side has its own mock fallback too, so the demo
   survives even with the API down.
 
