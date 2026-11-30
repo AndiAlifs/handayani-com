@@ -390,7 +390,7 @@ func TestAIConfig(c *gin.Context) {
 		msg = "Berapa biaya kursus SIM A dan berapa lama programnya?"
 	}
 
-	reply, err := callChatbotAI(msg)
+	reply, err := callChatbotAI(msg, "")
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{
 			"error": "Layanan AI tidak dapat dihubungi: " + truncateErrorDetail(err.Error()),

@@ -55,12 +55,12 @@ func msgStartAI(t *testing.T, h http.HandlerFunc) *msgFakeAI {
 
 func TestMsgCallChatbotAIErrors(t *testing.T) {
 	t.Setenv("AI_SERVICE_URL", "http://bad\x7fhost")
-	if _, err := callChatbotAI("halo"); err == nil {
+	if _, err := callChatbotAI("halo", ""); err == nil {
 		t.Fatal("a malformed service URL must error")
 	}
 
 	msgStartAI(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "{not json") })
-	if out, err := callChatbotAI("halo"); err == nil || out != nil {
+	if out, err := callChatbotAI("halo", ""); err == nil || out != nil {
 		t.Fatalf("an undecodable reply must error, got %+v %v", out, err)
 	}
 }

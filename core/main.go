@@ -70,6 +70,7 @@ func main() {
 	if sqlDB, err := database.DB.DB(); err == nil {
 		observability.RegisterDBStats(sqlDB)
 	}
+	handlers.InitWAHAMetrics()
 	if addr := observability.MetricsListenAddr(); addr != "" {
 		if _, _, err := observability.StartMetricsServer(ctx, addr); err != nil {
 			log.Printf("WARNING: metrics server failed to start on %s: %v", addr, err)

@@ -13,6 +13,7 @@ import (
 
 	"handayani-core/database"
 	"handayani-core/models"
+	"handayani-core/observability"
 	"handayani-core/whatsapp"
 
 	"github.com/gin-gonic/gin"
@@ -127,6 +128,8 @@ func WAWebhook(c *gin.Context) {
 		// which is how one question becomes three answers.
 		if AIChatEnabled() {
 			go dispatchChatbot(p)
+		} else {
+			observability.ChatbotReply("disabled")
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})

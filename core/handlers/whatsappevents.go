@@ -18,6 +18,7 @@ import (
 
 	"handayani-core/database"
 	"handayani-core/models"
+	"handayani-core/observability"
 
 	"github.com/gin-gonic/gin"
 )
@@ -69,8 +70,13 @@ func publishWAEvent(name string, payload any) {
 	}
 }
 
-// publishWAStatus pushes a session-status snapshot.
-func publishWAStatus(rec models.WhatsAppSession) { publishWAEvent("status", rec) }
+// publishWAStatus pushes a session-status snapshot and updates the Prometheus gauge.
+func publishWAStatus(rec models.WhatsAppSession) {
+	if rec.Status != "" {
+		observability.SetWAHAStatus(rec.Status)
+	}
+	publishWAEvent("status", rec)
+}
 
 // publishWAMessage pushes a message-log row — a new message, or an existing one
 // whose delivery status changed. The browser upserts by id, so both are the

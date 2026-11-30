@@ -4,15 +4,55 @@ package handlers
 // All WAHA calls degrade gracefully — WAHA being down never crashes the gateway.
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	"handayani-core/database"
 	"handayani-core/models"
+	"handayani-core/observability"
 	"handayani-core/waha"
 
 	"github.com/gin-gonic/gin"
 )
+
+// InitWAHAMetrics seeds the WAHA session status gauge from the database cache
+// and registers the outbound queue depth and send-paused GaugeFuncs.
+func InitWAHAMetrics() {
+	var rec models.WhatsAppSession
+	if database.DB != nil && database.DB.Order("last_synced_at DESC").First(&rec).Error == nil && rec.Status != "" {
+		observability.SetWAHAStatus(rec.Status)
+	} else {
+		observability.SetWAHAStatus("STOPPED")
+	}
+
+	observability.RegisterQueueDepth(func() float64 {
+		if database.DB == nil {
+			return 0
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		var n int64
+		if err := database.DB.WithContext(ctx).
+			Model(&models.WhatsAppMessageLog{}).
+			Where("direction = ? AND status = ?", "outbound", statusQueued).
+			Count(&n).Error; err != nil {
+			return 0
+		}
+		return float64(n)
+	})
+
+	observability.RegisterSendPaused(func() float64 {
+		if database.DB == nil {
+			return 0
+		}
+		p := loadSendPolicy()
+		if p.Paused || inQuietHours(p, time.Now()) {
+			return 1
+		}
+		return 0
+	})
+}
 
 // syncSession upserts the local WhatsAppSession cache from a live WAHA response
 // and pushes the result to any dashboard on the event stream. Every path that
@@ -38,6 +78,9 @@ func GetWhatsAppStatus(c *gin.Context) {
 		database.DB.Where("session_name = ?", WA().Session).First(&rec)
 		if rec.SessionName == "" {
 			rec = models.WhatsAppSession{SessionName: WA().Session, Status: "STOPPED"}
+		}
+		if rec.Status != "" {
+			observability.SetWAHAStatus(rec.Status)
 		}
 		c.JSON(http.StatusOK, rec)
 		return

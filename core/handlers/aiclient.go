@@ -18,20 +18,22 @@ import (
 type chatReply struct {
 	Reply     string   `json:"reply"`
 	Citations []string `json:"citations"`
+	Fallback  bool     `json:"fallback"`
 }
 
 type chatRequest struct {
-	Message string `json:"message"`
+	Message        string `json:"message"`
+	ConversationID string `json:"conversationId,omitempty"`
 }
 
 var aiHTTPClient = &http.Client{Timeout: 30 * time.Second}
 
-func callChatbotAI(message string) (*chatReply, error) {
+func callChatbotAI(message, conversationID string) (*chatReply, error) {
 	token, err := auth.GenerateToken(0, "manager", 1)
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(chatRequest{Message: message})
+	body, err := json.Marshal(chatRequest{Message: message, ConversationID: conversationID})
 	if err != nil {
 		return nil, err
 	}

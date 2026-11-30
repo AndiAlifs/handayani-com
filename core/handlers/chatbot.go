@@ -17,6 +17,7 @@ import (
 	"log"
 	"strings"
 
+	"handayani-core/observability"
 	"handayani-core/whatsapp"
 )
 
@@ -75,6 +76,7 @@ func sendKeywordAck(chatID, text string) {
 			log.Printf("[chatbot] recovered while acknowledging %s: %v", chatID, r)
 		}
 	}()
+	observability.ChatbotReply("keyword_ack")
 	if _, err := SendAndLog(chatID, text, ContextChatbot, nil); err != nil {
 		log.Printf("[chatbot] keyword ack to %s failed: %v", chatID, err)
 	}
@@ -87,18 +89,24 @@ func replyToChatbotMessage(p whatsapp.MessagePayload) {
 
 	text := chatbotFallbackText()
 	var citations []string
+	outcome := "fallback"
 	switch {
 	case strings.TrimSpace(p.Body) == "":
 		text = chatbotTextOnlyNotice
+		outcome = "text_only_notice"
 	default:
-		reply, err := callChatbotAI(p.Body)
+		reply, err := callChatbotAI(p.Body, conversationID(p.From))
 		if err != nil {
 			log.Printf("[chatbot] AI reply failed for %s: %v", p.From, err)
 		} else if strings.TrimSpace(reply.Reply) != "" {
 			text = reply.Reply
 			citations = reply.Citations
+			if !reply.Fallback {
+				outcome = "ai"
+			}
 		}
 	}
+	observability.ChatbotReply(outcome)
 	if len(citations) > 0 {
 		// No ChatbotMessage table this phase — surface citations in the log only.
 		log.Printf("[chatbot] reply to %s cited %v", p.From, citations)

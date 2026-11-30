@@ -21,6 +21,7 @@ import (
 
 	"handayani-core/database"
 	"handayani-core/models"
+	"handayani-core/observability"
 	"handayani-core/waha"
 )
 
@@ -392,5 +393,6 @@ func markQueuedSent(rec *models.WhatsAppMessageLog, wahaID string) {
 		rec.WahaMessageID = &wahaID
 	}
 	database.DB.Model(rec).Updates(updates)
+	observability.WhatsAppMessage(rec.Context, statusSent)
 	publishWAMessage(*rec)
 }

@@ -24,6 +24,7 @@ import (
 
 	"handayani-core/database"
 	"handayani-core/models"
+	"handayani-core/observability"
 )
 
 // ErrWANotConfigured is returned when no WAHA client is wired up. Callers that
@@ -149,6 +150,7 @@ func markFailed(rec *models.WhatsAppMessageLog, err error) {
 	msg := truncateErrorDetail(err.Error())
 	database.DB.Model(rec).Updates(map[string]interface{}{"status": statusFailed, "error_detail": &msg})
 	rec.Status, rec.ErrorDetail = statusFailed, &msg
+	observability.WhatsAppMessage(rec.Context, statusFailed)
 	publishWAMessage(*rec)
 }
 
@@ -218,6 +220,7 @@ func enqueue(rec *models.WhatsAppMessageLog) (models.WhatsAppMessageLog, error) 
 		detail := truncateErrorDetail(ErrOptedOut.Error())
 		rec.Status, rec.ErrorDetail, rec.ScheduledAt = statusBlocked, &detail, nil
 		database.DB.Create(rec)
+		observability.WhatsAppMessage(rec.Context, statusBlocked)
 		publishWAMessage(*rec)
 		return *rec, ErrOptedOut
 	}
@@ -225,6 +228,7 @@ func enqueue(rec *models.WhatsAppMessageLog) (models.WhatsAppMessageLog, error) 
 	if err := database.DB.Create(rec).Error; err != nil {
 		return *rec, err
 	}
+	observability.WhatsAppMessage(rec.Context, statusQueued)
 	publishWAMessage(*rec)
 	signalSender()
 	return *rec, nil

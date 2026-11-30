@@ -14,9 +14,12 @@ import (
 	"time"
 
 	"handayani-core/database"
+	"handayani-core/observability"
 
 	"github.com/gin-gonic/gin"
 )
+
+type proxyRouteCtxKey struct{}
 
 func aiServiceURL() string {
 	if v := os.Getenv("AI_SERVICE_URL"); v != "" {
@@ -37,6 +40,8 @@ func newAIProxy() *httputil.ReverseProxy {
 	// what the Python routes expect. Authorization is not hop-by-hop, so it is
 	// forwarded automatically.
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		route, _ := r.Context().Value(proxyRouteCtxKey{}).(string)
+		observability.AIProxyError(route)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)
 		_, _ = w.Write([]byte(`{"error":"AI service unavailable"}`))
@@ -48,7 +53,12 @@ var aiProxy = newAIProxy()
 
 // ProxyToAI forwards the current request to the Python AI service unchanged.
 func ProxyToAI(c *gin.Context) {
-	aiProxy.ServeHTTP(c.Writer, c.Request)
+	route := c.FullPath()
+	if route == "" {
+		route = "unknown"
+	}
+	req := c.Request.WithContext(context.WithValue(c.Request.Context(), proxyRouteCtxKey{}, route))
+	aiProxy.ServeHTTP(c.Writer, req)
 }
 
 // Health is a public liveness probe for the Go gateway: the process is up and
