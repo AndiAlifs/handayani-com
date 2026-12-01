@@ -302,6 +302,31 @@ Manifests (Kustomize, CloudNativePG for Postgres) and the step-by-step guide are
 [`deploy/k8s/README.md`](deploy/k8s/README.md). CI (`.github/workflows/images.yml`) tests every push
 and publishes the images to GHCR from `main`.
 
+## Observability
+
+Both backends expose PII-free Prometheus metrics on an internal port (`:9091`) and send content-free
+OpenTelemetry traces (`core → ai → provider`) to **Grafana Alloy**, which forwards traces to
+**Tempo** and tails logs (with `trace_id=` correlation) into **Loki**. The AI service records full
+owner-only prompts, replies, citations, and token usage in self-hosted **Langfuse** through an
+isolated OpenTelemetry `TracerProvider` so customer text never reaches Tempo or Prometheus.
+
+Two Grafana instances enforce the privacy boundary:
+- **Public Grafana (`https://grafana.<domain>`):** Anonymous read-only viewer backed only by
+  Prometheus (Explore disabled, query limits enforced), landing on the **Yani — AI Agent** dashboard
+  with an environment selector (`handayani` / `handayani-staging`).
+- **Owner Grafana (`https://ops.<domain>`):** Login required; Prometheus, Loki, Tempo, and read-only
+  PostgreSQL business dashboards.
+- **Langfuse (`https://langfuse.<domain>`):** Owner-only login (sign-up disabled) for full AI traces.
+
+> **Portfolio screenshots (add after cluster deployment):**
+> - `![Yani AI Agent public dashboard](docs/assets/grafana-yani-ai-agent.png)`
+> - `![Handayani Platform public dashboard](docs/assets/grafana-platform.png)`
+> - `![WhatsApp Pipeline public dashboard](docs/assets/grafana-whatsapp-pipeline.png)`
+
+Deployment manifests, pinned Helm charts, alert rules, and the <= 5 GB memory budget live in
+[`deploy/observability/README.md`](deploy/observability/README.md). Run the full stack locally with
+`docker compose --profile observability up --build` (see [`DOCKER.md`](DOCKER.md)).
+
 ---
 
 ## Authentication, roles & seeded accounts

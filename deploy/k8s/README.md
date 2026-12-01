@@ -57,6 +57,7 @@ kubectl -n $NS create secret generic handayani-secrets \
   --from-literal=WAHA_DASHBOARD_USERNAME=admin \
   --from-literal=WAHA_DASHBOARD_PASSWORD="$(openssl rand -base64 18)" \
   --from-literal=AI_API_KEY='' \
+  --from-literal=CHAT_ID_SALT="$(openssl rand -hex 32)" \
   --from-literal=RAG_SERVICE_USERNAME='' \
   --from-literal=RAG_SERVICE_PASSWORD=''
 
@@ -75,6 +76,8 @@ If the images are private on GHCR, add an image pull secret and reference it
 from the three Deployments (`imagePullSecrets`).
 
 ## 3. Deploy
+
+Install the observability stack **first** if you are using [`deploy/observability/`](../observability/README.md), because `base/monitoring.yaml` defines `ServiceMonitor` and `PodMonitor` resources whose CRDs come from `kube-prometheus-stack`.
 
 ```bash
 kubectl apply -k deploy/k8s/overlays/prod

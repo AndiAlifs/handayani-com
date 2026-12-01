@@ -77,3 +77,28 @@ docker compose down -v           # stop and wipe the database (re-seeds next up)
   older (root) image keeps root-owned files; if uploads fail with a permission
   error, `docker compose run --rm --user root --entrypoint chown core -R 10001:10001 /data/uploads`.
 - Kubernetes: see [`deploy/k8s/README.md`](deploy/k8s/README.md).
+
+## Observability profile (optional)
+
+Default `docker compose up` starts only the five application containers. Add `--profile observability`
+to bring up a local mirror of the Kubernetes observability stack (Prometheus, Loki, Tempo, Alloy,
+public + owner Grafana, and self-hosted Langfuse):
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318 \
+LANGFUSE_HOST=http://langfuse-web:3000 \
+LANGFUSE_PUBLIC_KEY=pk-lf-local-dev \
+LANGFUSE_SECRET_KEY=sk-lf-local-dev \
+docker compose --profile observability up --build
+```
+
+| Service | URL | Notes |
+|---|---|---|
+| `grafana-public` | http://localhost:3001 | Anonymous Viewer, Prometheus only, opens **Yani — AI Agent** (`namespace=local`) |
+| `grafana-owner` | http://localhost:3002 | Login `admin` / `GRAFANA_ADMIN_PASSWORD` (default `admin`); Prometheus, Loki, Tempo, local Postgres |
+| `langfuse-web` | http://localhost:3003 | Bootstrapped login `owner@handayani.local` / `localadmin123`, keys `pk-lf-local-dev` / `sk-lf-local-dev` |
+| `prometheus` | http://127.0.0.1:9090 | Scrapes `core:9091` and `ai:9091` with `namespace="local"` |
+| `tempo` | http://127.0.0.1:3200 | Local trace search API behind Alloy's OTLP redaction pipeline |
+
+Use `./scripts/send-test-webhook.sh 6281234567890 "halo"` to send a signed WAHA webhook to `core`
+locally. See [`deploy/observability/README.md`](deploy/observability/README.md) for the cluster stack.
