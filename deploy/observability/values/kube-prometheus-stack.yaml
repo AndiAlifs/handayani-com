@@ -1,0 +1,163 @@
+# kube-prometheus-stack (v94.3.0) values for Handayani observability.
+# - Prometheus: 15d retention, 20Gi PVC, query limits protecting against public PromQL DoS.
+# - kube-state-metrics: drops kube_secret_info, kube_configmap_info, kube_ingress_* (Decision 1A).
+# - Grafana here is the OWNER instance (`ops.<domain>`): login required; Prometheus, Loki,
+#   Tempo (trace <-> logs), and read-only Postgres per environment.
+# - Alertmanager: ships with a `null` receiver until the owner adds a notification route.
+
+fullnameOverride: kube-prometheus-stack
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 192Mi }
+
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    retentionSize: 18GB
+    scrapeInterval: 15s
+    evaluationInterval: 30s
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    # Protect the shared Prometheus from expensive anonymous PromQL queries
+    # sent via grafana-public (/api/ds/query).
+    additionalArgs:
+      - name: query.timeout
+        value: 15s
+      - name: query.max-samples
+        value: "20000000"
+      - name: query.max-concurrency
+        value: "10"
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 20Gi
+    resources:
+      requests: { cpu: 150m, memory: 512Mi }
+      limits: { memory: 1024Mi }
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 25m, memory: 48Mi }
+      limits: { memory: 128Mi }
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: "null"
+      group_by: [alertname, namespace]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+    receivers:
+      - name: "null"
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 25m, memory: 48Mi }
+    limits: { memory: 128Mi }
+  prometheus:
+    monitor:
+      metricRelabelings:
+        # Decision 1A: never expose Secret/ConfigMap names or private Ingress hostnames
+        # (`ops.<domain>`, `langfuse.<domain>`) into the Prometheus backing public Grafana.
+        - sourceLabels: [__name__]
+          regex: "(kube_secret_info|kube_configmap_info|kube_ingress_.*)"
+          action: drop
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 20m, memory: 24Mi }
+    limits: { memory: 64Mi }
+
+# Owner Grafana (`ops.<domain>`).
+grafana:
+  enabled: true
+  admin:
+    existingSecret: grafana-owner-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  envFromSecret: grafana-postgres-credentials
+  grafana.ini:
+    server:
+      domain: ops.handayani.example.com
+      root_url: https://ops.handayani.example.com
+    users:
+      allow_sign_up: false
+    auth.anonymous:
+      enabled: false
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt
+    hosts:
+      - ops.handayani.example.com
+    tls:
+      - secretName: grafana-owner-tls
+        hosts:
+          - ops.handayani.example.com
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      # Load both "public" and "owner" dashboards into Owner Grafana.
+      labelValue: ""
+      searchNamespace: observability
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki-gateway.observability.svc.cluster.local
+      jsonData:
+        derivedFields:
+          - name: TraceID
+            matcherRegex: "trace_id=([0-9a-f]{32})"
+            datasourceUid: tempo
+            url: "$${__value.raw}"
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          filterByTraceID: true
+          filterBySpanID: false
+          tags:
+            - { key: "service.name", value: "service" }
+    - name: Postgres (Prod)
+      uid: postgres-prod
+      type: postgres
+      access: proxy
+      url: postgres-rw.handayani.svc.cluster.local:5432
+      user: grafana_ro
+      secureJsonData:
+        password: "$__env{PG_RO_PASSWORD_PROD}"
+      jsonData:
+        database: handayani
+        sslmode: disable
+        postgresVersion: 1600
+    - name: Postgres (Staging)
+      uid: postgres-staging
+      type: postgres
+      access: proxy
+      url: postgres-rw.handayani-staging.svc.cluster.local:5432
+      user: grafana_ro
+      secureJsonData:
+        password: "$__env{PG_RO_PASSWORD_STAGING}"
+      jsonData:
+        database: handayani
+        sslmode: disable
+        postgresVersion: 1600
+  resources:
+    requests: { cpu: 50m, memory: 160Mi }
+    limits: { memory: 384Mi }

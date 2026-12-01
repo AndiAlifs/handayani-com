@@ -28,6 +28,8 @@ spec:
           ports:
             - name: http
               containerPort: 8081
+            - name: metrics
+              containerPort: 9091
           envFrom:
             - configMapRef:
                 name: handayani-config
@@ -47,6 +49,16 @@ spec:
             - name: RAG_SERVICE_PASSWORD
               valueFrom:
                 secretKeyRef: {name: handayani-secrets, key: RAG_SERVICE_PASSWORD, optional: true}
+            - name: OTEL_SERVICE_NAME
+              value: ai
+            - name: LANGFUSE_HOST
+              value: http://langfuse-web.langfuse:3000
+            - name: LANGFUSE_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef: {name: handayani-langfuse, key: LANGFUSE_PUBLIC_KEY, optional: true}
+            - name: LANGFUSE_SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: handayani-langfuse, key: LANGFUSE_SECRET_KEY, optional: true}
           readinessProbe:
             httpGet: {path: /api/health, port: http}
             periodSeconds: 10
@@ -82,3 +94,6 @@ spec:
     - name: http
       port: 8081
       targetPort: http
+    - name: metrics
+      port: 9091
+      targetPort: metrics

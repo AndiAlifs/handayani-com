@@ -1,0 +1,117 @@
+// Grafana Alloy pipeline for Kubernetes:
+//   1. Tails pod logs from handayani, handayani-staging, observability, langfuse -> Loki
+//      with unified stream labels `namespace` and `service`.
+//   2. Receives OTLP traces (4317/4318), strips content attributes and Indonesian
+//      phone numbers as a defense-in-depth safety net -> Tempo.
+
+discovery.kubernetes "pods" {
+  role = "pod"
+  namespaces {
+    names = ["handayani", "handayani-staging", "observability", "langfuse"]
+  }
+}
+
+discovery.relabel "pod_logs" {
+  targets = discovery.kubernetes.pods.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+  // Unified `service` label matching Compose (`core`, `ai`, `waha`, ...).
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["service", "__meta_kubernetes_pod_container_name"]
+    regex         = ";(.+)"
+    replacement   = "$1"
+    target_label  = "service"
+  }
+}
+
+loki.source.kubernetes "pod_logs" {
+  targets    = discovery.relabel.pod_logs.output
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki-gateway.observability.svc.cluster.local/loki/api/v1/push"
+  }
+}
+
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.attributes.strip_content.input]
+  }
+}
+
+otelcol.processor.attributes "strip_content" {
+  action {
+    key    = "http.request.body"
+    action = "delete"
+  }
+  action {
+    key    = "http.response.body"
+    action = "delete"
+  }
+  action {
+    key    = "db.statement.parameters"
+    action = "delete"
+  }
+  action {
+    key    = "gen_ai.prompt"
+    action = "delete"
+  }
+  action {
+    key    = "gen_ai.completion"
+    action = "delete"
+  }
+  output {
+    traces = [otelcol.processor.transform.redact_phones.input]
+  }
+}
+
+otelcol.processor.transform "redact_phones" {
+  error_mode = "ignore"
+  trace_statements {
+    context = "span"
+    statements = [
+      `replace_all_patterns(attributes, "value", "(?:\\+62|\\b62|\\b0)8\\d{7,12}\\b", "[redacted]")`,
+    ]
+  }
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo.observability.svc.cluster.local:4317"
+    tls {
+      insecure = true
+    }
+  }
+}

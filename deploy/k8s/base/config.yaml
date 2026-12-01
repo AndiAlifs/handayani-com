@@ -25,6 +25,10 @@ data:
   UPLOAD_DIR: /data/uploads
   AI_BASE_URL: https://openrouter.ai/api/v1
   AI_MODEL: openai/gpt-4o-mini
+  AI_PRICES_USD_PER_MTOK: '{"openai/gpt-4o-mini":[0.15,0.60],"openai/gpt-4o":[2.50,10.00],"google/gemini-2.5-flash":[0.15,0.60],"google/gemini-2.0-flash-001":[0.10,0.40],"anthropic/claude-3.5-haiku":[0.80,4.00],"deepseek/deepseek-chat":[0.27,1.10]}'
+  DEPLOY_ENV: prod
+  METRICS_PORT: "9091"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.observability:4318
   # Demo data off: only the catalogue, settings, categories and one admin
   # (password from SEED_ADMIN_PASSWORD) are seeded. Staging turns it on.
   SEED_DEMO: "false"

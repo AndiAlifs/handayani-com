@@ -1,0 +1,32 @@
+# Grafana Tempo (v1.24.4) — monolithic mode, 72h retention, 10Gi PVC, OTLP enabled.
+
+fullnameOverride: tempo
+
+replicas: 1
+
+tempo:
+  retention: 72h
+  reportingEnabled: false
+  memBallastSizeMbs: 128
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+  storage:
+    trace:
+      backend: local
+      local:
+        path: /var/tempo/traces
+      wal:
+        path: /var/tempo/wal
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 384Mi }
+
+persistence:
+  enabled: true
+  accessModes: [ReadWriteOnce]
+  size: 10Gi

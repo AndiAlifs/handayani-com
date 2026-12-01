@@ -1,0 +1,29 @@
+# Grafana Alloy (v1.16.0) — DaemonSet tailing pod logs to Loki and receiving OTLP traces -> Tempo.
+# Configuration lives in deploy/observability/alloy/config.alloy (mounted via Kustomize ConfigMap `alloy-config`).
+
+fullnameOverride: alloy
+
+controller:
+  type: daemonset
+
+alloy:
+  configMap:
+    create: false
+    name: alloy-config
+    key: config.alloy
+  enableReporting: false
+  extraPorts:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+      protocol: TCP
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+      protocol: TCP
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+serviceMonitor:
+  enabled: true

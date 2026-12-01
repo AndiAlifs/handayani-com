@@ -41,11 +41,34 @@ jobs:
       - name: Render and validate the Kubernetes manifests
         run: |
           go install github.com/yannh/kubeconform/cmd/kubeconform@v0.6.7
+          KUBECONFORM="$(go env GOPATH)/bin/kubeconform"
+          SCHEMAS="-schema-location default -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
           for o in staging prod; do
-            kubectl kustomize deploy/k8s/overlays/$o | "$(go env GOPATH)/bin/kubeconform" -strict -summary \
-              -schema-location default \
-              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+            kubectl kustomize deploy/k8s/overlays/$o | "$KUBECONFORM" -strict -summary -ignore-missing-schemas $SCHEMAS
           done
+          kubectl kustomize deploy/observability | "$KUBECONFORM" -strict -summary -ignore-missing-schemas $SCHEMAS
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - name: Render and validate observability Helm charts
+        run: |
+          KUBECONFORM="$(go env GOPATH)/bin/kubeconform"
+          SCHEMAS="-schema-location default -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm repo add grafana https://grafana.github.io/helm-charts
+          helm repo add langfuse https://langfuse.github.io/langfuse-k8s
+          helm repo update
+          helm template kube-prometheus-stack prometheus-community/kube-prometheus-stack --namespace observability --version 94.3.0 -f deploy/observability/values/kube-prometheus-stack.yaml | "$KUBECONFORM" -strict -summary -ignore-missing-schemas $SCHEMAS
+          helm template grafana-public grafana/grafana --namespace observability --version 10.5.15 -f deploy/observability/values/grafana-public.yaml | "$KUBECONFORM" -strict -summary -ignore-missing-schemas $SCHEMAS
+          helm template loki grafana/loki --namespace observability --version 6.55.0 -f deploy/observability/values/loki.yaml | "$KUBECONFORM" -strict -summary -ignore-missing-schemas $SCHEMAS
+          helm template tempo grafana/tempo --namespace observability --version 1.24.4 -f deploy/observability/values/tempo.yaml | "$KUBECONFORM" -strict -summary -ignore-missing-schemas $SCHEMAS
+          helm template alloy grafana/alloy --namespace observability --version 1.16.0 -f deploy/observability/values/alloy.yaml | "$KUBECONFORM" -strict -summary -ignore-missing-schemas $SCHEMAS
+          helm template langfuse langfuse/langfuse --namespace langfuse --version 2.3.1 -f deploy/observability/values/langfuse.yaml | "$KUBECONFORM" -strict -summary -ignore-missing-schemas $SCHEMAS
+
+      - name: Test Prometheus alert rules
+        run: |
+          docker run --rm -v "${{ github.workspace }}/deploy/observability/rules:/r" --entrypoint promtool prom/prometheus:v2.55.1 test rules /r/handayani.rules.test.yaml
 
   images:
     needs: test

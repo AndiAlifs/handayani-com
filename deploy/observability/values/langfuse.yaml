@@ -1,0 +1,100 @@
+# Langfuse (langfuse/langfuse chart v2.3.1) — owner-only AI trace & conversation viewer.
+# Uses external CNPG Postgres (`langfuse-postgres-rw`) and standalone memory-capped
+# ClickHouse (`langfuse-clickhouse`, Decision 3A) so no ClickHouse Operator or legacy
+# Bitnami subcharts are required.
+
+langfuse:
+  features:
+    telemetryEnabled: false
+    signUpDisabled: true
+  nextauth:
+    url: https://langfuse.handayani.example.com
+    secret:
+      secretKeyRef:
+        name: langfuse-app-secrets
+        key: nextauth-secret
+  salt:
+    secretKeyRef:
+      name: langfuse-app-secrets
+      key: salt
+  encryptionKey:
+    secretKeyRef:
+      name: langfuse-app-secrets
+      key: encryption-key
+  # Headless org/project/key bootstrap (LANGFUSE_INIT_*).
+  additionalEnvFrom:
+    - secretRef:
+        name: langfuse-init
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt
+    hosts:
+      - host: langfuse.handayani.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      enabled: true
+      secretName: langfuse-tls
+  web:
+    replicas: 1
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { memory: 768Mi }
+  worker:
+    replicas: 1
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { memory: 768Mi }
+
+postgresql:
+  deploy: false
+  host: langfuse-postgres-rw.langfuse.svc.cluster.local
+  port: 5432
+  auth:
+    username: langfuse
+    database: langfuse
+    existingSecret: langfuse-postgres-app
+    secretKeys:
+      userPasswordKey: password
+
+clickhouse:
+  deploy: false
+  crdCheck: false
+  host: langfuse-clickhouse.langfuse.svc.cluster.local
+  httpPort: 8123
+  nativePort: 9000
+  database: default
+  auth:
+    username: clickhouse
+    existingSecret: langfuse-clickhouse-auth
+    existingSecretKey: password
+
+redis:
+  deploy: true
+  auth:
+    enabled: true
+    existingSecret: langfuse-redis-auth
+    existingSecretPasswordKey: password
+  dataStorage:
+    enabled: true
+    requestedSize: 2Gi
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { memory: 128Mi }
+
+s3:
+  deploy: true
+  auth:
+    rootUser: langfuse
+    existingSecret: langfuse-s3-auth
+    rootPasswordSecretKey: root-password
+  allInOne:
+    enabled: true
+    data:
+      size: 20Gi
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 384Mi }

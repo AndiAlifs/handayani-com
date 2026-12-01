@@ -1,0 +1,59 @@
+# Public Grafana (`grafana.<domain>`, chart grafana/grafana v10.5.15).
+# Anonymous Viewer, login form disabled, Explore disabled, ONLY Prometheus datasource.
+# Never holds Loki, Tempo, or Postgres credentials.
+
+fullnameOverride: grafana-public
+
+replicas: 1
+
+grafana.ini:
+  server:
+    domain: grafana.handayani.example.com
+    root_url: https://grafana.handayani.example.com
+  auth.anonymous:
+    enabled: true
+    org_role: Viewer
+  auth:
+    disable_login_form: true
+  users:
+    allow_sign_up: false
+  explore:
+    enabled: false
+  dashboards:
+    default_home_dashboard_path: /tmp/dashboards/yani-ai-agent.json
+
+ingress:
+  enabled: true
+  ingressClassName: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+  hosts:
+    - grafana.handayani.example.com
+  tls:
+    - secretName: grafana-public-tls
+      hosts:
+        - grafana.handayani.example.com
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        isDefault: true
+        editable: false
+
+sidecar:
+  dashboards:
+    enabled: true
+    label: grafana_dashboard
+    labelValue: "public"
+    folder: /tmp/dashboards
+    searchNamespace: observability
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 256Mi }

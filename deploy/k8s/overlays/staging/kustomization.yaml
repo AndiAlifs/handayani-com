@@ -19,6 +19,9 @@ patches:
       - op: replace
         path: /data/SEED_DEMO
         value: "true"
+      - op: replace
+        path: /data/DEPLOY_ENV
+        value: staging
   - target: {kind: Ingress, name: handayani}
     patch: |-
       - op: replace

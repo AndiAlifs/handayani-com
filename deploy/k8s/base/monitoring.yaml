@@ -1,0 +1,45 @@
+# Prometheus Operator scrape targets for the app namespace.
+# Applied in base so both `handayani` (prod) and `handayani-staging` are scraped.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: core
+  labels:
+    app.kubernetes.io/name: core
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: core
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ai
+  labels:
+    app.kubernetes.io/name: ai
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: postgres
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
