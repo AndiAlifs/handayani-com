@@ -1,0 +1,103 @@
+// Grafana Alloy configuration for Docker Compose (`--profile observability`).
+// Mirrors deploy/observability/alloy/config.alloy with Docker log discovery
+// producing identical `namespace="local"` and `service` Loki stream labels.
+
+discovery.docker "compose_containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "compose_logs" {
+  targets = discovery.docker.compose_containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    replacement  = "local"
+    target_label = "namespace"
+  }
+}
+
+loki.source.docker "compose_logs" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.compose_logs.output
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.attributes.strip_content.input]
+  }
+}
+
+otelcol.processor.attributes "strip_content" {
+  action {
+    key    = "http.request.body"
+    action = "delete"
+  }
+  action {
+    key    = "http.response.body"
+    action = "delete"
+  }
+  action {
+    key    = "db.statement.parameters"
+    action = "delete"
+  }
+  action {
+    key    = "gen_ai.prompt"
+    action = "delete"
+  }
+  action {
+    key    = "gen_ai.completion"
+    action = "delete"
+  }
+  output {
+    traces = [otelcol.processor.transform.redact_phones.input]
+  }
+}
+
+otelcol.processor.transform "redact_phones" {
+  error_mode = "ignore"
+  trace_statements {
+    context = "span"
+    statements = [
+      `replace_all_patterns(attributes, "value", "(?:\\+62|\\b62|\\b0)8\\d{7,12}\\b", "[redacted]")`,
+    ]
+  }
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+    tls {
+      insecure = true
+    }
+  }
+}
