@@ -78,6 +78,7 @@ kubectl -n langfuse create secret generic langfuse-redis-auth \
   --from-literal=password="$(openssl rand -hex 24)"
 
 kubectl -n langfuse create secret generic langfuse-s3-auth \
+  --from-literal=root-user=langfuse \
   --from-literal=root-password="$(openssl rand -hex 24)"
 
 # Headless Langfuse org/project/owner bootstrap (prod project keys)

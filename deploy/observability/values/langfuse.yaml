@@ -88,8 +88,8 @@ redis:
 s3:
   deploy: true
   auth:
-    rootUser: langfuse
     existingSecret: langfuse-s3-auth
+    rootUserSecretKey: root-user
     rootPasswordSecretKey: root-password
   allInOne:
     enabled: true
