@@ -1,0 +1,119 @@
+groups:
+  - name: handayani-ai
+    rules:
+      - alert: AIFallbackRateHigh
+        expr: |
+          (
+            sum by (namespace) (increase(ai_requests_total{namespace="handayani", outcome=~"fallback|stub"}[15m]))
+            /
+            sum by (namespace) (increase(ai_requests_total{namespace="handayani"}[15m]))
+          ) > 0.20
+          and
+          sum by (namespace) (increase(ai_requests_total{namespace="handayani"}[15m])) >= 5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High AI fallback rate in {{ $labels.namespace }}"
+          description: "More than 20% of AI requests fell back or returned a stub over the last 15 minutes."
+
+      - alert: AIModelErrors
+        expr: sum by (namespace) (rate(ai_fallbacks_total{reason=~"http_error|network|timeout"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI upstream errors in {{ $labels.namespace }}"
+          description: "Upstream LLM HTTP, network, or timeout errors have occurred for 10 minutes."
+
+  - name: handayani-whatsapp
+    rules:
+      - alert: WAHANotWorking
+        expr: |
+          (max by (namespace, status) (handayani_waha_session_status{namespace="handayani", status="WORKING"}) == 0)
+          or
+          absent(handayani_waha_session_status{namespace="handayani", status="WORKING"})
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "WAHA WhatsApp session is not WORKING in {{ $labels.namespace }}"
+          description: "WAHA session status WORKING has been 0 or absent for 10 minutes."
+
+      - alert: WhatsAppBacklogGrowing
+        expr: |
+          max by (namespace) (deriv(handayani_whatsapp_queue_depth[15m])) > 0
+          and
+          max by (namespace) (handayani_whatsapp_queue_depth) > 20
+          and on(namespace)
+          (max by (namespace) (handayani_whatsapp_send_paused) == 0)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WhatsApp outbound queue growing in {{ $labels.namespace }}"
+          description: "Outbound queue depth is above 20 and growing while sending is active."
+
+  - name: handayani-platform
+    rules:
+      - alert: PostgresDown
+        expr: cnpg_collector_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Postgres collector down in {{ $labels.namespace }} ({{ $labels.pod }})"
+          description: "CloudNativePG collector has reported down for 5 minutes."
+
+      - alert: PodRestartLoop
+        expr: increase(kube_pod_container_status_restarts_total{namespace=~"handayani|handayani-staging|observability|langfuse"}[15m]) > 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod restart loop: {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "Container {{ $labels.container }} in pod {{ $labels.pod }} restarted more than 3 times in 15 minutes."
+
+      - alert: Gateway5xx
+        expr: |
+          (
+            sum by (namespace) (rate(http_requests_total{service="core", status=~"5.."}[10m]))
+            /
+            sum by (namespace) (rate(http_requests_total{service="core"}[10m]))
+          ) > 0.05
+          and
+          sum by (namespace) (increase(http_requests_total{service="core"}[10m])) >= 20
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High HTTP 5xx rate in {{ $labels.namespace }}"
+          description: "More than 5% of HTTP requests returned 5xx over the last 10 minutes."
+
+      - alert: ObservabilityVolumeFilling
+        expr: |
+          (
+            kubelet_volume_stats_used_bytes{namespace=~"observability|langfuse"}
+            /
+            kubelet_volume_stats_capacity_bytes{namespace=~"observability|langfuse"}
+          ) > 0.75
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Observability volume >75% full: {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}"
+          description: "PVC {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} is over 75% used."
+
+      - alert: ObservabilityVolumeCritical
+        expr: |
+          (
+            kubelet_volume_stats_used_bytes{namespace=~"observability|langfuse"}
+            /
+            kubelet_volume_stats_capacity_bytes{namespace=~"observability|langfuse"}
+          ) > 0.90
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Observability volume >90% full: {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}"
+          description: "PVC {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} is over 90% used."

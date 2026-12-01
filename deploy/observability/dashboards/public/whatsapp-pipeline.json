@@ -1,0 +1,158 @@
+{
+  "uid": "handayani-whatsapp-pipeline",
+  "title": "Handayani — WhatsApp Pipeline",
+  "description": "Public PII-free WhatsApp session health, outbound queue, notification volume by context, and chatbot outcomes.",
+  "tags": ["handayani", "whatsapp", "public"],
+  "timezone": "Asia/Makassar",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "label": "Environment",
+        "type": "custom",
+        "query": "handayani,handayani-staging,local",
+        "current": { "selected": true, "text": "handayani", "value": "handayani" },
+        "options": [
+          { "selected": true, "text": "handayani", "value": "handayani" },
+          { "selected": false, "text": "handayani-staging", "value": "handayani-staging" },
+          { "selected": false, "text": "local", "value": "local" }
+        ],
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "WAHA Session WORKING",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(handayani_waha_session_status{namespace=\"$namespace\",status=\"WORKING\"})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "NOT WORKING", "color": "red" }, "1": { "text": "WORKING", "color": "green" } } }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Outbound Queue Depth",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(handayani_whatsapp_queue_depth{namespace=\"$namespace\"}) or vector(0)"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0 }, "overrides": [] }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Quiet Hours / Send Paused",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(handayani_whatsapp_send_paused{namespace=\"$namespace\"}) or vector(0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "ACTIVE", "color": "green" }, "1": { "text": "PAUSED / QUIET HOURS", "color": "orange" } } }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Messages Sent (24h)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(handayani_whatsapp_messages_total{namespace=\"$namespace\",status=\"sent\"}[24h])) or vector(0)"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0 }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Outbound Messages by Status",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (increase(handayani_whatsapp_messages_total{namespace=\"$namespace\"}[15m]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Notifications & Replies by Context",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (context) (increase(handayani_whatsapp_messages_total{namespace=\"$namespace\",status=\"queued\"}[1h]))",
+          "legendFormat": "{{context}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Inbound Chatbot Outcomes",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(handayani_chatbot_replies_total{namespace=\"$namespace\"}[15m]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "WAHA Session States Over Time",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (status) (handayani_waha_session_status{namespace=\"$namespace\"})",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    }
+  ]
+}

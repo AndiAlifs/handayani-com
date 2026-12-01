@@ -1,0 +1,212 @@
+rule_files:
+  - handayani.promrules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      # Prod: 50% fallbacks over 30m (10 reqs/15m) -> fires AIFallbackRateHigh
+      - series: 'ai_requests_total{namespace="handayani",feature="chat",outcome="ok"}'
+        values: '0+1x35'
+      - series: 'ai_requests_total{namespace="handayani",feature="chat",outcome="fallback"}'
+        values: '0+1x35'
+      # Staging: 100% fallbacks (no_key) -> must NOT fire AIFallbackRateHigh
+      - series: 'ai_requests_total{namespace="handayani-staging",feature="chat",outcome="fallback"}'
+        values: '0+2x35'
+      # WAHA WORKING=1 in prod so WAHANotWorking does not fire in this test
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '1x35'
+    alert_rule_test:
+      - eval_time: 31m
+        alertname: AIFallbackRateHigh
+        exp_alerts:
+          - exp_labels:
+              namespace: handayani
+              severity: warning
+            exp_annotations:
+              summary: "High AI fallback rate in handayani"
+              description: "More than 20% of AI requests fell back or returned a stub over the last 15 minutes."
+
+  - interval: 1m
+    input_series:
+      # Prod: low volume (only 2 requests total in 15m, 100% fallback) -> must NOT fire
+      - series: 'ai_requests_total{namespace="handayani",feature="chat",outcome="fallback"}'
+        values: '0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2'
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '1x35'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: AIFallbackRateHigh
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'ai_fallbacks_total{namespace="handayani",feature="chat",reason="timeout"}'
+        values: '0+1x20'
+      - series: 'ai_fallbacks_total{namespace="handayani-staging",feature="chat",reason="no_key"}'
+        values: '0+5x20'
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AIModelErrors
+        exp_alerts:
+          - exp_labels:
+              namespace: handayani
+              severity: warning
+            exp_annotations:
+              summary: "AI upstream errors in handayani"
+              description: "Upstream LLM HTTP, network, or timeout errors have occurred for 10 minutes."
+
+  - interval: 1m
+    input_series:
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '0x15'
+      - series: 'handayani_waha_session_status{namespace="handayani-staging",status="WORKING"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: WAHANotWorking
+        exp_alerts:
+          - exp_labels:
+              namespace: handayani
+              status: WORKING
+              severity: critical
+            exp_annotations:
+              summary: "WAHA WhatsApp session is not WORKING in handayani"
+              description: "WAHA session status WORKING has been 0 or absent for 10 minutes."
+
+  - interval: 1m
+    input_series:
+      # Growing backlog while NOT paused -> fires
+      - series: 'handayani_whatsapp_queue_depth{namespace="handayani"}'
+        values: '10+2x35'
+      - series: 'handayani_whatsapp_send_paused{namespace="handayani"}'
+        values: '0x35'
+      # Growing backlog during quiet hours (paused=1) -> must NOT fire
+      - series: 'handayani_whatsapp_queue_depth{namespace="handayani-staging"}'
+        values: '10+2x35'
+      - series: 'handayani_whatsapp_send_paused{namespace="handayani-staging"}'
+        values: '1x35'
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '1x35'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WhatsAppBacklogGrowing
+        exp_alerts:
+          - exp_labels:
+              namespace: handayani
+              severity: warning
+            exp_annotations:
+              summary: "WhatsApp outbound queue growing in handayani"
+              description: "Outbound queue depth is above 20 and growing while sending is active."
+
+  - interval: 1m
+    input_series:
+      - series: 'cnpg_collector_up{namespace="handayani",pod="postgres-1"}'
+        values: '0x10'
+      - series: 'cnpg_collector_up{namespace="handayani-staging",pod="postgres-1"}'
+        values: '1x10'
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels:
+              namespace: handayani
+              pod: postgres-1
+              severity: critical
+            exp_annotations:
+              summary: "Postgres collector down in handayani (postgres-1)"
+              description: "CloudNativePG collector has reported down for 5 minutes."
+
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="handayani",pod="core-abc",container="core"}'
+        values: '0+1x20'
+      - series: 'kube_pod_container_status_restarts_total{namespace="handayani",pod="ai-xyz",container="ai"}'
+        values: '0x20'
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: PodRestartLoop
+        exp_alerts:
+          - exp_labels:
+              namespace: handayani
+              pod: core-abc
+              container: core
+              severity: warning
+            exp_annotations:
+              summary: "Pod restart loop: handayani/core-abc"
+              description: "Container core in pod core-abc restarted more than 3 times in 15 minutes."
+
+  - interval: 1m
+    input_series:
+      # 10% 5xx with 100 reqs/10m -> fires
+      - series: 'http_requests_total{namespace="handayani",service="core",method="GET",route="/api/courses",status="200"}'
+        values: '0+9x25'
+      - series: 'http_requests_total{namespace="handayani",service="core",method="GET",route="/api/courses",status="500"}'
+        values: '0+1x25'
+      # Low traffic (1 req/10m 500) -> must NOT fire
+      - series: 'http_requests_total{namespace="handayani-staging",service="core",method="GET",route="/api/courses",status="500"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '1x26'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: Gateway5xx
+        exp_alerts:
+          - exp_labels:
+              namespace: handayani
+              severity: critical
+            exp_annotations:
+              summary: "High HTTP 5xx rate in handayani"
+              description: "More than 5% of HTTP requests returned 5xx over the last 10 minutes."
+
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="langfuse",persistentvolumeclaim="data-langfuse-clickhouse-0"}'
+        values: '800x10'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="langfuse",persistentvolumeclaim="data-langfuse-clickhouse-0"}'
+        values: '1000x10'
+      - series: 'kubelet_volume_stats_used_bytes{namespace="observability",persistentvolumeclaim="storage-loki-0"}'
+        values: '920x10'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="observability",persistentvolumeclaim="storage-loki-0"}'
+        values: '1000x10'
+      - series: 'kubelet_volume_stats_used_bytes{namespace="observability",persistentvolumeclaim="storage-tempo-0"}'
+        values: '400x10'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="observability",persistentvolumeclaim="storage-tempo-0"}'
+        values: '1000x10'
+      - series: 'handayani_waha_session_status{namespace="handayani",status="WORKING"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ObservabilityVolumeFilling
+        exp_alerts:
+          - exp_labels:
+              namespace: langfuse
+              persistentvolumeclaim: data-langfuse-clickhouse-0
+              severity: warning
+            exp_annotations:
+              summary: "Observability volume >75% full: langfuse/data-langfuse-clickhouse-0"
+              description: "PVC data-langfuse-clickhouse-0 in langfuse is over 75% used."
+          - exp_labels:
+              namespace: observability
+              persistentvolumeclaim: storage-loki-0
+              severity: warning
+            exp_annotations:
+              summary: "Observability volume >75% full: observability/storage-loki-0"
+              description: "PVC storage-loki-0 in observability is over 75% used."
+      - eval_time: 8m
+        alertname: ObservabilityVolumeCritical
+        exp_alerts:
+          - exp_labels:
+              namespace: observability
+              persistentvolumeclaim: storage-loki-0
+              severity: critical
+            exp_annotations:
+              summary: "Observability volume >90% full: observability/storage-loki-0"
+              description: "PVC storage-loki-0 in observability is over 90% used."

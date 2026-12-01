@@ -1,0 +1,115 @@
+{
+  "uid": "handayani-owner-business",
+  "title": "Handayani — Business Overview (Owner)",
+  "description": "Owner-only read-only PostgreSQL business dashboard covering CRM leads, active students, training sessions, and WhatsApp delivery log.",
+  "tags": ["handayani", "owner", "business"],
+  "timezone": "Asia/Makassar",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "1m",
+  "time": { "from": "now-30d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "env",
+        "label": "Database",
+        "type": "datasource",
+        "query": "postgres",
+        "regex": "/^postgres-.*/"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Active Students",
+      "datasource": { "type": "postgres", "uid": "$env" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS active_students FROM students WHERE is_active = true AND deleted_at IS NULL;"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Open CRM Leads",
+      "datasource": { "type": "postgres", "uid": "$env" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS open_leads FROM students_crm WHERE status = 'lead';"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Completed Training Sessions",
+      "datasource": { "type": "postgres", "uid": "$env" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS completed_sessions FROM sessions WHERE status = 'completed';"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "WhatsApp Opt-Outs",
+      "datasource": { "type": "postgres", "uid": "$env" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS opt_outs FROM whats_app_opt_outs;"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Recent CRM Leads",
+      "datasource": { "type": "postgres", "uid": "$env" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT id, name, phone, course, status, created_date FROM students_crm ORDER BY id DESC LIMIT 25;"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Recent WhatsApp Message Log",
+      "datasource": { "type": "postgres", "uid": "$env" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT id, created_at, direction, context, status, contact_name, error_detail FROM whats_app_message_logs ORDER BY id DESC LIMIT 25;"
+        }
+      ]
+    }
+  ]
+}
