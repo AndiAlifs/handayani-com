@@ -240,7 +240,7 @@ services:
     command: ["-config.file=/etc/loki/local-config.yaml"]
     volumes:
       - ./deploy/observability/compose/loki.yaml:/etc/loki/local-config.yaml:ro
-      - loki-data:/var/loki
+      - loki-data:/loki
 
   tempo:
     profiles: [observability]
@@ -343,16 +343,43 @@ services:
       timeout: 5s
       retries: 20
 
-  langfuse-minio:
+  langfuse-s3:
     profiles: [observability]
-    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
-    entrypoint: sh
-    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
-    environment:
-      MINIO_ROOT_USER: langfuse
-      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:-minio-local-pw}
+    image: chrislusf/seaweedfs:4.23
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cat >/tmp/s3.json <<EOF
+        {"identities":[{"name":"langfuse","credentials":[{"accessKey":"langfuse","secretKey":"${LANGFUSE_S3_PASSWORD:-minio-local-pw}"}],"actions":["Admin","Read","List","Tagging","Write"]}]}
+        EOF
+        exec /usr/bin/weed server \
+          -dir=/data \
+          -ip=langfuse-s3 \
+          -ip.bind=0.0.0.0 \
+          -master -master.port=9333 -master.defaultReplication=000 \
+          -volume -volume.port=8080 -volume.max=0 \
+          -filer -filer.port=8888 \
+          -s3 -s3.port=8333 -s3.config=/tmp/s3.json
     volumes:
-      - langfuse-minio-data:/data
+      - langfuse-s3-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8888/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  langfuse-s3-init:
+    profiles: [observability]
+    image: chrislusf/seaweedfs:4.23
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if ! echo 's3.bucket.list' | /usr/bin/weed shell -master=langfuse-s3:9333 -filer=langfuse-s3:8888 | awk '{print $$1}' | grep -Fxq langfuse; then
+          echo 's3.bucket.create --name langfuse' | /usr/bin/weed shell -master=langfuse-s3:9333 -filer=langfuse-s3:8888
+        fi
+    depends_on:
+      langfuse-s3:
+        condition: service_healthy
 
   langfuse-worker:
     profiles: [observability]
@@ -373,14 +400,14 @@ services:
       LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
       LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
       LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
-      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-minio-local-pw}
-      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_PASSWORD:-minio-local-pw}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-s3:8333
       LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
       LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
       LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
       LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: langfuse
-      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-minio-local-pw}
-      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_PASSWORD:-minio-local-pw}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-s3:8333
       LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
     depends_on:
       langfuse-db:
@@ -389,8 +416,8 @@ services:
         condition: service_healthy
       langfuse-redis:
         condition: service_healthy
-      langfuse-minio:
-        condition: service_started
+      langfuse-s3-init:
+        condition: service_completed_successfully
 
   langfuse-web:
     profiles: [observability]
@@ -416,14 +443,14 @@ services:
       LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
       LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
       LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
-      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-minio-local-pw}
-      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_PASSWORD:-minio-local-pw}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-s3:8333
       LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
       LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
       LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
       LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: langfuse
-      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-minio-local-pw}
-      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_PASSWORD:-minio-local-pw}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-s3:8333
       LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
       # Headless local bootstrap so `pk-lf-local-dev` / `sk-lf-local-dev` work out of the box.
       LANGFUSE_INIT_ORG_ID: handayani
@@ -442,8 +469,8 @@ services:
         condition: service_healthy
       langfuse-redis:
         condition: service_healthy
-      langfuse-minio:
-        condition: service_started
+      langfuse-s3-init:
+        condition: service_completed_successfully
 
 volumes:
   pg-data:
@@ -456,4 +483,4 @@ volumes:
   tempo-data:
   langfuse-pg-data:
   langfuse-ch-data:
-  langfuse-minio-data:
+  langfuse-s3-data:
