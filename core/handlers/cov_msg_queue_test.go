@@ -149,6 +149,41 @@ func TestMsgDrainOnceDefersCappedContactOnly(t *testing.T) {
 	}
 }
 
+// An opt-out that arrives while a message is still queued (held by quiet hours
+// or a retry backoff) stops it: the worker re-checks before sending, blocks the
+// row, and moves on to the next one.
+func TestMsgDrainOnceBlocksMessageQueuedBeforeOptOut(t *testing.T) {
+	db := msgDB(t)
+	msgOpenPolicy(t, db)
+	f := msgInstallWAHA(t, okSend)
+
+	now := time.Now()
+	early := now.Add(-2 * time.Minute)
+	later := now.Add(-time.Minute)
+	payload := "aGk="
+	stale := models.WhatsAppMessageLog{Direction: "outbound", ChatID: "6281234567@c.us", Content: "pengingat",
+		Context: ContextWelcome, Status: statusQueued, ScheduledAt: &early, MediaPayload: &payload}
+	other := models.WhatsAppMessageLog{Direction: "outbound", ChatID: "62822@c.us", Content: "halo",
+		Context: ContextWelcome, Status: statusQueued, ScheduledAt: &later}
+	db.Create(&stale)
+	db.Create(&other)
+	if _, err := recordOptOut("081234567", "keyword", "STOP"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := drainOnce(now); got != afterSend {
+		t.Fatalf("wait = %v, want %v after sending the next row", got, afterSend)
+	}
+	db.First(&stale, stale.ID)
+	if stale.Status != statusBlocked || stale.ErrorDetail == nil || *stale.ErrorDetail != ErrOptedOut.Error() ||
+		stale.MediaPayload != nil {
+		t.Fatalf("opted-out row = %+v, want blocked", stale)
+	}
+	if r := f.requests(); len(r) != 1 || r[0].Body["chatId"] != "62822@c.us" {
+		t.Fatalf("WAHA requests = %+v, want only the other contact", r)
+	}
+}
+
 // Without a WAHA client the message stays queued for a retry, not dropped.
 func TestMsgSendQueuedWithoutClientRetries(t *testing.T) {
 	db := msgDB(t)

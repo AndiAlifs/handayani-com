@@ -478,7 +478,9 @@ func newRouter() *gin.Engine {
 	}
 
 	// Sessions — GET any-authenticated, writes manager-only; analyze is proxied
-	// to the Python AI service (token still required).
+	// to the Python AI service. Analyze writes raw_notes and status and spends
+	// the LLM budget, so it is limited to the two roles the Sesi screen admits
+	// (an employee token used to reach it too).
 	sessions := r.Group("/api/sessions")
 	sessions.Use(auth.AuthMiddleware())
 	{
@@ -486,7 +488,7 @@ func newRouter() *gin.Engine {
 		sessions.POST("", auth.ManagerMiddleware(), handlers.CreateSession)
 		sessions.PUT("/:id", auth.ManagerMiddleware(), handlers.UpdateSession)
 		sessions.DELETE("/:id", auth.ManagerMiddleware(), handlers.DeleteSession)
-		sessions.POST("/:id/analyze", handlers.ProxyToAI)
+		sessions.POST("/:id/analyze", auth.RolesMiddleware("manager", "instructor"), handlers.ProxyToAI)
 	}
 
 	// RAG knowledge-sync — public, proxied to the Python AI service.

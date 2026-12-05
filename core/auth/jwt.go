@@ -115,3 +115,20 @@ func InstructorMiddleware() gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// RolesMiddleware admits any of the given roles. For endpoints shared by two
+// audiences, where ManagerMiddleware and InstructorMiddleware each admit only
+// one.
+func RolesMiddleware(roles ...string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		role, _ := c.Get("role")
+		for _, r := range roles {
+			if role == r {
+				c.Next()
+				return
+			}
+		}
+		c.JSON(http.StatusForbidden, gin.H{"error": "Access denied for this role"})
+		c.Abort()
+	}
+}

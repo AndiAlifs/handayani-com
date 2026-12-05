@@ -75,6 +75,10 @@ def _hermetic(monkeypatch):
     for name in _SERVICE_ENV:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("METRICS_PORT", "0")
+    # The service has no fallback key; tests sign with the Go dev secret.
+    from tests.fakes import GO_DEV_SECRET
+
+    monkeypatch.setenv("JWT_SECRET", GO_DEV_SECRET)
 
     def _no_postgres(*_args, **_kwargs):
         raise AssertionError("test tried to open a real Postgres connection")

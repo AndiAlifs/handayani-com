@@ -189,3 +189,20 @@ func TestPplRoleMiddlewares(t *testing.T) {
 		})
 	}
 }
+
+func TestPplRolesMiddlewareAdmitsListedRolesOnly(t *testing.T) {
+	mw := RolesMiddleware("manager", "instructor")
+	for role, want := range map[string]int{
+		"manager":    http.StatusOK,
+		"instructor": http.StatusOK,
+		"employee":   http.StatusForbidden,
+		"":           http.StatusForbidden,
+	} {
+		if w := pplServe(t, mw, "", map[string]interface{}{"role": role}); w.Code != want {
+			t.Errorf("role %q: %d, want %d", role, w.Code, want)
+		}
+	}
+	if w := pplServe(t, mw, "", nil); w.Code != http.StatusForbidden {
+		t.Errorf("no role on the context: %d, want 403", w.Code)
+	}
+}

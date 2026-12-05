@@ -2,7 +2,8 @@
 
 Session CRUD (list/create/update/delete) now lives in the Go gateway; this
 service only runs the LLM analysis and persists the result. Analyze requires
-any authenticated user. The four ai_* columns map to a nested AiAnalysis object
+a manager or instructor token: it writes the notes and status and spends the
+LLM budget, so an employee token must not reach it. The four ai_* columns map to a nested AiAnalysis object
 on the wire (`aiAnalysis`, or null when empty) to match the Angular Session
 interface. psycopg decodes the jsonb columns into Python lists; _as_list also
 accepts a JSON string, so a row read any other way still parses."""
@@ -14,7 +15,7 @@ from psycopg import Connection
 
 from ..ai import analyze_session_notes
 from ..ai_config import load as load_ai_config
-from ..auth import require_auth
+from ..auth import require_roles
 from ..database import get_db
 from ..models import AiAnalysis, AnalyzeRequest, Session
 
@@ -86,7 +87,7 @@ def _fetch_one(db: Connection, session_id: int) -> Optional[dict]:
 
 
 @router.post("/{session_id}/analyze", response_model=Session)
-def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depends(get_db), _: object = Depends(require_auth)):
+def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depends(get_db), _: object = Depends(require_roles("manager", "instructor"))):
     row = _fetch_one(db, session_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")

@@ -469,6 +469,8 @@ func TestStuPublicStudentSubmitFeedback(t *testing.T) {
 		{"out of range", done.ID, `{"rating":6}`, http.StatusBadRequest},
 		{"another student's session", theirs.ID, `{"rating":4}`, http.StatusNotFound},
 		{"still open", open.ID, `{"rating":4}`, http.StatusBadRequest},
+		{"comment too long", done.ID, `{"rating":4,"comment":"` + strings.Repeat("é", MaxFeedbackCommentRunes+1) + `"}`, http.StatusBadRequest},
+		{"body too large", done.ID, `{"rating":4,"comment":"` + strings.Repeat("a", feedbackBodyLimit) + `"}`, http.StatusBadRequest},
 	}
 	for _, tc := range cases {
 		if w := rate(tc.session, tc.body); w.Code != tc.code {

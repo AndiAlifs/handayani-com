@@ -53,11 +53,13 @@ describe('authInterceptor', () => {
     req.flush({});
   });
 
-  it('on a 401 clears the token, redirects to /login and still rethrows', () => {
+  it('on a 401 clears the token and cached user, redirects to /login and still rethrows', () => {
+    localStorage.setItem('handayani_auth_user', JSON.stringify({ id: 1, role: 'manager' }));
     let status = 0;
     http.get('/api/admin/students').subscribe({ error: e => (status = e.status) });
     ctrl.expectOne('/api/admin/students').flush({ error: 'expired' }, { status: 401, statusText: 'Unauthorized' });
     expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('handayani_auth_user')).toBeNull();
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
     expect(status).toBe(401);
   });

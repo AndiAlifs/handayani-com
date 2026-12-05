@@ -11,6 +11,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"sync"
 	"time"
 
 	"handayani-core/database"
@@ -51,7 +52,22 @@ func newAIProxy() *httputil.ReverseProxy {
 	return proxy
 }
 
-var aiProxy = newAIProxy()
+// aiProxy is built on first use, not at package init: package-level vars are
+// evaluated before main() runs godotenv.Load(), so an AI_SERVICE_URL set only
+// in .env was silently ignored and every request went to the default.
+var (
+	aiProxy   *httputil.ReverseProxy
+	aiProxyMu sync.Mutex
+)
+
+func currentAIProxy() *httputil.ReverseProxy {
+	aiProxyMu.Lock()
+	defer aiProxyMu.Unlock()
+	if aiProxy == nil {
+		aiProxy = newAIProxy()
+	}
+	return aiProxy
+}
 
 // ProxyToAI forwards the current request to the Python AI service unchanged.
 func ProxyToAI(c *gin.Context) {
@@ -60,7 +76,7 @@ func ProxyToAI(c *gin.Context) {
 		route = "unknown"
 	}
 	req := c.Request.WithContext(context.WithValue(c.Request.Context(), proxyRouteCtxKey{}, route))
-	aiProxy.ServeHTTP(c.Writer, req)
+	currentAIProxy().ServeHTTP(c.Writer, req)
 }
 
 // Health is a public liveness probe for the Go gateway: the process is up and

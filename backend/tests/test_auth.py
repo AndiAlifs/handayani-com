@@ -39,6 +39,15 @@ def test_token_signed_elsewhere_with_the_shared_secret_verifies(monkeypatch):
     assert _status(exc) == (401, "Invalid or expired token")
 
 
+def test_decode_token_without_a_configured_secret_fails_closed(monkeypatch):
+    # No compiled-in fallback: a token signed with the old public default must
+    # not verify just because the deployment forgot JWT_SECRET.
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    with pytest.raises(HTTPException) as exc:
+        decode_token(make_token(secret=GO_DEV_SECRET))
+    assert _status(exc) == (503, "JWT_SECRET is not configured")
+
+
 def test_decode_token_with_go_dev_fallback_secret():
     assert decode_token(make_token(role="instructor", user_id=42)) == TokenUser(userId=42, role="instructor")
 

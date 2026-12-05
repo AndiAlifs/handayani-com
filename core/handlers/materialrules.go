@@ -9,6 +9,7 @@ package handlers
 import (
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"handayani-core/models"
 )
@@ -76,6 +77,23 @@ var ErrInvalidRating = errors.New("Penilaian harus antara 1 sampai 5")
 func ValidateRating(rating int) error {
 	if rating < 1 || rating > maxRating {
 		return ErrInvalidRating
+	}
+	return nil
+}
+
+// MaxFeedbackCommentRunes bounds a student's comment. It is written by an
+// anonymous-but-unlocked page, stored as text and relayed to the instructor
+// over WhatsApp, so an unbounded one could fill the table or produce a message
+// WAHA rejects and the queue retries.
+const MaxFeedbackCommentRunes = 1000
+
+// ErrFeedbackCommentTooLong rejects a comment past MaxFeedbackCommentRunes.
+var ErrFeedbackCommentTooLong = errors.New("Komentar paling banyak 1000 karakter")
+
+// ValidateFeedbackComment checks the length of a student's comment.
+func ValidateFeedbackComment(comment string) error {
+	if utf8.RuneCountInString(comment) > MaxFeedbackCommentRunes {
+		return ErrFeedbackCommentTooLong
 	}
 	return nil
 }

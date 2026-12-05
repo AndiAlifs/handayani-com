@@ -266,6 +266,14 @@ func drainOnce(now time.Time) (wait time.Duration) {
 
 	for i := range rows {
 		rec := rows[i]
+		// Re-checked at send time, not only at enqueue: a message can sit in
+		// the queue for hours (quiet hours, a retry backoff, a per-contact
+		// cap), and someone who replies STOP in that window must not still
+		// receive it the next morning.
+		if honoursOptOut(rec.Context) && isOptedOut(rec.ChatID) {
+			markBlocked(&rec)
+			continue
+		}
 		w.ContactDay = contactSendCountToday(rec.ChatID, now)
 
 		v := evaluateSendPolicy(p, w, now, gap)
@@ -296,6 +304,21 @@ func clampWait(d time.Duration) time.Duration {
 		return maxWait
 	}
 	return d
+}
+
+// markBlocked takes a queued row out of the queue because its recipient opted
+// out after it was written. Same end state enqueue gives a message blocked up
+// front, so the log reads the same either way.
+func markBlocked(rec *models.WhatsAppMessageLog) {
+	detail := truncateErrorDetail(ErrOptedOut.Error())
+	database.DB.Model(rec).Updates(map[string]interface{}{
+		"status":        statusBlocked,
+		"error_detail":  &detail,
+		"media_payload": nil,
+	})
+	rec.Status, rec.ErrorDetail, rec.MediaPayload = statusBlocked, &detail, nil
+	observability.WhatsAppMessage(rec.Context, statusBlocked)
+	publishWAMessage(*rec)
 }
 
 // deferMessageRow pushes one message's schedule forward and records why.

@@ -345,7 +345,8 @@ def test_build_kb_without_instructors():
     assert [c.sourceId for c in chunks] == ["kursus-3", "kursus-4", "mekanisme-1", "mekanisme-2"]
     assert markdown.startswith("# Basis Pengetahuan YPA Handayani\n\nDisinkronkan pada ")
     assert re.search(r"Disinkronkan pada \d{4}-\d{2}-\d{2} \d{2}:\d{2}\. ", markdown)
-    assert "Kontak pendaftaran resmi (WhatsApp): 082191927620 dan 082193234971." in markdown
+    # No stored settings: the default contact.
+    assert "Kontak pendaftaran resmi (WhatsApp): 082191927620 atau 082193234971." in markdown
     assert "## Instruktur" not in markdown
     course_section = markdown.index("## Katalog Kursus & Harga")
     mech_section = markdown.index("## Mekanisme & Biaya Pembuatan SIM A")
@@ -355,6 +356,17 @@ def test_build_kb_without_instructors():
     assert "Keterangan: Termasuk ujian. _(diperbarui 2026-11-02)_ [#kursus-3]" in markdown
     assert "\nPerkiraan total biaya administrasi SIM: Rp150.000.\n" in markdown
     assert "- [#mekanisme-2] → tabel `mekanisme`, id `2` — Surat Kesehatan" in markdown
+
+
+def test_build_kb_uses_the_configured_contact():
+    conn = FakeConnection([
+        ("FROM courses", COURSE_ROWS),
+        ("FROM mechanisms", MECHANISM_ROWS),
+        ("FROM ai_configs", [{"contact_info": "0811 2222 3333", "chat_enabled": False}]),
+    ])
+    markdown, _ = rag._build_kb(conn)
+    assert "Kontak pendaftaran resmi (WhatsApp): 0811 2222 3333." in markdown
+    assert "082191927620" not in markdown
 
 
 def test_build_kb_with_instructors(monkeypatch):

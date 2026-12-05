@@ -13,6 +13,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"handayani-core/database"
@@ -217,6 +218,9 @@ func applyPlannedMaterial(session *models.StudentSession, student models.Student
 
 // ==================== FEEDBACK ====================
 
+// feedbackBodyLimit bounds the feedback request body.
+const feedbackBodyLimit = 16 << 10
+
 type studentFeedbackInput struct {
 	Rating  int    `json:"rating"`
 	Comment string `json:"comment"`
@@ -233,12 +237,20 @@ func PublicStudentSubmitFeedback(c *gin.Context) {
 		return
 	}
 
+	// A 1000-character comment is at most 4 KB of UTF-8; anything far larger
+	// is not a rating, and is refused before it is buffered.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, feedbackBodyLimit)
 	var in studentFeedbackInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih penilaian 1 sampai 5"})
 		return
 	}
 	if err := ValidateRating(in.Rating); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	in.Comment = strings.TrimSpace(in.Comment)
+	if err := ValidateFeedbackComment(in.Comment); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

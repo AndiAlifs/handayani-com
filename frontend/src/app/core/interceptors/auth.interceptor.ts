@@ -21,7 +21,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   return next(authReq).pipe(
     catchError((err) => {
       if (err.status === 401) {
+        // Clear the cached profile too, not only the token: AuthService reads
+        // it back on the next page load and would otherwise restore a
+        // signed-out user's name and role into the UI.
         localStorage.removeItem('token');
+        localStorage.removeItem('handayani_auth_user');
         router.navigate(['/login']);
       }
       return throwError(() => err);

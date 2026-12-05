@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse
 from psycopg import Connection
 
+from ..ai_config import load as load_ai_config
 from ..ai_metrics import set_kb_size
 from ..database import get_db
 
@@ -232,6 +233,10 @@ def _build_kb(db: Connection) -> tuple[str, list[KbChunk]]:
     instructors = _instructor_chunks()
     mechanisms, mech_total = _mechanism_chunks(db)
     all_chunks = courses + instructors + mechanisms
+    # The configured contact (Asisten AI settings), not a literal: the chat
+    # prompt already sends people to this number, and a stale one baked in
+    # here contradicted it the moment an office changed numbers.
+    contact = load_ai_config(db).contact
 
     synced = datetime.now().strftime("%Y-%m-%d %H:%M")
     header = (
@@ -242,7 +247,7 @@ def _build_kb(db: Connection) -> tuple[str, list[KbChunk]]:
         "(misalnya `[#kursus-3]`); lihat bagian Sumber di bawah untuk menelusurinya. "
         "Gunakan informasi ini untuk menjawab pertanyaan calon siswa secara akurat dan "
         "sebutkan sumbernya bila relevan.\n\n"
-        "Kontak pendaftaran resmi (WhatsApp): 082191927620 dan 082193234971.\n\n"
+        f"Kontak pendaftaran resmi (WhatsApp): {contact}.\n\n"
     )
 
     sections = [_render_section("Katalog Kursus & Harga", courses)]

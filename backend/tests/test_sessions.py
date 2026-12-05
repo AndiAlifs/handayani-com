@@ -272,9 +272,15 @@ def test_analyze_requires_a_valid_token(db, token, detail):
     assert db.sql_matching("UPDATE") == []
 
 
-def test_analyze_accepts_any_role(db):
-    for role in ("employee", "manager", "instructor"):
+def test_analyze_accepts_manager_and_instructor(db):
+    for role in ("manager", "instructor"):
         assert _analyze(token=make_token(role=role)).status_code == 200
+
+
+def test_analyze_rejects_employee_before_writing(db):
+    r = _analyze(token=make_token(role="employee"))
+    assert (r.status_code, r.json()) == (403, {"detail": "Role not permitted"})
+    assert db.sql_matching("UPDATE") == []
 
 
 def test_analyze_validates_path_and_body(db):

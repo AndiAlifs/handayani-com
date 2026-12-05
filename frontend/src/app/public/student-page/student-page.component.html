@@ -129,7 +129,7 @@
                       [attr.aria-label]="n + '/5'"
                       (click)="rating = n">★</button>
             </div>
-            <textarea rows="3" [(ngModel)]="ratingComment"
+            <textarea rows="3" maxlength="1000" [(ngModel)]="ratingComment"
                       [placeholder]="'STUDENT_PAGE.RATING_PLACEHOLDER' | translate"
                       [attr.aria-label]="'STUDENT_PAGE.RATING_PLACEHOLDER' | translate"></textarea>
             <div class="rating-actions">

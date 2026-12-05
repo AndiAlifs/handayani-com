@@ -1,7 +1,7 @@
 """Validates the JWT issued by the NYAMPE Go service.
 
-FastAPI does NOT mint tokens or store users — the Go service (proxied via
-routers/gateway.py) owns authentication. This module only *verifies* the
+FastAPI does NOT mint tokens or store users — the Go gateway owns
+authentication. This module only *verifies* the
 incoming Bearer token: HS256, signed with the shared JWT_SECRET. The Go token
 carries `user_id` and `role` claims (roles: employee | manager | instructor).
 `manager` is the elevated/admin-equivalent role.
@@ -14,8 +14,6 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 _ALGORITHM = "HS256"
-# Matches the Go service's dev fallback so local dev "just works" with no .env.
-_DEFAULT_SECRET = "super-secret-key-default"
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -25,7 +23,16 @@ class TokenUser(BaseModel):
 
 
 def _secret() -> str:
-    return os.getenv("JWT_SECRET", _DEFAULT_SECRET)
+    # No fallback key. The Go gateway refuses to start without JWT_SECRET; a
+    # compiled-in default here would be public knowledge, so anyone able to
+    # reach this service could mint a manager token for it. Fail closed.
+    secret = os.getenv("JWT_SECRET", "")
+    if not secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="JWT_SECRET is not configured",
+        )
+    return secret
 
 
 def decode_token(token: str) -> "TokenUser":
@@ -57,3 +64,16 @@ def require_manager(user: "TokenUser" = Depends(require_auth)) -> "TokenUser":
             status_code=status.HTTP_403_FORBIDDEN, detail="Manager role required"
         )
     return user
+
+
+def require_roles(*roles: str):
+    """Any of the given roles, for endpoints two audiences share."""
+
+    def dependency(user: "TokenUser" = Depends(require_auth)) -> "TokenUser":
+        if user.role not in roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Role not permitted"
+            )
+        return user
+
+    return dependency

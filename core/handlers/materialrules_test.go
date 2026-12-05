@@ -88,6 +88,19 @@ func TestValidateRating(t *testing.T) {
 	}
 }
 
+// The cap counts characters, not bytes: an Indonesian comment with accents or
+// emoji must get the same 1000 as a plain-ASCII one.
+func TestValidateFeedbackComment(t *testing.T) {
+	for _, ok := range []string{"", "Bagus sekali", strings.Repeat("é", MaxFeedbackCommentRunes)} {
+		if err := ValidateFeedbackComment(ok); err != nil {
+			t.Fatalf("%d-rune comment should be valid, got %v", utf8.RuneCountInString(ok), err)
+		}
+	}
+	if err := ValidateFeedbackComment(strings.Repeat("a", MaxFeedbackCommentRunes+1)); err != ErrFeedbackCommentTooLong {
+		t.Fatalf("over the cap: %v", err)
+	}
+}
+
 func TestCanStudentOpenSession(t *testing.T) {
 	if err := CanStudentOpenSession(true, 4, false); err != nil {
 		t.Fatalf("an active student with quota and no open session may start: %v", err)
