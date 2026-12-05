@@ -1122,9 +1122,27 @@ func AdminListInstructors(c *gin.Context) {
 		}
 	}
 
+	// is_public mirrors the landing page's rule (loadInstructors): no profile
+	// row means public. The RAG sync reads this endpoint and must leave out an
+	// instructor a manager has hidden, or the public knowledge base and the
+	// chatbot would name someone the landing page deliberately does not.
+	public := map[uint]bool{}
+	if len(instructors) > 0 {
+		ids := make([]uint, 0, len(instructors))
+		for _, u := range instructors {
+			ids = append(ids, u.ID)
+		}
+		profiles := make([]models.InstructorProfile, 0)
+		database.DB.Where("user_id IN ?", ids).Find(&profiles)
+		for _, p := range profiles {
+			public[p.UserID] = p.IsPublic
+		}
+	}
+
 	type instructorRow struct {
 		models.User
 		CourseIDs []uint `json:"course_ids"`
+		IsPublic  bool   `json:"is_public"`
 	}
 	rows := make([]instructorRow, 0, len(instructors))
 	for _, u := range instructors {
@@ -1132,7 +1150,11 @@ func AdminListInstructors(c *gin.Context) {
 		if list == nil {
 			list = []uint{}
 		}
-		rows = append(rows, instructorRow{User: u, CourseIDs: list})
+		isPublic, hasProfile := public[u.ID]
+		if !hasProfile {
+			isPublic = true
+		}
+		rows = append(rows, instructorRow{User: u, CourseIDs: list, IsPublic: isPublic})
 	}
 	c.JSON(http.StatusOK, gin.H{"data": rows})
 }

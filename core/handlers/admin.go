@@ -427,6 +427,12 @@ func UpdateEmployee(c *gin.Context) {
 			return
 		}
 		user.Role = input.Role
+		// Super admin is a kind of manager. Left set on a demoted account it
+		// survived silently, and promoting them back to manager later handed
+		// back full super-admin power nobody had granted again.
+		if user.Role != "manager" {
+			user.IsSuperAdmin = false
+		}
 	}
 
 	// Update office_id if provided

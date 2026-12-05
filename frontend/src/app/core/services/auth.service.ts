@@ -73,7 +73,11 @@ export class AuthService {
   /** True if the JWT is malformed or its exp claim is in the past. */
   private isTokenExpired(token: string): boolean {
     try {
-      const payload = JSON.parse(atob(token.split('.')[1] ?? ''));
+      // JWT segments are base64url (RFC 7515): '-' and '_' instead of '+' and
+      // '/', and unpadded. atob() only reads standard base64, so a payload
+      // containing either character threw and a fresh token read as expired.
+      const b64 = (token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/');
+      const payload = JSON.parse(atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '=')));
       if (typeof payload.exp !== 'number') return false; // no exp → treat as non-expiring
       return payload.exp * 1000 <= Date.now();
     } catch {

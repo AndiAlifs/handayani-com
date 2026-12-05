@@ -84,6 +84,24 @@ func TestPplLogin(t *testing.T) {
 	}
 }
 
+// Failed staff logins are capped per IP; successes are free, and the cap
+// applies to unknown usernames and wrong passwords alike.
+func TestPplLoginThrottlesFailuresPerIP(t *testing.T) {
+	db := newTestDB(t)
+	t.Setenv("JWT_SECRET", "ppl-login-secret")
+	prev := staffLoginLimiter
+	staffLoginLimiter = newAttemptLimiter(time.Hour, 3)
+	t.Cleanup(func() { staffLoginLimiter = prev })
+	pplLoginUser(t, db, "ani", "rahasia1", "employee")
+
+	pplExpect(t, pplLogin(t, `{"username":"ani","password":"rahasia1"}`), http.StatusOK, "")
+	pplExpect(t, pplLogin(t, `{"username":"ani","password":"salah"}`), http.StatusUnauthorized, "Invalid credentials")
+	pplExpect(t, pplLogin(t, `{"username":"siapa","password":"x"}`), http.StatusUnauthorized, "Invalid credentials")
+	pplExpect(t, pplLogin(t, `{"username":"ani","password":"salah"}`), http.StatusUnauthorized, "Invalid credentials")
+	// Over the cap: even the right password is held off until the window ends.
+	pplExpect(t, pplLogin(t, `{"username":"ani","password":"rahasia1"}`), http.StatusTooManyRequests, "Terlalu banyak")
+}
+
 // The gated create-user endpoint always makes an employee: a client-supplied
 // role must never mint a manager.
 func TestPplCreateUser(t *testing.T) {

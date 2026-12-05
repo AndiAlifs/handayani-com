@@ -348,6 +348,29 @@ func TestPplUpdateEmployee(t *testing.T) {
 	pplExpect(t, call(o.empB.ID, `{"full_name":"Gagal"}`, pplAs(o.super)), http.StatusInternalServerError, "Failed to update employee")
 }
 
+// Demoting a super admin out of the manager role clears the flag, so promoting
+// them back later does not silently restore super-admin power.
+func TestPplUpdateEmployeeDemotionClearsSuperAdmin(t *testing.T) {
+	db := newTestDB(t)
+	boss := pplSuper(t, db, "boss")
+	other := pplSuper(t, db, "other")
+	call := func(id uint, body string) *httptest.ResponseRecorder {
+		return callHandler(t, UpdateEmployee, http.MethodPut, "/employees/:id", fmt.Sprintf("/employees/%d", id), body, pplAs(boss))
+	}
+
+	pplExpect(t, call(other.ID, `{"role":"employee"}`), http.StatusOK, "")
+	var u models.User
+	db.First(&u, other.ID)
+	if u.Role != "employee" || u.IsSuperAdmin {
+		t.Fatalf("demoted account = role %q super %v, want employee without super admin", u.Role, u.IsSuperAdmin)
+	}
+	pplExpect(t, call(other.ID, `{"role":"manager"}`), http.StatusOK, "")
+	db.First(&u, other.ID)
+	if u.Role != "manager" || u.IsSuperAdmin {
+		t.Fatalf("re-promoted account = role %q super %v, want a plain manager", u.Role, u.IsSuperAdmin)
+	}
+}
+
 // A manager can edit their own account even though managers are otherwise a
 // super admin's to manage — but only within their office scope.
 func TestPplUpdateEmployeeSelfInScope(t *testing.T) {

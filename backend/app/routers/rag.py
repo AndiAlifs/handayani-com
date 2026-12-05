@@ -185,6 +185,11 @@ def _instructor_chunks() -> list[KbChunk]:
     for r in rows if isinstance(rows, list) else []:
         if not isinstance(r, dict):
             continue  # skip a malformed row rather than 500-ing the whole sync
+        if r.get("is_public") is False:
+            # Hidden by a manager: the landing page leaves them out, and this
+            # document is public too (and grounds the chatbot), so it must as
+            # well. A missing flag (an older gateway) reads as public.
+            continue
         name = r.get("full_name") or r.get("username") or "Instruktur"
         office = r.get("office").get("name") if isinstance(r.get("office"), dict) else None
         body = f"Instruktur {name} mengajar di YPA Handayani."

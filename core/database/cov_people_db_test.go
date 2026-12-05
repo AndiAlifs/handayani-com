@@ -3,8 +3,10 @@ package database
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -79,15 +81,15 @@ func TestPplConnectHonoursEnvironment(t *testing.T) {
 
 	t.Setenv("DATABASE_URL", "postgresql://app:pw@postgres-rw:5432/kb?sslmode=disable")
 	Connect()
-	if want := "postgresql://app:pw@postgres-rw:5432/kb?sslmode=disable&TimeZone=Asia%2FMakassar"; (*dsns)[1] != want {
+	if want := "postgresql://app:pw@postgres-rw:5432/kb?sslmode=disable&TimeZone=Asia/Makassar"; (*dsns)[1] != want {
 		t.Errorf("DATABASE_URL dialled as %q, want %q", (*dsns)[1], want)
 	}
 }
 
 func TestPplWithTimeZone(t *testing.T) {
 	cases := map[string]string{
-		"postgres://u@h/db":                       "postgres://u@h/db?TimeZone=Asia%2FMakassar",
-		"postgres://u@h/db?sslmode=disable":       "postgres://u@h/db?sslmode=disable&TimeZone=Asia%2FMakassar",
+		"postgres://u@h/db":                       "postgres://u@h/db?TimeZone=Asia/Makassar",
+		"postgres://u@h/db?sslmode=disable":       "postgres://u@h/db?sslmode=disable&TimeZone=Asia/Makassar",
 		"host=h dbname=db":                        "host=h dbname=db TimeZone=Asia/Makassar",
 		"host=h TimeZone=UTC":                     "host=h TimeZone=UTC",
 		"postgres://u@h/db?timezone=Asia/Jakarta": "postgres://u@h/db?timezone=Asia/Jakarta",
@@ -95,6 +97,23 @@ func TestPplWithTimeZone(t *testing.T) {
 	for in, want := range cases {
 		if got := withTimeZone(in); got != want {
 			t.Errorf("withTimeZone(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The zone must survive the way gorm's postgres driver actually reads it: a
+// regex over the raw DSN, with no URL decoding, fed to time.LoadLocation and
+// sent to Postgres as the session TimeZone. An escaped "Asia%2FMakassar" fails
+// both, so every pod on a URL-form DATABASE_URL could not connect.
+func TestPplWithTimeZoneSurvivesDriverParsing(t *testing.T) {
+	matcher := regexp.MustCompile("(time_zone|TimeZone|timezone)=(.*?)($|&| )")
+	for _, in := range []string{"postgresql://app:pw@postgres-rw:5432/kb?sslmode=disable", "postgres://u@h/db", "host=h dbname=db"} {
+		m := matcher.FindStringSubmatch(withTimeZone(in))
+		if len(m) < 3 || m[2] != TimeZone {
+			t.Fatalf("%q: driver would read zone %v, want %q", in, m, TimeZone)
+		}
+		if _, err := time.LoadLocation(m[2]); err != nil {
+			t.Fatalf("%q: driver zone %q does not load: %v", in, m[2], err)
 		}
 	}
 }

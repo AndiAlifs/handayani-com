@@ -109,7 +109,13 @@ func TestMsgDrainOnceDefersCappedContactOnly(t *testing.T) {
 	f := msgInstallWAHA(t, okSend)
 	events := msgSubscribe(t)
 
+	// Kept clear of midnight: the earlier send below is "an hour ago", and in
+	// the first hour of the day that lands on yesterday and no longer counts
+	// toward today's per-contact cap, so the test failed between 00:00 and 01:00.
 	now := time.Now()
+	if now.Sub(startOfDay(now)) < 2*time.Hour {
+		now = startOfDay(now).Add(2 * time.Hour)
+	}
 	sentAt := now.Add(-time.Hour)
 	db.Create(&models.WhatsAppMessageLog{Direction: "outbound", ChatID: "62811@c.us", Status: statusSent, SentAt: &sentAt})
 	early := now.Add(-2 * time.Minute)

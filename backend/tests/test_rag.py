@@ -369,6 +369,19 @@ def test_build_kb_uses_the_configured_contact():
     assert "082191927620" not in markdown
 
 
+def test_instructor_chunks_skip_hidden_instructors(monkeypatch, service_account):
+    rows = [
+        {"id": 7, "full_name": "Joko Widodo", "is_public": True},
+        {"id": 8, "full_name": "Rahasia", "is_public": False},
+        {"id": 9, "full_name": "Lama"},  # no flag: an older gateway, still public
+    ]
+    _install_go(
+        monkeypatch,
+        {LOGIN: httpx.Response(200, json={"token": "t"}), INSTRUCTORS_GET: httpx.Response(200, json={"data": rows})},
+    )
+    assert [c.sourceId for c in rag._instructor_chunks()] == ["instruktur-7", "instruktur-9"]
+
+
 def test_build_kb_with_instructors(monkeypatch):
     instructor = rag.KbChunk(sourceId="instruktur-7", type="instruktur", title="Joko", body="Instruktur Joko.")
     monkeypatch.setattr(rag, "_instructor_chunks", lambda: [instructor])

@@ -145,6 +145,22 @@ func applyWAConfigReq(rec models.WhatsAppConfig, req waConfigReq) models.WhatsAp
 	return rec
 }
 
+// sameWAHost reports whether two WAHA base URLs point at the same origin
+// (scheme + host + port, case-insensitive). The stored API key is bound to the
+// host it was entered for: reusing it for a different host would hand the key
+// to whoever runs that host.
+func sameWAHost(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	if errA != nil || errB != nil {
+		return false
+	}
+	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
+}
+
+// errWAKeyForNewHost asks for the key again when the host changes.
+const errWAKeyForNewHost = "Host WAHA berubah — masukkan ulang API key untuk host baru"
+
 // validateWAConfig returns an Indonesian error message, or "" when the request
 // is acceptable. A blank host is valid — it means "fall back to the environment".
 func validateWAConfig(req waConfigReq) string {
@@ -175,7 +191,16 @@ func UpdateWhatsAppConfig(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
-	rec := applyWAConfigReq(loadWAConfigRow(), req)
+	stored := loadWAConfigRow()
+	current := mergeWAConfig(waha.LoadConfig(), stored)
+	rec := applyWAConfigReq(stored, req)
+	// Repointing at another host must not carry the existing key along: every
+	// request the live client makes would then present it to the new host.
+	if next := mergeWAConfig(waha.LoadConfig(), rec); strings.TrimSpace(req.APIKey) == "" &&
+		next.APIKey != "" && !sameWAHost(next.BaseURL, current.BaseURL) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": errWAKeyForNewHost})
+		return
+	}
 	rec.ID = models.WhatsAppConfigRowID
 	if err := database.DB.Save(&rec).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan pengaturan"})
@@ -217,7 +242,15 @@ func TestWhatsAppConfig(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
-	cand := mergeWAConfig(waha.LoadConfig(), applyWAConfigReq(loadWAConfigRow(), req))
+	stored := loadWAConfigRow()
+	current := mergeWAConfig(waha.LoadConfig(), stored)
+	cand := mergeWAConfig(waha.LoadConfig(), applyWAConfigReq(stored, req))
+	// A blank key box reuses the saved key only against the host it belongs
+	// to. Probing any other host goes without one, so this endpoint cannot be
+	// used to send the WAHA key to a server of the caller's choosing.
+	if strings.TrimSpace(req.APIKey) == "" && !sameWAHost(cand.BaseURL, current.BaseURL) {
+		cand.APIKey = ""
+	}
 	sessions, err := waha.New(cand).ListSessions()
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"ok": false, "error": err.Error()})

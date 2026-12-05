@@ -85,6 +85,24 @@ describe('AuthService', () => {
     });
   });
 
+  // Real JWTs are base64url: '-'/'_' and no padding. A payload whose encoding
+  // contains those must still parse, or a fresh token reads as expired.
+  it('accepts a base64url-encoded payload with - or _ and no padding', (done) => {
+    const toB64Url = (o: unknown) =>
+      btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const header = toB64Url({ alg: 'HS256', typ: 'JWT' });
+    const payload = toB64Url({ sub: 3, role: 'employee', note: '???>>>~~~', exp: Math.floor(Date.now() / 1000) + 3600 });
+    expect(/[-_]/.test(payload)).withContext('fixture must exercise base64url characters').toBeTrue();
+    service.login('karyawan1', 'karyawan1').subscribe(() => {
+      expect(service.isAuthenticated()).toBeTrue();
+      done();
+    });
+    http.expectOne('http://localhost:8080/api/auth/login').flush({
+      token: `${header}.${payload}.sig`,
+      user: { id: 3, username: 'karyawan1', role: 'employee' },
+    });
+  });
+
   // A token with no exp claim is deliberately treated as non-expiring rather
   // than rejected, so a gateway that omits exp does not lock everyone out.
   it('accepts a token with no exp claim', (done) => {

@@ -730,6 +730,17 @@ func TestStuAdminListInstructors(t *testing.T) {
 	if ids := second["course_ids"].([]interface{}); second["username"] != "zed" || len(ids) != 2 {
 		t.Fatalf("mapped instructor: %v", second)
 	}
+	// No profile row reads as public, as on the landing page.
+	if first["is_public"] != true || second["is_public"] != true {
+		t.Fatalf("instructors without a profile must be public: %v / %v", first["is_public"], second["is_public"])
+	}
+	// A manager-hidden instructor is flagged, so the RAG sync can drop them.
+	db.Create(&models.InstructorProfile{UserID: zed.ID, IsPublic: false})
+	db.Model(&models.InstructorProfile{}).Where("user_id = ?", zed.ID).Update("is_public", false)
+	rows = decodeJSON(t, stuAdmin(t, AdminListInstructors, http.MethodGet, "/instructors", "/instructors", ""))["data"].([]interface{})
+	if hidden := rows[1].(map[string]interface{}); hidden["username"] != "zed" || hidden["is_public"] != false {
+		t.Fatalf("hidden instructor: %v", hidden)
+	}
 
 	stuFailWhen(t, db, "query", stuOnTable("users"))
 	if w := stuAdmin(t, AdminListInstructors, http.MethodGet, "/instructors", "/instructors", ""); w.Code != http.StatusInternalServerError {

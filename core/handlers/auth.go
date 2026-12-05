@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"time"
 
 	"handayani-core/auth"
 	"handayani-core/database"
@@ -24,7 +25,25 @@ type LoginInput struct {
 	RememberMe bool   `json:"remember_me"` // If true, session lasts 7 days
 }
 
+// staffLoginLimiter caps FAILED staff logins per client IP. Without it the
+// password was the only defence on an endpoint that can mint a manager token,
+// and nothing stopped a script trying passwords as fast as bcrypt answers.
+// Only failures are charged (see attemptLimiter.blocked), so an office full of
+// staff behind one NAT address can still sign in.
+var staffLoginLimiter = newAttemptLimiter(15*time.Minute, 20)
+
+// dummyPasswordHash is compared against when the username does not exist, so
+// a miss costs the same bcrypt time as a wrong password and the response time
+// does not reveal which usernames are real.
+var dummyPasswordHash, _ = bcrypt.GenerateFromPassword([]byte("handayani-no-such-user"), bcrypt.DefaultCost)
+
 func Login(c *gin.Context) {
+	ip := c.ClientIP()
+	if staffLoginLimiter.blocked(ip) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "Terlalu banyak percobaan masuk, coba lagi dalam 15 menit"})
+		return
+	}
+
 	var input LoginInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -33,11 +52,14 @@ func Login(c *gin.Context) {
 
 	var user models.User
 	if result := database.DB.Where("username = ?", input.Username).First(&user); result.Error != nil {
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(input.Password))
+		staffLoginLimiter.fail(ip)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
 		return
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)); err != nil {
+		staffLoginLimiter.fail(ip)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
 		return
 	}

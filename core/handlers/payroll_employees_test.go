@@ -43,3 +43,17 @@ func TestEmployeeProfile_requiresManager(t *testing.T) {
 		t.Fatalf("want 403 for employee, got %d", w.Code)
 	}
 }
+
+// A manager who is not a super admin is refused too: payroll is not scoped to
+// offices, so a branch manager would otherwise see every employee's bank
+// account and salary.
+func TestEmployeeProfile_requiresSuperAdmin(t *testing.T) {
+	newPayrollTestDB(t)
+	r := newPayrollTestRouter()
+	if w := do(r, http.MethodGet, "/api/payroll/employees", bearer(t, "manager", 2), ""); w.Code != http.StatusForbidden {
+		t.Fatalf("want 403 for a branch manager, got %d", w.Code)
+	}
+	if w := do(r, http.MethodGet, "/api/payroll/employees", bearer(t, "manager", 1), ""); w.Code != http.StatusOK {
+		t.Fatalf("want 200 for the super admin, got %d", w.Code)
+	}
+}

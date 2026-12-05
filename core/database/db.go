@@ -3,7 +3,6 @@ package database
 import (
 	"fmt"
 	"log"
-	"net/url"
 	"os"
 	"strings"
 
@@ -66,7 +65,12 @@ func withTimeZone(d string) string {
 		if strings.Contains(d, "?") {
 			sep = "&"
 		}
-		return d + sep + "TimeZone=" + url.QueryEscape(TimeZone)
+		// Unescaped on purpose. gorm's postgres driver pulls the zone out of
+		// the raw DSN with a regex and hands it, undecoded, to Postgres and to
+		// time.LoadLocation. "Asia%2FMakassar" is rejected by both, so every
+		// connection over a URL DSN (the cluster's DATABASE_URL) failed. A
+		// slash is legal in a query string, and pgx's own parser reads it fine.
+		return d + sep + "TimeZone=" + TimeZone
 	}
 	return d + " TimeZone=" + TimeZone
 }

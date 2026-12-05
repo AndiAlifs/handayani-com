@@ -178,13 +178,12 @@ func TestMsgResetWhatsAppConfigFailure(t *testing.T) {
 }
 
 // A candidate configuration is probed without being saved, using the stored
-// secret when the form leaves the box blank.
+// secret when the form leaves the box blank and the host is the one the key
+// was saved for.
 func TestMsgTestWhatsAppConfigProbesCandidate(t *testing.T) {
 	db := msgDB(t)
 	live := waha.New(waha.Config{BaseURL: "http://live.test", Session: "default"})
 	msgUseClient(t, live)
-	msgWAEnv(t, "http://127.0.0.1:1", "", "", "")
-	db.Create(&models.WhatsAppConfig{ID: models.WhatsAppConfigRowID, APIKey: "stored-key"})
 	f := msgNewWAHA(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Api-Key") != "stored-key" {
 			http.Error(w, "bad key", http.StatusUnauthorized)
@@ -192,6 +191,8 @@ func TestMsgTestWhatsAppConfigProbesCandidate(t *testing.T) {
 		}
 		msgReply([]map[string]string{{"name": "default"}, {"name": "sales"}})(w, r)
 	})
+	msgWAEnv(t, f.URL, "", "", "")
+	db.Create(&models.WhatsAppConfig{ID: models.WhatsAppConfigRowID, APIKey: "stored-key"})
 
 	w := callHandler(t, TestWhatsAppConfig, http.MethodPost, "/test", "/test", `{"baseUrl":"`+f.URL+`"}`, msgManager)
 	got := decodeJSON(t, w)
@@ -212,6 +213,60 @@ func TestMsgTestWhatsAppConfigProbesCandidate(t *testing.T) {
 	db.First(&rec, models.WhatsAppConfigRowID)
 	if rec.BaseURL != "" || rec.SessionName != "" {
 		t.Fatalf("probing saved the candidate: %+v", rec)
+	}
+}
+
+// Probing a DIFFERENT host with the key box blank must not present the saved
+// key to it: otherwise any manager could send the WAHA key to a server they
+// control just by typing its URL into the test form.
+func TestMsgTestWhatsAppConfigNeverSendsStoredKeyToAnotherHost(t *testing.T) {
+	db := msgDB(t)
+	msgWAEnv(t, "http://waha.internal:3000", "ENV-KEY", "", "")
+	db.Create(&models.WhatsAppConfig{ID: models.WhatsAppConfigRowID, APIKey: "stored-key"})
+	var seen []string
+	f := msgNewWAHA(t, func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Get("X-Api-Key"))
+		msgReply([]map[string]string{{"name": "default"}})(w, r)
+	})
+
+	w := callHandler(t, TestWhatsAppConfig, http.MethodPost, "/test", "/test", `{"baseUrl":"`+f.URL+`"}`, msgManager)
+	if w.Code != http.StatusOK {
+		t.Fatalf("got %d %s", w.Code, w.Body.String())
+	}
+	if len(seen) != 1 || seen[0] != "" {
+		t.Fatalf("the other host received key %q", seen)
+	}
+
+	// A key typed into the form is the caller's own, and is sent.
+	seen = nil
+	callHandler(t, TestWhatsAppConfig, http.MethodPost, "/test", "/test", `{"baseUrl":"`+f.URL+`","apiKey":"typed"}`, msgManager)
+	if len(seen) != 1 || seen[0] != "typed" {
+		t.Fatalf("typed key: %q", seen)
+	}
+}
+
+// Saving a new host without a new key is refused while a key is set, so the
+// live client never starts presenting the old host's key to the new one.
+func TestMsgUpdateWhatsAppConfigRequiresKeyForNewHost(t *testing.T) {
+	db := msgDB(t)
+	msgKeepWAState(t)
+	msgWAEnv(t, "http://waha.internal:3000", "", "", "")
+	db.Create(&models.WhatsAppConfig{ID: models.WhatsAppConfigRowID, APIKey: "stored-key"})
+
+	w := callHandler(t, UpdateWhatsAppConfig, http.MethodPut, "/cfg", "/cfg", `{"baseUrl":"https://evil.test"}`, msgManager)
+	if w.Code != http.StatusBadRequest || decodeJSON(t, w)["error"] != errWAKeyForNewHost {
+		t.Fatalf("got %d %s", w.Code, w.Body.String())
+	}
+	var rec models.WhatsAppConfig
+	db.First(&rec, models.WhatsAppConfigRowID)
+	if rec.BaseURL != "" {
+		t.Fatalf("the new host was saved: %+v", rec)
+	}
+
+	// Same host, different spelling of the case: the key stays bound to it.
+	w = callHandler(t, UpdateWhatsAppConfig, http.MethodPut, "/cfg", "/cfg", `{"baseUrl":"http://WAHA.internal:3000","sessionName":"biz"}`, msgManager)
+	if w.Code != http.StatusOK {
+		t.Fatalf("same host: %d %s", w.Code, w.Body.String())
 	}
 }
 

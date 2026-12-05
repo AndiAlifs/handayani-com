@@ -24,6 +24,7 @@ func newPayrollTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("open sqlite: %v", err)
 	}
 	if err := db.AutoMigrate(
+		&models.User{},
 		&models.EmployeeProfile{},
 		&models.EmployeeCompensation{},
 		&models.PayComponent{},
@@ -31,6 +32,10 @@ func newPayrollTestDB(t *testing.T) *gorm.DB {
 	); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	// The router admits only super admins: user 1 is the one the tests sign
+	// in as, user 2 a plain manager for the refusal case.
+	db.Create(&models.User{ID: 1, Username: "boss", Role: "manager", IsSuperAdmin: true})
+	db.Create(&models.User{ID: 2, Username: "branch", Role: "manager"})
 	database.DB = db
 	return db
 }
