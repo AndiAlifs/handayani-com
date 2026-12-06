@@ -249,7 +249,9 @@ describe('KategoriComponent', () => {
     create();
     api.updateCourseCategory.and.returnValue(of(CATS[0]));
     c.toggleActive(CATS[1]);
-    expect(api.updateCourseCategory).toHaveBeenCalledOnceWith({ ...CATS[1], isActive: true });
+    // The flag alone: the rest of the row as the list loaded it would put
+    // back a rename saved since.
+    expect(api.updateCourseCategory).toHaveBeenCalledOnceWith({ id: CATS[1].id, isActive: true });
     expect(api.getCourseCategoriesForAdmin).toHaveBeenCalledTimes(2);
   });
 

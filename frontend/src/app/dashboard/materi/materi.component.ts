@@ -222,10 +222,10 @@ export class MateriComponent implements OnInit {
 
   toggleActive(m: MaterialRow) {
     // Retiring a material does NOT renumber the ones after it: sort_order is
-    // the meeting number, and shifting it would rewrite history.
-    this.api.updateMaterial(m.id, {
-      title: m.title, description: m.description, is_active: !m.is_active,
-    }).subscribe({
+    // the meeting number, and shifting it would rewrite history. The flag is
+    // sent alone, so the switch cannot put back wording edited since the
+    // list loaded.
+    this.api.updateMaterial(m.id, { is_active: !m.is_active }).subscribe({
       next: () => this.load(),
       error: () => this.error.set('Gagal mengubah status materi.'),
     });

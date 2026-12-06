@@ -172,9 +172,12 @@ export class KategoriComponent implements OnInit {
   }
 
   /** Retire without deleting. The gateway refuses a delete while courses
-   *  reference the name, and this is the alternative it points at. */
+   *  reference the name, and this is the alternative it points at.
+   *  Sends the flag alone: the whole row as this list loaded it would put
+   *  back a rename another manager saved since, and a rename cascades into
+   *  every course in the category. */
   toggleActive(cat: CourseCategory) {
-    this.api.updateCourseCategory({ ...cat, isActive: !cat.isActive }).subscribe({
+    this.api.updateCourseCategory({ id: cat.id, isActive: !cat.isActive }).subscribe({
       next: () => this.load(),
       error: (e) => this.loadError.set(e?.error?.error || 'Gagal mengubah status kategori.'),
     });

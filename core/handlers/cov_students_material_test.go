@@ -302,8 +302,9 @@ func TestStuMaterialCRUD(t *testing.T) {
 	if w := update("999", `{"title":"x"}`); w.Code != http.StatusNotFound {
 		t.Fatalf("unknown material: %d", w.Code)
 	}
-	if w := update(fmt.Sprint(satu.ID), `{}`); w.Code != http.StatusBadRequest {
-		t.Fatalf("no title: %d", w.Code)
+	// A title left out is kept; a title sent blank is refused.
+	if w := update(fmt.Sprint(satu.ID), `{"title":"  "}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("blank title: %d", w.Code)
 	}
 	w := update(fmt.Sprint(satu.ID), `{"title":"Satu Baru","description":"d","sort_order":3,"is_active":false}`)
 	if w.Code != http.StatusOK {

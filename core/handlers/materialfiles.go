@@ -394,15 +394,30 @@ func AdminUpdateMaterial(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Materi tidak ditemukan"})
 		return
 	}
-	var in materialInput
+	// Title and description are written only when sent. The active switch
+	// used to send them as the list had loaded them, so it put back the old
+	// wording over an edit another manager had saved in between.
+	var in struct {
+		SortOrder   int     `json:"sort_order"`
+		Title       *string `json:"title"`
+		Description *string `json:"description"`
+		IsActive    *bool   `json:"is_active"`
+	}
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Judul materi wajib diisi"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Data materi tidak valid"})
 		return
 	}
 
-	updates := map[string]interface{}{
-		"title":       in.Title,
-		"description": in.Description,
+	updates := map[string]interface{}{}
+	if in.Title != nil {
+		if strings.TrimSpace(*in.Title) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Judul materi wajib diisi"})
+			return
+		}
+		updates["title"] = *in.Title
+	}
+	if in.Description != nil {
+		updates["description"] = *in.Description
 	}
 	if in.SortOrder > 0 {
 		updates["sort_order"] = in.SortOrder
@@ -410,9 +425,11 @@ func AdminUpdateMaterial(c *gin.Context) {
 	if in.IsActive != nil {
 		updates["is_active"] = *in.IsActive
 	}
-	if err := database.DB.Model(&material).Updates(updates).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui materi"})
-		return
+	if len(updates) > 0 {
+		if err := database.DB.Model(&material).Updates(updates).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui materi"})
+			return
+		}
 	}
 	database.DB.Preload("Files").First(&material, material.ID)
 	c.JSON(http.StatusOK, gin.H{"message": "Materi diperbarui", "data": material})

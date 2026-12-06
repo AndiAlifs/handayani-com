@@ -128,7 +128,8 @@ export class ApiService {
     return this.http.post<CourseCategory>(`${this.baseUrl}/api/course-categories`, cat);
   }
 
-  updateCourseCategory(cat: CourseCategory): Observable<CourseCategory> {
+  /** Fields left out of `cat` keep their stored value. */
+  updateCourseCategory(cat: Partial<CourseCategory> & { id: number }): Observable<CourseCategory> {
     return this.http.put<CourseCategory>(`${this.baseUrl}/api/course-categories/${cat.id}`, cat);
   }
 

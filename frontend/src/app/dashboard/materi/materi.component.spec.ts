@@ -369,9 +369,8 @@ describe('MateriComponent', () => {
     att.updateMaterial.and.returnValue(of({}));
     const buttons = fixture.nativeElement.querySelectorAll('.actions-cell .btn-secondary') as NodeListOf<HTMLElement>;
     buttons[1].click();
-    expect(att.updateMaterial).toHaveBeenCalledOnceWith(11, {
-      title: 'Parkir paralel', description: 'Dasar parkir', is_active: false,
-    });
+    // The flag alone, so the switch cannot put back stale wording.
+    expect(att.updateMaterial).toHaveBeenCalledOnceWith(11, { is_active: false });
     expect(att.listMaterials).toHaveBeenCalledTimes(2);
   });
 

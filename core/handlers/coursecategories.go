@@ -11,6 +11,7 @@ package handlers
 // sits beside rather than this service's gin.H{"data":...} convention.
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -213,11 +214,19 @@ func UpdateCourseCategory(c *gin.Context) {
 		return
 	}
 
-	var input models.CourseCategory
-	if err := c.ShouldBindJSON(&input); err != nil {
+	raw, err := c.GetRawData()
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	var input models.CourseCategory
+	if err := json.Unmarshal(raw, &input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	var sent map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &sent)
+	keepUnsentCategoryFields(&input, current, sent)
 	input.ID = current.ID
 	input.Name = strings.TrimSpace(input.Name)
 	if input.QuotaUnit == "" {
@@ -308,6 +317,47 @@ func UpdateCourseCategory(c *gin.Context) {
 
 	database.DB.Where("id = ?", current.ID).Limit(1).Find(&input)
 	c.JSON(http.StatusOK, input)
+}
+
+// keepUnsentCategoryFields fills every field the request body left out with
+// the stored value, so a write that names one field changes only that one.
+//
+// The active/inactive switch used to send the whole row as the list had
+// loaded it. If another manager had renamed the category since, the switch
+// renamed it back, and the rename cascaded into every course in it, so their
+// quota unit and landing-page tab went with it.
+func keepUnsentCategoryFields(input *models.CourseCategory, current models.CourseCategory, sent map[string]json.RawMessage) {
+	has := func(key string) bool { _, ok := sent[key]; return ok }
+	if !has("name") {
+		input.Name = current.Name
+	}
+	if !has("nameEn") {
+		input.NameEn = current.NameEn
+	}
+	if !has("icon") {
+		input.Icon = current.Icon
+	}
+	if !has("tagline") {
+		input.Tagline = current.Tagline
+	}
+	if !has("taglineEn") {
+		input.TaglineEn = current.TaglineEn
+	}
+	if !has("imageName") {
+		input.ImageName = current.ImageName
+	}
+	if !has("quotaUnit") {
+		input.QuotaUnit = current.QuotaUnit
+	}
+	if !has("hoursPerMeeting") {
+		input.HoursPerMeeting = current.HoursPerMeeting
+	}
+	if !has("sortOrder") {
+		input.SortOrder = current.SortOrder
+	}
+	if !has("isActive") {
+		input.IsActive = current.IsActive
+	}
 }
 
 // DeleteCourseCategory refuses while courses still reference the name.

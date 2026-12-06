@@ -123,7 +123,8 @@ export class AttendanceService {
   createMaterial(d: { course_id: number; title: string; description?: string; sort_order?: number }): Observable<any> {
     return this.http.post(this.adm('/materials'), d);
   }
-  updateMaterial(id: number, d: { title: string; description?: string; sort_order?: number; is_active?: boolean }): Observable<any> {
+  /** Fields left out of `d` keep their stored value. */
+  updateMaterial(id: number, d: { title?: string; description?: string; sort_order?: number; is_active?: boolean }): Observable<any> {
     return this.http.put(this.adm(`/materials/${id}`), d);
   }
   deleteMaterial(id: number): Observable<any> {
