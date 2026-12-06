@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -434,13 +435,29 @@ func GetCourseImage(c *gin.Context) {
 
 // validateCourseInput refuses what the landing page and the chatbot's
 // knowledge base would print as-is: a negative price ("Rp-500.000") or a course
-// with no category, which no category tab would ever show.
+// with no category, which no category tab would ever show. It also refuses
+// text longer than its column (0001_baseline.sql). Postgres rejects that, and
+// the screen got a bare "Failed to update course" naming no field.
 func validateCourseInput(course models.Course) string {
 	if course.Category == "" {
 		return "Kategori wajib diisi"
 	}
 	if course.Price < 0 || course.RegistrationFee < 0 {
 		return "Harga dan biaya pendaftaran tidak boleh negatif"
+	}
+	switch {
+	case utf8.RuneCountInString(course.Category) > 64:
+		return "Kategori terlalu panjang (maksimal 64 karakter)"
+	case utf8.RuneCountInString(course.ProgramType) > 32:
+		return "Jenis program terlalu panjang (maksimal 32 karakter)"
+	case utf8.RuneCountInString(course.Specifics) > 255:
+		return "Spesifikasi terlalu panjang (maksimal 255 karakter)"
+	case utf8.RuneCountInString(course.Remarks) > 255:
+		return "Keterangan terlalu panjang (maksimal 255 karakter)"
+	// A duration number replaces the text with a short rendered one; without
+	// one the text is stored as sent.
+	case course.DurationValue <= 0 && utf8.RuneCountInString(course.Duration) > 64:
+		return "Durasi terlalu panjang (maksimal 64 karakter)"
 	}
 	return ""
 }

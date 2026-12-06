@@ -111,7 +111,7 @@
               <div class="form-group full-width">
                 <label class="form-label" for="course-specifics">Spesifikasi / Nama Kursus</label>
                 <input id="course-specifics" type="text" class="form-input" name="specifics"
-                       [(ngModel)]="formData.specifics" required placeholder="Misal: Manual - Avanza/Xenia">
+                       [(ngModel)]="formData.specifics" required maxlength="255" placeholder="Misal: Manual - Avanza/Xenia">
               </div>
 
               <!-- Every course is sold in meetings. The hint underneath says what
@@ -156,7 +156,7 @@
               <div class="form-group full-width">
                 <label class="form-label" for="course-remarks">Keterangan Tambahan</label>
                 <input id="course-remarks" type="text" class="form-input" name="remarks"
-                       [(ngModel)]="formData.remarks" placeholder="Misal: Belum termasuk SIM & Sertifikat">
+                       [(ngModel)]="formData.remarks" maxlength="255" placeholder="Misal: Belum termasuk SIM & Sertifikat">
               </div>
             </div>
           </div>

@@ -69,11 +69,11 @@
             <div class="form-grid">
               <div class="form-group full-width">
                 <label class="form-label">Nama Persyaratan</label>
-                <input type="text" class="form-input" name="requirementName" [(ngModel)]="formData.requirementName" required placeholder="Misal: Surat Keterangan Sehat">
+                <input type="text" class="form-input" name="requirementName" [(ngModel)]="formData.requirementName" required maxlength="128" placeholder="Misal: Surat Keterangan Sehat">
               </div>
               <div class="form-group">
                 <label class="form-label">Instansi Terkait</label>
-                <input type="text" class="form-input" name="issuingBody" [(ngModel)]="formData.issuingBody" required placeholder="Misal: Puskesmas / RS">
+                <input type="text" class="form-input" name="issuingBody" [(ngModel)]="formData.issuingBody" required maxlength="128" placeholder="Misal: Puskesmas / RS">
               </div>
               <div class="form-group">
                 <label class="form-label">Biaya (Rp)</label>
@@ -81,7 +81,7 @@
               </div>
               <div class="form-group full-width">
                 <label class="form-label">Keterangan</label>
-                <input type="text" class="form-input" name="notes" [(ngModel)]="formData.notes" placeholder="Misal: Berlaku 1 bulan sejak diterbitkan">
+                <input type="text" class="form-input" name="notes" [(ngModel)]="formData.notes" maxlength="255" placeholder="Misal: Berlaku 1 bulan sejak diterbitkan">
               </div>
             </div>
           </div>

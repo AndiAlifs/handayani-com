@@ -6,6 +6,7 @@ package handlers
 import (
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -94,14 +95,21 @@ func DeleteMechanism(c *gin.Context) {
 }
 
 // validateMechanismInput refuses a negative cost, which the knowledge base
-// prints and adds into its total SIM administration cost, and a requirement
-// with no name.
+// prints and adds into its total SIM administration cost, a requirement with
+// no name, and text longer than its column (0001_baseline.sql). Postgres
+// rejects that, and the screen got a bare "Failed to update mechanism".
 func validateMechanismInput(mech models.Mechanism) string {
-	if strings.TrimSpace(mech.RequirementName) == "" {
+	switch {
+	case strings.TrimSpace(mech.RequirementName) == "":
 		return "Nama persyaratan wajib diisi"
-	}
-	if mech.Cost < 0 {
+	case mech.Cost < 0:
 		return "Biaya tidak boleh negatif"
+	case utf8.RuneCountInString(mech.RequirementName) > 128:
+		return "Nama persyaratan terlalu panjang (maksimal 128 karakter)"
+	case utf8.RuneCountInString(mech.IssuingBody) > 128:
+		return "Instansi penerbit terlalu panjang (maksimal 128 karakter)"
+	case utf8.RuneCountInString(mech.Notes) > 255:
+		return "Catatan terlalu panjang (maksimal 255 karakter)"
 	}
 	return ""
 }
