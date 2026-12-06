@@ -10,6 +10,7 @@ import (
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 var pplPayrollMgr = asUser{ID: 1, Role: "manager"}
@@ -19,6 +20,19 @@ func pplID(id uint) string { return strconv.FormatUint(uint64(id), 10) }
 func pplPay(t *testing.T, h func(c *gin.Context), method, route, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	return callHandler(t, h, method, route, path, body, pplPayrollMgr)
+}
+
+// pplPayrollUsers creates the users the payroll rows are written for: the
+// handlers refuse a user id that does not exist.
+func pplPayrollUsers(t *testing.T, db interface {
+	Create(value interface{}) *gorm.DB
+}, ids ...uint) {
+	t.Helper()
+	for _, id := range ids {
+		if err := db.Create(&models.User{ID: id, Username: "pegawai" + pplID(id), Role: "employee"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func pplJSONList(t *testing.T, w *httptest.ResponseRecorder) []map[string]interface{} {
@@ -116,6 +130,7 @@ func TestPplEmployeeComponents(t *testing.T) {
 	pplExpect(t, assign("x", `{}`), http.StatusBadRequest, "Invalid id")
 	pplExpect(t, assign("5", `{"componentId":"a"}`), http.StatusBadRequest, "")
 	pplExpect(t, assign("5", `{"amount":100}`), http.StatusBadRequest, "componentId is required")
+	pplPayrollUsers(t, db, 5, 6)
 	pplExpect(t, assign("5", `{"componentId":3,"amount":1}`), http.StatusBadRequest, "unknown componentId")
 	for _, cid := range []uint{3, 4, 8} {
 		db.Create(&models.PayComponent{ID: cid, Code: "C" + pplID(cid), Name: "Komponen", ComponentType: "earning", DefaultCalc: "fixed"})
@@ -155,6 +170,7 @@ func TestPplEmployeeProfiles(t *testing.T) {
 	create := func(body string) *httptest.ResponseRecorder {
 		return pplPay(t, CreateEmployeeProfile, "POST", "/p", "/p", body)
 	}
+	pplPayrollUsers(t, db, 5, 6)
 	pplExpect(t, create(`{"userId":"x"}`), http.StatusBadRequest, "")
 	pplExpect(t, create(`{"userId":5,"pph21Category":"lainnya"}`), http.StatusBadRequest, "invalid pph21Category")
 	pplExpect(t, create(`{"userId":5,"employmentType":"intern"}`), http.StatusBadRequest, "invalid employmentType")
@@ -166,8 +182,8 @@ func TestPplEmployeeProfiles(t *testing.T) {
 	if p.ID == 40 || p.Pph21Category != "pegawai_tetap" || p.NIK != "7401" || !p.IsActive {
 		t.Errorf("stored %+v (category must default to pegawai_tetap)", p)
 	}
-	// One profile per user.
-	pplExpect(t, create(`{"userId":5}`), http.StatusInternalServerError, "Failed to create employee profile")
+	// One profile per user: a second one is a conflict, not a server fault.
+	pplExpect(t, create(`{"userId":5}`), http.StatusConflict, "already has an employee profile")
 
 	update := func(id, body string) *httptest.ResponseRecorder {
 		return pplPay(t, UpdateEmployeeProfile, "PUT", "/p/:id", "/p/"+id, body)
@@ -243,6 +259,7 @@ func TestPplEmployeeCompensation(t *testing.T) {
 	pplExpect(t, upsert("x", `{}`), http.StatusBadRequest, "Invalid id")
 	pplExpect(t, upsert("5", `{"rate":"a"}`), http.StatusBadRequest, "")
 	pplExpect(t, upsert("5", `{"payBasis":"per_year"}`), http.StatusBadRequest, "invalid payBasis")
+	pplPayrollUsers(t, db, 5, 6)
 
 	pplExpect(t, upsert("5", `{"userId":6,"payBasis":"monthly_fixed","baseSalary":3000000,"effectiveFrom":"2025-01-01T00:00:00Z"}`), http.StatusCreated, "")
 	pplExpect(t, upsert("5", `{"payBasis":"per_session","rate":75000,"effectiveFrom":"2026-01-01T00:00:00Z"}`), http.StatusCreated, "")

@@ -9,7 +9,8 @@ import (
 )
 
 func TestCreateEmployeeProfile_managerOK(t *testing.T) {
-	newPayrollTestDB(t)
+	db := newPayrollTestDB(t)
+	db.Create(&models.User{ID: 5, Username: "pegawai5", Role: "employee"})
 	r := newPayrollTestRouter()
 	body := `{"userId":5,"ptkpStatus":"K/1","pph21Category":"pegawai_tetap","employmentType":"permanent"}`
 	w := do(r, http.MethodPost, "/api/payroll/employees", bearer(t, "manager", 1), body)

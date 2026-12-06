@@ -187,6 +187,25 @@ func AssignEmployeeComponent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "componentId is required"})
 		return
 	}
+	// The component's type says whether the amount is paid or withheld; a
+	// negative amount would silently invert that.
+	if ec.Amount < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "amount must not be negative"})
+		return
+	}
+	if !validEffectiveRange(ec.EffectiveFrom, ec.EffectiveTo) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "effectiveTo must not be before effectiveFrom"})
+		return
+	}
+	exists, err := payrollUserExists(userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to assign component"})
+		return
+	}
+	if !exists {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Employee not found"})
+		return
+	}
 	var component int64
 	if err := database.DB.Model(&models.PayComponent{}).Where("id = ?", ec.ComponentID).
 		Count(&component).Error; err != nil {

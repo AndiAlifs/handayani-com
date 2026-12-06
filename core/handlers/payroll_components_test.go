@@ -83,6 +83,7 @@ func TestUpdatePayComponent_rejectsBadDefaultCalc(t *testing.T) {
 func TestAssignEmployeeComponent_managerOK(t *testing.T) {
 	db := newPayrollTestDB(t)
 	db.Create(&models.PayComponent{ID: 3, Code: "GP", Name: "Gaji Pokok", ComponentType: "earning", DefaultCalc: "fixed"})
+	db.Create(&models.User{ID: 7, Username: "pegawai7", Role: "employee"})
 	r := newPayrollTestRouter()
 	body := `{"componentId":3,"amount":500000}`
 	w := do(r, http.MethodPost, "/api/payroll/employees/7/components", bearer(t, "manager", 1), body)

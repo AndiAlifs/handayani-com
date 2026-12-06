@@ -72,6 +72,28 @@ func CreateEmployeeProfile(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid employmentType"})
 		return
 	}
+	// The profile is the employee's payroll identity, keyed by their user:
+	// one for a user who does not exist is paid to nobody, and a second one
+	// for the same user is a conflict, not a server fault.
+	exists, err := payrollUserExists(p.UserID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create employee profile"})
+		return
+	}
+	if !exists {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown userId"})
+		return
+	}
+	var taken int64
+	if err := database.DB.Model(&models.EmployeeProfile{}).Where("user_id = ?", p.UserID).
+		Count(&taken).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create employee profile"})
+		return
+	}
+	if taken > 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "This user already has an employee profile"})
+		return
+	}
 	p.ID = 0
 	active := flag.IsActive == nil || *flag.IsActive
 	p.IsActive = active
@@ -117,60 +139,52 @@ func UpdateEmployeeProfile(c *gin.Context) {
 		return
 	}
 
-	// Load the existing row so omitted fields are preserved; overlay only the
-	// provided keys, then Save. UserID/CreatedAt are never in the DTO, so they
-	// cannot be repointed by an update.
+	// Only the keys the client sent are written. This used to overlay them on
+	// a copy read first and Save the whole row back, so a change another
+	// manager saved in between (a new bank account, the employee switched
+	// off) was quietly reverted by an edit to an unrelated field.
+	// UserID/CreatedAt are never in the DTO, so they cannot be repointed.
+	updates := map[string]interface{}{}
+	for column, value := range map[string]*string{
+		"nik":               in.NIK,
+		"npwp":              in.NPWP,
+		"ptkp_status":       in.PtkpStatus,
+		"employment_type":   in.EmploymentType,
+		"pph21_category":    in.Pph21Category,
+		"bank_name":         in.BankName,
+		"bank_account_no":   in.BankAccountNo,
+		"bank_account_name": in.BankAccountName,
+		"bpjs_kesehatan_no": in.BpjsKesehatanNo,
+		"bpjs_tk_no":        in.BpjsTkNo,
+		"email":             in.Email,
+		"whats_app":         in.WhatsApp,
+	} {
+		if value != nil {
+			updates[column] = *value
+		}
+	}
+	if in.JoinDate != nil {
+		updates["join_date"] = *in.JoinDate
+	}
+	if in.IsActive != nil {
+		updates["is_active"] = *in.IsActive
+	}
+
 	var p models.EmployeeProfile
 	if err := database.DB.Where("id = ?", id).First(&p).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Employee profile not found"})
 		return
 	}
-	if in.NIK != nil {
-		p.NIK = *in.NIK
-	}
-	if in.NPWP != nil {
-		p.NPWP = *in.NPWP
-	}
-	if in.PtkpStatus != nil {
-		p.PtkpStatus = *in.PtkpStatus
-	}
-	if in.EmploymentType != nil {
-		p.EmploymentType = *in.EmploymentType
-	}
-	if in.Pph21Category != nil {
-		p.Pph21Category = *in.Pph21Category
-	}
-	if in.BankName != nil {
-		p.BankName = *in.BankName
-	}
-	if in.BankAccountNo != nil {
-		p.BankAccountNo = *in.BankAccountNo
-	}
-	if in.BankAccountName != nil {
-		p.BankAccountName = *in.BankAccountName
-	}
-	if in.BpjsKesehatanNo != nil {
-		p.BpjsKesehatanNo = *in.BpjsKesehatanNo
-	}
-	if in.BpjsTkNo != nil {
-		p.BpjsTkNo = *in.BpjsTkNo
-	}
-	if in.Email != nil {
-		p.Email = *in.Email
-	}
-	if in.WhatsApp != nil {
-		p.WhatsApp = *in.WhatsApp
-	}
-	if in.JoinDate != nil {
-		p.JoinDate = in.JoinDate
-	}
-	if in.IsActive != nil {
-		p.IsActive = *in.IsActive
-	}
-
-	if err := database.DB.Save(&p).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update employee profile"})
-		return
+	if len(updates) > 0 {
+		if err := database.DB.Model(&models.EmployeeProfile{}).Where("id = ?", id).
+			Updates(updates).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update employee profile"})
+			return
+		}
+		if err := database.DB.Where("id = ?", id).First(&p).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Employee profile not found"})
+			return
+		}
 	}
 	c.JSON(http.StatusOK, p)
 }
@@ -216,6 +230,25 @@ func UpsertEmployeeCompensation(c *gin.Context) {
 	}
 	if !isOneOf(comp.PayBasis, validPayBasis...) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payBasis"})
+		return
+	}
+	// A negative salary or rate turns pay into a charge, and an end before
+	// the start leaves a row in force on no day.
+	if comp.BaseSalary < 0 || comp.Rate < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "baseSalary and rate must not be negative"})
+		return
+	}
+	if !validEffectiveRange(comp.EffectiveFrom, comp.EffectiveTo) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "effectiveTo must not be before effectiveFrom"})
+		return
+	}
+	exists, err := payrollUserExists(userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create compensation"})
+		return
+	}
+	if !exists {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Employee not found"})
 		return
 	}
 	comp.ID = 0
