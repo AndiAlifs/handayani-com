@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"handayani-core/models"
+
+	"gorm.io/gorm"
 )
 
 func TestStuStudentPageURLAndTokens(t *testing.T) {
@@ -188,4 +190,25 @@ func TestStuAdminRotateStudentToken(t *testing.T) {
 			t.Fatal("a failed rotation changed the token")
 		}
 	})
+}
+
+// A lesson closing while a manager rotates the link keeps its deduction. The
+// rotate used to write the whole student row back, balance included.
+func TestStuAdminRotateStudentTokenKeepsAConcurrentDeduction(t *testing.T) {
+	db := newTestDB(t)
+	ins := seedInstructor(t, db, "ins")
+	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	stuGiveTokens(t, db, &s)
+	oldToken := *s.PublicToken
+	stuBeforeFirstUpdate(t, db, "students", func(tx *gorm.DB) {
+		tx.Exec("UPDATE students SET remaining_quota_hours = 8 WHERE id = ?", s.ID)
+	})
+	w := stuAdmin(t, AdminRotateStudentToken, http.MethodPost, "/students/:id/rotate", fmt.Sprintf("/students/%d/rotate", s.ID), "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("rotate: %d %s", w.Code, w.Body.String())
+	}
+	got := stuReload(t, db, s.ID)
+	if got.RemainingQuotaHours != 8 || got.PublicToken == nil || *got.PublicToken == oldToken {
+		t.Fatalf("after the rotate: remaining %v, token rotated %v", got.RemainingQuotaHours, got.PublicToken != nil && *got.PublicToken != oldToken)
+	}
 }

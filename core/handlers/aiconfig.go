@@ -277,6 +277,9 @@ const aiModelNameLimit = 128
 // the prompt. Generous — the shipped persona is around 500 characters.
 const personaLimit = 4000
 
+// aiShortFieldLimit is the size of the contact_info and api_key columns.
+const aiShortFieldLimit = 255
+
 // UpdateAIConfig saves the settings.
 func UpdateAIConfig(c *gin.Context) {
 	var in aiConfigInput
@@ -312,7 +315,14 @@ func UpdateAIConfig(c *gin.Context) {
 		rec.Persona = v
 	}
 	if in.ContactInfo != nil {
-		rec.ContactInfo = strings.TrimSpace(*in.ContactInfo)
+		v := strings.TrimSpace(*in.ContactInfo)
+		// The column is varchar(255): longer used to fail on Postgres as a
+		// bare "Gagal menyimpan" with no hint which field was at fault.
+		if len([]rune(v)) > aiShortFieldLimit {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Kontak terlalu panjang (maksimal 255 karakter)."})
+			return
+		}
+		rec.ContactInfo = v
 	}
 	if in.BaseURL != nil {
 		if strings.TrimSpace(*in.BaseURL) == "" {
@@ -333,6 +343,10 @@ func UpdateAIConfig(c *gin.Context) {
 	}
 
 	after := resolveAIConfig(rec, env)
+	if in.APIKey != nil && len([]rune(strings.TrimSpace(*in.APIKey))) > aiShortFieldLimit {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "API key terlalu panjang (maksimal 255 karakter)."})
+		return
+	}
 	if in.APIKey != nil && strings.TrimSpace(*in.APIKey) != "" {
 		rec.APIKey = strings.TrimSpace(*in.APIKey)
 		rec.APIKeyBaseURL = after.BaseURL

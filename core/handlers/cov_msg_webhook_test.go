@@ -186,6 +186,42 @@ func TestMsgWebhookAckUpdatesMessageStatus(t *testing.T) {
 	msgNoEvent(t, events)
 }
 
+// Acks arrive late and out of order. One that would move a message backwards
+// is ignored: ack 0 after "sent" used to set "pending", which the send-rate
+// windows do not count.
+func TestMsgWebhookAckNeverMovesBackwards(t *testing.T) {
+	db := msgWebhookDB(t)
+	row := models.WhatsAppMessageLog{Direction: "outbound", ChatID: "628@c.us", Content: "hi",
+		Status: "sent", WahaMessageID: msgStr("W2")}
+	db.Create(&row)
+	status := func() string {
+		var got models.WhatsAppMessageLog
+		db.First(&got, row.ID)
+		return got.Status
+	}
+	steps := []struct {
+		ack  int
+		want string
+	}{
+		{0, "sent"},       // pending after sent: ignored
+		{3, "read"},       // forward
+		{2, "read"},       // delivered after read: ignored
+		{-1, "read"},      // a failure after it was read: ignored
+	}
+	for _, s := range steps {
+		msgDeliver(t, "message.ack", "default", map[string]any{"id": "W2", "ack": s.ack})
+		if got := status(); got != s.want {
+			t.Fatalf("after ack %d: status %q, want %q", s.ack, got, s.want)
+		}
+	}
+	// A failure is replaced by a later delivery, which proves it arrived.
+	db.Model(&row).Update("status", "failed")
+	msgDeliver(t, "message.ack", "default", map[string]any{"id": "W2", "ack": 2})
+	if got := status(); got != "delivered" {
+		t.Fatalf("delivered after failed: %q", got)
+	}
+}
+
 // An inbound message is logged once, attributed to its sender, and our own
 // echoes are ignored.
 func TestMsgWebhookLogsInboundOnce(t *testing.T) {

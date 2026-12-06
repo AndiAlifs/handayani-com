@@ -74,9 +74,16 @@ def _fmt_date(value) -> Optional[str]:
 
 def _course_chunks(db: Connection) -> list[KbChunk]:
     with db.cursor() as cur:
+        # The landing page's rule: a course whose category a manager has
+        # retired (is_active false) is no longer offered, so the chatbot must
+        # not quote it either. A course whose category has no master row stays,
+        # as it does on the landing page.
         cur.execute(
-            "SELECT id, category, program_type, specifics, duration, price, "
-            "registration_fee, remarks, updated_at FROM courses ORDER BY category, id"
+            "SELECT c.id, c.category, c.program_type, c.specifics, c.duration, c.price, "
+            "c.registration_fee, c.remarks, c.updated_at FROM courses c "
+            "LEFT JOIN course_categories cc ON cc.name = c.category "
+            "WHERE cc.id IS NULL OR cc.is_active "
+            "ORDER BY c.category, c.id"
         )
         rows = cur.fetchall()
     return [

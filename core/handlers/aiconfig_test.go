@@ -468,3 +468,21 @@ func TestSavingAKeyBindsItToTheCurrentBaseURL(t *testing.T) {
 		t.Fatalf("stored = %+v", rec)
 	}
 }
+
+// contact_info and api_key are varchar(255). Longer values used to reach
+// Postgres and fail as a bare 500; they are refused with the field named.
+func TestUpdateAIConfigShortFieldLimits(t *testing.T) {
+	newTestDB(t)
+	clearAIEnv(t)
+	code, got := aiPut(t, `{"contactInfo":"`+strings.Repeat("0", 256)+`"}`)
+	if code != http.StatusBadRequest || got["error"] != "Kontak terlalu panjang (maksimal 255 karakter)." {
+		t.Fatalf("256-character contact: got %d %v", code, got)
+	}
+	code, got = aiPut(t, `{"apiKey":"`+strings.Repeat("k", 256)+`"}`)
+	if code != http.StatusBadRequest || got["error"] != "API key terlalu panjang (maksimal 255 karakter)." {
+		t.Fatalf("256-character key: got %d %v", code, got)
+	}
+	if code, got := aiPut(t, `{"contactInfo":"`+strings.Repeat("0", 255)+`","apiKey":"`+strings.Repeat("k", 255)+`"}`); code != http.StatusOK {
+		t.Fatalf("255 characters each: got %d %v", code, got)
+	}
+}

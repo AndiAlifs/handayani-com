@@ -302,6 +302,18 @@ func TestStuMechanismsCRUD(t *testing.T) {
 	if w := put(fmt.Sprint(mechs[0].ID), `{"requirementName":"e-KTP","issuingBody":"Disdukcapil","cost":5000,"notes":"asli"}`); w.Code != http.StatusOK {
 		t.Fatalf("update: %d", w.Code)
 	}
+	// Nothing the knowledge base would print as a negative or nameless entry.
+	for body, want := range map[string]string{
+		`{"requirementName":" ","cost":1}`:   "Nama persyaratan wajib diisi",
+		`{"requirementName":"X","cost":-5}`: "Biaya tidak boleh negatif",
+	} {
+		if w := create(body); w.Code != http.StatusBadRequest || stuErrorText(t, w) != want {
+			t.Fatalf("create %s: %d %s", body, w.Code, w.Body.String())
+		}
+		if w := put(fmt.Sprint(mechs[0].ID), body); w.Code != http.StatusBadRequest || stuErrorText(t, w) != want {
+			t.Fatalf("update %s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
 	var got models.Mechanism
 	db.First(&got, mechs[0].ID)
 	if got.RequirementName != "e-KTP" || got.Cost != 5000 || got.Notes != "asli" || got.SortOrder != 1 {
@@ -324,7 +336,7 @@ func TestStuMechanismsCRUD(t *testing.T) {
 	}{
 		"list":   {"query", func() *httptest.ResponseRecorder { return stuCall(t, ListMechanisms, http.MethodGet, "/m", "/m", "") }},
 		"create": {"create", func() *httptest.ResponseRecorder { return create(`{"requirementName":"X"}`) }},
-		"update": {"update", func() *httptest.ResponseRecorder { return put(fmt.Sprint(mechs[0].ID), `{}`) }},
+		"update": {"update", func() *httptest.ResponseRecorder { return put(fmt.Sprint(mechs[0].ID), `{"requirementName":"X"}`) }},
 		"delete": {"delete", func() *httptest.ResponseRecorder { return del(fmt.Sprint(mechs[0].ID)) }},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -358,6 +370,19 @@ func TestStuCoursesCRUD(t *testing.T) {
 		t.Fatalf("create: %d %v", w.Code, course)
 	}
 	id := fmt.Sprint(uint(course["id"].(float64)))
+	// The landing page and the knowledge base print these as-is.
+	for body, want := range map[string]string{
+		`{"category":"  ","price":1}`:                   "Kategori wajib diisi",
+		`{"category":"Menjahit","price":-500000}`:        "Harga dan biaya pendaftaran tidak boleh negatif",
+		`{"category":"Menjahit","registrationFee":-1}`:    "Harga dan biaya pendaftaran tidak boleh negatif",
+	} {
+		if w := create(body); w.Code != http.StatusBadRequest || stuErrorText(t, w) != want {
+			t.Fatalf("create %s: %d %s", body, w.Code, w.Body.String())
+		}
+		if w := stuCall(t, UpdateCourse, http.MethodPut, "/courses/:id", "/courses/"+id, body); w.Code != http.StatusBadRequest || stuErrorText(t, w) != want {
+			t.Fatalf("update %s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
 	// A legacy row with no number keeps the text it was given.
 	if w := create(`{"category":"Menjahit","duration":"3 Bulan"}`); w.Code != http.StatusCreated || decodeJSON(t, w)["duration"] != "3 Bulan" {
 		t.Fatalf("legacy create: %d %s", w.Code, w.Body.String())

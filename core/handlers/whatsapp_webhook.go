@@ -69,12 +69,17 @@ func WAWebhook(c *gin.Context) {
 		var p whatsapp.AckPayload
 		_ = json.Unmarshal(env.Payload, &p)
 		if st := whatsapp.AckToStatus(p.Ack); st != "" && p.ID != "" {
-			db.Model(&models.WhatsAppMessageLog{}).
-				Where("waha_message_id = ?", p.ID).Update("status", st)
+			// Only forward: acks arrive late and out of order, and an
+			// unconditional write let ack 0 turn a sent message back into
+			// "pending", which the rate windows do not count.
+			res := db.Model(&models.WhatsAppMessageLog{}).
+				Where("waha_message_id = ? AND status IN ?", p.ID, ackReplaceableStatuses(st)).
+				Update("status", st)
 			// Re-read so the dashboard gets the whole row rather than a bare
-			// status: the browser upserts message frames by id.
+			// status: the browser upserts message frames by id. Nothing to push
+			// when the ack was stale and changed nothing.
 			var rec models.WhatsAppMessageLog
-			if db.Where("waha_message_id = ?", p.ID).First(&rec).Error == nil {
+			if res.Error == nil && res.RowsAffected > 0 && db.Where("waha_message_id = ?", p.ID).First(&rec).Error == nil {
 				publishWAMessage(rec)
 			}
 		}
@@ -141,4 +146,29 @@ func WAWebhook(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// ackOrder ranks the delivery statuses an ack can report.
+var ackOrder = []string{"pending", "sent", "delivered", "read"}
+
+// ackReplaceableStatuses lists the statuses an ack reporting st may replace:
+// every earlier delivery status, so a message never moves backwards. A
+// failure ack replaces only a message not yet known to have arrived; a
+// delivery or read ack replaces a failure, since it proves the message got
+// there after all.
+func ackReplaceableStatuses(st string) []string {
+	if st == statusFailed {
+		return []string{"pending", statusSent}
+	}
+	out := []string{}
+	for _, s := range ackOrder {
+		if s == st {
+			break
+		}
+		out = append(out, s)
+	}
+	if st == "delivered" || st == "read" {
+		out = append(out, statusFailed)
+	}
+	return out
 }

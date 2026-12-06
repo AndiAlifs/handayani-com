@@ -209,6 +209,10 @@ func CreateCourse(c *gin.Context) {
 	// Accepting it here would let a client point a course at any stored file.
 	course.ImageName = ""
 	course.Category = strings.TrimSpace(course.Category)
+	if msg := validateCourseInput(course); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
 	applyCourseDuration(&course)
 	if err := database.DB.Create(&course).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create course"})
@@ -240,6 +244,10 @@ func UpdateCourse(c *gin.Context) {
 	// this column, so a form submit must not be able to reassign or clear it.
 	course.ImageName = existing.ImageName
 	course.Category = strings.TrimSpace(course.Category)
+	if msg := validateCourseInput(course); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
 
 	// Moving the course to a category with the other unit would reinterpret
 	// every enrolled student's balance — the change UpdateCourseCategory
@@ -422,4 +430,17 @@ func GetCourseImage(c *gin.Context) {
 	// arrives under a new URL and cannot be served stale.
 	c.Header("Cache-Control", "public, max-age=86400")
 	c.DataFromReader(http.StatusOK, info.Size(), mime, f, nil)
+}
+
+// validateCourseInput refuses what the landing page and the chatbot's
+// knowledge base would print as-is: a negative price ("Rp-500.000") or a course
+// with no category, which no category tab would ever show.
+func validateCourseInput(course models.Course) string {
+	if course.Category == "" {
+		return "Kategori wajib diisi"
+	}
+	if course.Price < 0 || course.RegistrationFee < 0 {
+		return "Harga dan biaya pendaftaran tidak boleh negatif"
+	}
+	return ""
 }

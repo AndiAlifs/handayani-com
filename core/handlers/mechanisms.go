@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -28,6 +29,10 @@ func CreateMechanism(c *gin.Context) {
 		return
 	}
 	// Auto-assign the next sort_order, mirroring the Python INSERT subquery.
+	if msg := validateMechanismInput(mech); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
 	var maxOrder int
 	database.DB.Model(&models.Mechanism{}).Select("COALESCE(MAX(sort_order), 0)").Scan(&maxOrder)
 	mech.ID = 0
@@ -57,6 +62,10 @@ func UpdateMechanism(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Mechanism not found"})
 		return
 	}
+	if msg := validateMechanismInput(mech); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
 	// Update only the four wire fields — never sort_order (a Save would zero it
 	// and scramble list order). A map updates only the listed columns.
 	if err := database.DB.Model(&models.Mechanism{}).Where("id = ?", id).Updates(map[string]interface{}{
@@ -82,4 +91,17 @@ func DeleteMechanism(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// validateMechanismInput refuses a negative cost, which the knowledge base
+// prints and adds into its total SIM administration cost, and a requirement
+// with no name.
+func validateMechanismInput(mech models.Mechanism) string {
+	if strings.TrimSpace(mech.RequirementName) == "" {
+		return "Nama persyaratan wajib diisi"
+	}
+	if mech.Cost < 0 {
+		return "Biaya tidak boleh negatif"
+	}
+	return ""
 }

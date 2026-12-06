@@ -86,7 +86,7 @@ func loadStudentForLink(c *gin.Context) (models.Student, bool) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat token murid"})
 			return student, false
 		}
-		if err := database.DB.Save(&student).Error; err != nil {
+		if err := saveStudentTokens(student); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan token murid"})
 			return student, false
 		}
@@ -96,6 +96,18 @@ func loadStudentForLink(c *gin.Context) (models.Student, bool) {
 
 // AdminGetStudentLink returns the link and code so an admin can copy it, print
 // it, or read the code out over the phone.
+// saveStudentTokens writes only the two token columns. A full-row Save from
+// the copy the handler read put back that copy's balance, instructor and
+// active flag: a lesson closed while a manager rotated a link was taught for
+// free, and a reassignment or archive made meanwhile was undone.
+func saveStudentTokens(student models.Student) error {
+	return database.DB.Model(&models.Student{}).Where("id = ?", student.ID).
+		Updates(map[string]interface{}{
+			"public_token": student.PublicToken,
+			"qr_code":      student.QRCode,
+		}).Error
+}
+
 func AdminGetStudentLink(c *gin.Context) {
 	student, ok := loadStudentForLink(c)
 	if !ok {
@@ -142,7 +154,7 @@ func AdminRotateStudentToken(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat token"})
 		return
 	}
-	if err := database.DB.Save(&student).Error; err != nil {
+	if err := saveStudentTokens(student); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan token"})
 		return
 	}

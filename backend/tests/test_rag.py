@@ -123,9 +123,14 @@ def test_course_chunks():
     assert second.body.endswith("Biaya kursus: Gratis. Biaya pendaftaran: Gratis. Keterangan: -.")
     assert second.updatedAt is None
     [(sql, params)] = conn.executed
+    # Courses of a retired category are left out, as on the landing page;
+    # a category with no master row is kept.
     assert sql == (
-        "SELECT id, category, program_type, specifics, duration, price, "
-        "registration_fee, remarks, updated_at FROM courses ORDER BY category, id"
+        "SELECT c.id, c.category, c.program_type, c.specifics, c.duration, c.price, "
+        "c.registration_fee, c.remarks, c.updated_at FROM courses c "
+        "LEFT JOIN course_categories cc ON cc.name = c.category "
+        "WHERE cc.id IS NULL OR cc.is_active "
+        "ORDER BY c.category, c.id"
     )
     assert params is None
 
