@@ -57,26 +57,35 @@ describe('RiwayatAbsensiComponent', () => {
       req.flush({
         data: [
           rec(),
-          rec({ id: 2, clock_out_time: undefined, work_hours: null, approved_office: undefined, is_late: true, minutes_late: 15 }),
+          rec({ id: 2, clock_out_time: undefined, work_hours: null, approved_office: undefined }),
+          rec({ id: 3, is_late: true, minutes_late: 15 }),
+          rec({ id: 4, status: 'rejected' }),
+          rec({ id: 5, status: 'pending' }),
         ],
-        total: 2,
+        total: 5,
       });
       fixture.detectChanges();
 
       expect(component.isLoading()).toBeFalse();
-      expect(component.records().length).toBe(2);
-      expect(component.total()).toBe(2);
+      expect(component.records().length).toBe(5);
+      expect(component.total()).toBe(5);
       expect(component.totalPages()).toBe(1);
       const rows = el().querySelectorAll('tbody tr');
-      expect(rows.length).toBe(2);
+      expect(rows.length).toBe(5);
       expect(rows[0].textContent).toContain('Kantor Pusat');
       expect(rows[0].textContent).toContain('9.1 jam');
       expect(rows[0].textContent).toContain('42 m');
       expect(rows[0].textContent).toContain('Tepat waktu');
       expect(rows[1].textContent).toContain('Belum clock-out');
       expect(rows[1].textContent).toContain('Di luar radius');
-      expect(rows[1].textContent).toContain('Terlambat 15 mnt');
-      expect(el().querySelector('.page-subtitle')!.textContent).toContain('Total 2 rekaman.');
+      // Pass 35: lateness is never judged outside every radius, so it is not
+      // "on time"; a rejected or pending clock-in says so.
+      expect(rows[1].textContent).not.toContain('Tepat waktu');
+      expect(rows[2].textContent).toContain('Terlambat 15 mnt');
+      expect(rows[3].textContent).toContain('Ditolak');
+      expect(rows[3].textContent).not.toContain('Tepat waktu');
+      expect(rows[4].textContent).toContain('Menunggu persetujuan');
+      expect(el().querySelector('.page-subtitle')!.textContent).toContain('Total 5 rekaman.');
       // One page only: no pager.
       expect(el().querySelector('.pager')).toBeNull();
     });
@@ -141,7 +150,7 @@ describe('RiwayatAbsensiComponent', () => {
       http.expectOne(historyUrl(0)).flush({ data: [rec()], total: 1 });
       fixture.detectChanges();
       (el().querySelector('tbody button') as HTMLButtonElement).click();
-      expect(open).toHaveBeenCalledWith('https://www.google.com/maps?q=-8.65,115.21', '_blank');
+      expect(open).toHaveBeenCalledWith('https://www.google.com/maps?q=-8.65,115.21', '_blank', 'noopener');
     });
   });
 });

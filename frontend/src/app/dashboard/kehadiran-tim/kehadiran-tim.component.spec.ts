@@ -9,7 +9,7 @@ describe('KehadiranTimComponent', () => {
   let api: jasmine.SpyObj<AttendanceService>;
 
   const el = () => fixture.nativeElement as HTMLElement;
-  const defaultSummary = { total: 0, present_ontime: 0, present_late: 0, on_leave: 0, absent: 0 };
+  const defaultSummary = { total: 0, present_ontime: 0, present_late: 0, present_outside: 0, on_leave: 0, absent: 0 };
 
   function create() {
     fixture = TestBed.createComponent(KehadiranTimComponent);
@@ -53,7 +53,8 @@ describe('KehadiranTimComponent', () => {
 
     expect(el().querySelector('.page-subtitle')!.textContent).toContain('minimum 7 jam');
     const tiles = Array.from(el().querySelectorAll('.tile-value')).map(t => t.textContent!.trim());
-    expect(tiles).toEqual(['5', '1', '1', '2', '1']);
+    // Total, on time, late, outside the radius (absent from an older body: 0), leave, absent.
+    expect(tiles).toEqual(['5', '1', '1', '0', '2', '1']);
 
     const rows = el().querySelectorAll('tbody tr');
     expect(rows.length).toBe(5);
@@ -68,6 +69,21 @@ describe('KehadiranTimComponent', () => {
     expect(rows[3].textContent).toContain('Keluarga');
     expect(rows[3].textContent).not.toContain('Status cuti');
     expect(rows[4].textContent).toContain('Belum absen');
+  });
+
+  // Pass 35: outside every office radius is its own state, never "on time".
+  it('shows a clock-in outside every radius as such, with its own tile', () => {
+    api.getDailyAttendance.and.returnValue(of({
+      data: [{ user_id: 6, username: 'fajar', status: 'present_outside', clock_in_time: '2026-11-27T11:00:00' }],
+      summary: { total: 1, present_ontime: 0, present_late: 0, present_outside: 1, on_leave: 0, absent: 0 },
+    }));
+    create();
+    const tiles = Array.from(el().querySelectorAll('.tile-value')).map(t => t.textContent!.trim());
+    expect(tiles).toEqual(['1', '0', '0', '1', '0', '0']);
+    const row = el().querySelector('tbody tr')!;
+    expect(row.textContent).toContain('Di luar radius');
+    expect(row.textContent).not.toContain('Tepat waktu');
+    expect(row.textContent).not.toContain('Belum absen');
   });
 
   it('keeps the defaults when the body carries no data, summary or minimum', () => {

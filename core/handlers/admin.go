@@ -618,7 +618,7 @@ type EmployeeDailyStatus struct {
 	UserID          uint       `json:"user_id"`
 	FullName        string     `json:"full_name"`
 	Username        string     `json:"username"`
-	Status          string     `json:"status"` // "present_ontime", "present_late", "on_leave", "absent"
+	Status          string     `json:"status"` // "present_ontime", "present_late", "present_outside", "on_leave", "absent"
 	ClockInTime     *time.Time `json:"clock_in_time,omitempty"`
 	ClockOutTime    *time.Time `json:"clock_out_time,omitempty"`
 	WorkHours       *float64   `json:"work_hours,omitempty"`
@@ -673,7 +673,7 @@ func GetDailyAttendanceDashboard(c *gin.Context) {
 		if len(officeIDs) == 0 {
 			// No offices assigned, return empty dashboard
 			c.JSON(http.StatusOK, gin.H{"data": []EmployeeDailyStatus{}, "summary": map[string]int{
-				"total": 0, "present_ontime": 0, "present_late": 0, "on_leave": 0, "absent": 0,
+				"total": 0, "present_ontime": 0, "present_late": 0, "present_outside": 0, "on_leave": 0, "absent": 0,
 			}})
 			return
 		}
@@ -716,8 +716,13 @@ func GetDailyAttendanceDashboard(c *gin.Context) {
 		"total":          len(users),
 		"present_ontime": 0,
 		"present_late":   0,
-		"on_leave":       0,
-		"absent":         0,
+		// Clocked in outside every office radius. ClockIn records these with
+		// no office and never judges their lateness, so they are neither "on
+		// time" nor "late": counting them as on time showed someone who
+		// clocked in from home at 11:00 as punctual.
+		"present_outside": 0,
+		"on_leave":        0,
+		"absent":          0,
 	}
 
 	for _, user := range users {
@@ -734,12 +739,16 @@ func GetDailyAttendanceDashboard(c *gin.Context) {
 			status.LeaveStatus = leave.Status
 			summary["on_leave"]++
 		} else if att, hasAttendance := attendanceMap[user.ID]; hasAttendance {
-			// Has clocked in
-			if att.IsLate {
+			// Has clocked in. Instructors clock in with no office by design.
+			switch {
+			case att.ApprovedOfficeID == nil && user.Role != "instructor":
+				status.Status = "present_outside"
+				summary["present_outside"]++
+			case att.IsLate:
 				status.Status = "present_late"
 				status.MinutesLate = att.MinutesLate
 				summary["present_late"]++
-			} else {
+			default:
 				status.Status = "present_ontime"
 				summary["present_ontime"]++
 			}

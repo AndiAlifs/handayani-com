@@ -71,7 +71,16 @@
               </td>
               <td class="num">{{ rec.distance | number:'1.0-0' }} m</td>
               <td>
-                @if (rec.is_late) {
+                <!-- A rejected or still-pending clock-in is not attendance, and
+                     one outside every radius was never judged for lateness:
+                     "Tepat waktu" claimed both. -->
+                @if (rec.status === 'rejected') {
+                  <span class="status-pill is-danger">Ditolak</span>
+                } @else if (rec.status === 'pending') {
+                  <span class="status-pill is-warn">Menunggu persetujuan</span>
+                } @else if (!rec.approved_office) {
+                  <span class="text-muted">—</span>
+                } @else if (rec.is_late) {
                   <span class="status-pill is-danger">Terlambat {{ rec.minutes_late }} mnt</span>
                 } @else {
                   <span class="status-pill is-ok">Tepat waktu</span>

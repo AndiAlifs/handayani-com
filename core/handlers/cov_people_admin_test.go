@@ -542,8 +542,8 @@ func TestPplDailyAttendanceDashboard(t *testing.T) {
 	db.Create(&models.LeaveRequest{UserID: pendingLeave.ID, StartDate: day, EndDate: day, Reason: "?", Status: "pending"})
 	out := pplToday(16, 30)
 	wh := 8.5
-	db.Create(&models.Attendance{UserID: o.empA.ID, ClockInTime: pplToday(0, 1), ClockOutTime: &out, WorkHours: &wh, Status: "approved"})
-	db.Create(&models.Attendance{UserID: late.ID, ClockInTime: pplToday(0, 2), IsLate: true, MinutesLate: 25, Status: "approved"})
+	db.Create(&models.Attendance{UserID: o.empA.ID, ClockInTime: pplToday(0, 1), ClockOutTime: &out, WorkHours: &wh, Status: "approved", ApprovedOfficeID: &o.officeA.ID})
+	db.Create(&models.Attendance{UserID: late.ID, ClockInTime: pplToday(0, 2), IsLate: true, MinutesLate: 25, Status: "approved", ApprovedOfficeID: &o.officeA.ID})
 	db.Model(&o.mgr).UpdateColumn("minimum_work_hours", 0)
 
 	w := callHandler(t, GetDailyAttendanceDashboard, http.MethodGet, "/x", "/x", "", pplAs(o.mgr))

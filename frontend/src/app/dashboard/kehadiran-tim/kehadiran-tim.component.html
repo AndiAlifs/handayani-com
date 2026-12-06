@@ -37,6 +37,12 @@
       <span class="tile-value">{{ dailySummary.present_late }}</span>
       <span class="tile-label">Terlambat</span>
     </div>
+    <!-- Outside every office radius: recorded, but lateness is not judged,
+         so it is neither of the two tiles above. -->
+    <div class="summary-tile glass-card is-warn">
+      <span class="tile-value">{{ dailySummary.present_outside ?? 0 }}</span>
+      <span class="tile-label">Di Luar Radius</span>
+    </div>
     <div class="summary-tile glass-card is-info">
       <span class="tile-value">{{ dailySummary.on_leave }}</span>
       <span class="tile-label">Cuti</span>
@@ -79,6 +85,9 @@
                   }
                   @case ('present_late') {
                     <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} mnt</span>
+                  }
+                  @case ('present_outside') {
+                    <span class="status-pill is-warn">Di luar radius</span>
                   }
                   @case ('on_leave') {
                     <span class="status-pill is-muted">Cuti</span>

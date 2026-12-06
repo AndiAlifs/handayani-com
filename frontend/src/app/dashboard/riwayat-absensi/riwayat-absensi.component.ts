@@ -85,6 +85,6 @@ export class RiwayatAbsensiComponent implements OnInit {
   }
 
   viewLocation(lat: number, lng: number) {
-    window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
+    window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank', 'noopener');
   }
 }

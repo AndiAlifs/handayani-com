@@ -17,6 +17,7 @@ export class KehadiranTimComponent implements OnInit {
     total: 0,
     present_ontime: 0,
     present_late: 0,
+    present_outside: 0,
     on_leave: 0,
     absent: 0,
   };
