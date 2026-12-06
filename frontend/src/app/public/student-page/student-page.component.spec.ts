@@ -163,6 +163,33 @@ describe('StudentPageComponent', () => {
       http.expectOne(`${BASE}/tok123/unlock`).flush({}, { status: 429, statusText: 'Too Many' });
       expect(cmp.error()).toBe('too_many_attempts');
     });
+
+    // Pass 31: only a refused number is a wrong number. An outage used to
+    // tell a student with the right digits that they were wrong.
+    it('does not blame the number for an outage', () => {
+      for (const status of [0, 500, 502]) {
+        cmp.last4 = '7890';
+        cmp.unlock();
+        http.expectOne(`${BASE}/tok123/unlock`).flush(null, { status, statusText: 'Error' });
+        fixture.detectChanges();
+        expect(cmp.error()).withContext(`status ${status}`).toBe('unlock_failed');
+        expect(el().querySelector('.gate .err')?.textContent).toContain('STUDENT_PAGE.UNLOCK_FAILED');
+        expect(text()).not.toContain('STUDENT_PAGE.WRONG_NUMBER');
+      }
+    });
+
+    it('says a retired link is no longer valid instead of asking for the number again', () => {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(page()));
+      cmp.last4 = '7890';
+      cmp.unlock();
+      http.expectOne(`${BASE}/tok123/unlock`).flush({ error: 'gone' }, { status: 404, statusText: 'Not Found' });
+      fixture.detectChanges();
+      expect(cmp.error()).toBe('not_found');
+      expect(cmp.gated()).toBeNull();
+      expect(el().querySelector('.gate')).toBeNull();
+      expect(text()).toContain('STUDENT_PAGE.NOT_FOUND');
+      expect(localStorage.getItem(CACHE_KEY)).toBeNull();
+    });
   });
 
   describe('the unlocked page', () => {
@@ -229,6 +256,15 @@ describe('StudentPageComponent', () => {
       expect(cmp.page()).toBeNull();
       expect(cmp.stale()).toBeFalse();
       expect(text()).toContain('STUDENT_PAGE.NOT_FOUND');
+      // Pass 31: a retired link's page (name, QR, quota) is not kept.
+      expect(localStorage.getItem(CACHE_KEY)).toBeNull();
+    });
+
+    it('keeps the cached page when the unlock has merely expired (the gate is back)', () => {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(page()));
+      start().flush({ name_masked: 'Bud* S******', gate: 'whatsapp_last4' });
+      expect(cmp.gated()).not.toBeNull();
+      expect(localStorage.getItem(CACHE_KEY)).not.toBeNull();
     });
 
     it('shows this student\'s own cached page, labelled stale, when the gateway is unreachable', () => {
@@ -296,6 +332,17 @@ describe('StudentPageComponent', () => {
       expect(el().querySelector('.start-session .err')?.textContent).toContain('Instruktur sedang mengajar');
     });
 
+    it('reloads into the gate when the unlock has expired', () => {
+      cmp.startSession();
+      http.expectOne(`${BASE}/tok123/session/start`)
+        .flush({ error: 'Sesi Anda berakhir, buka ulang halaman' }, { status: 401, statusText: 'Unauthorized' });
+      http.expectOne(`${BASE}/tok123`).flush({ name_masked: 'Bud* S******', gate: 'whatsapp_last4' });
+      fixture.detectChanges();
+      expect(cmp.gated()).not.toBeNull();
+      expect(cmp.page()).toBeNull();
+      expect(el().querySelector('.gate')).not.toBeNull();
+    });
+
     it('falls back to a generic message without a reason', () => {
       cmp.startSession();
       http.expectOne(`${BASE}/tok123/session/start`).flush(null, { status: 500, statusText: 'Server Error' });
@@ -355,15 +402,36 @@ describe('StudentPageComponent', () => {
       expect(cmp.page()?.sessions[0].feedback?.rating).toBe(4);
     });
 
-    it('says when the session was already rated', () => {
+    it('says when the session was already rated, and reloads to show that rating', () => {
       cmp.openRating(21);
       cmp.rating = 5;
       cmp.submitRating(21);
       http.expectOne(`${BASE}/tok123/sessions/21/feedback`).flush({}, { status: 409, statusText: 'Conflict' });
+      // Pass 31: the old code promised a reload here and never made one.
+      const rated = page();
+      rated.sessions[0].feedback = { rating: 3, comment: 'dari tab lain' };
+      http.expectOne(`${BASE}/tok123`).flush(rated);
       fixture.detectChanges();
       expect(cmp.ratingError()).toBe('already_rated');
       expect(cmp.submittingRating()).toBeFalse();
       expect(text()).toContain('STUDENT_PAGE.ALREADY_RATED');
+      expect(cmp.page()?.sessions[0].feedback?.rating).toBe(3);
+      // No send is offered for a session that cannot be rated again.
+      expect(el().querySelector('.rating-form .star')).toBeNull();
+      expect(el().querySelector('.rating-actions .primary')).toBeNull();
+    });
+
+    it('reloads into the gate when the unlock expired before the rating was sent', () => {
+      cmp.openRating(21);
+      cmp.rating = 4;
+      cmp.submitRating(21);
+      http.expectOne(`${BASE}/tok123/sessions/21/feedback`)
+        .flush({ error: 'Sesi Anda berakhir' }, { status: 401, statusText: 'Unauthorized' });
+      http.expectOne(`${BASE}/tok123`).flush({ name_masked: 'Bud* S******', gate: 'whatsapp_last4' });
+      fixture.detectChanges();
+      expect(cmp.ratingFor()).toBeNull();
+      expect(cmp.gated()).not.toBeNull();
+      expect(el().querySelector('.gate')).not.toBeNull();
     });
 
     it('says when sending the rating failed', () => {

@@ -86,9 +86,22 @@ export class StudentPageComponent implements OnInit {
       },
       error: (e) => {
         this.submittingRating.set(false);
-        // 409 means it was already rated — most likely a double submit, so
-        // reload rather than leaving the form open on stale state.
-        this.ratingError.set(e?.status === 409 ? 'already_rated' : 'rating_failed');
+        if (e?.status === 401) {
+          // The 12-hour unlock ran out while the form was open. Retrying can
+          // only fail again: reload, which brings the gate back.
+          this.ratingFor.set(null);
+          this.load();
+          return;
+        }
+        if (e?.status === 409) {
+          // Already rated, most likely from another tab or a double submit.
+          // Reload, so the history shows that rating and the form stops
+          // offering a send that can only be refused again.
+          this.ratingError.set('already_rated');
+          this.load();
+          return;
+        }
+        this.ratingError.set('rating_failed');
       },
     });
   }
@@ -108,6 +121,11 @@ export class StudentPageComponent implements OnInit {
       },
       error: (e) => {
         this.starting.set(false);
+        if (e?.status === 401) {
+          // The unlock expired: reload, which shows the gate.
+          this.load();
+          return;
+        }
         // The server's message is specific and actionable ("instruktur sedang
         // mengajar murid lain"), so show it rather than a generic string.
         this.error.set(e?.error?.error || 'start_failed');
@@ -150,6 +168,7 @@ export class StudentPageComponent implements OnInit {
           this.gated.set(r);
           this.page.set(null);
         } else {
+          this.gated.set(null);
           this.applyPage(r);
         }
       },
@@ -162,6 +181,9 @@ export class StudentPageComponent implements OnInit {
         // unreachable — a 404 means this page no longer exists.
         if (e?.status === 404) {
           this.page.set(null);
+          // The office retires a link when it has leaked, so what this
+          // device kept of it (name, QR, quota) must go with it.
+          this.dropCache();
           this.error.set('not_found');
           return;
         }
@@ -187,7 +209,25 @@ export class StudentPageComponent implements OnInit {
       },
       error: (e) => {
         this.unlocking.set(false);
-        this.error.set(e?.status === 429 ? 'too_many_attempts' : 'wrong_number');
+        // Only a 401 (or a 400 for a malformed entry) means the digits were
+        // wrong. Everything else used to say so too, and a student with the
+        // right number kept re-typing it against a retired link or an outage.
+        switch (e?.status) {
+          case 429:
+            this.error.set('too_many_attempts');
+            break;
+          case 400:
+          case 401:
+            this.error.set('wrong_number');
+            break;
+          case 404:
+            this.gated.set(null);
+            this.dropCache();
+            this.error.set('not_found');
+            break;
+          default:
+            this.error.set('unlock_failed');
+        }
       },
     });
   }
@@ -199,6 +239,14 @@ export class StudentPageComponent implements OnInit {
       localStorage.setItem(CACHE_PREFIX + this.token, JSON.stringify(p));
     } catch {
       // Private browsing or blocked storage: the page still works online.
+    }
+  }
+
+  private dropCache() {
+    try {
+      localStorage.removeItem(CACHE_PREFIX + this.token);
+    } catch {
+      // Blocked storage holds nothing to drop.
     }
   }
 

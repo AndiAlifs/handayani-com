@@ -44,6 +44,7 @@
     "STALE_NOTICE": "Data from your last visit — you're offline.",
     "TOO_MANY_ATTEMPTS": "Too many attempts. Try again in an hour.",
     "WRONG_NUMBER": "Number doesn't match. Try again.",
+    "UNLOCK_FAILED": "Couldn't open the page. Check your connection, then try again.",
     "NOT_FOUND": "This link is no longer valid. Please contact the office for a new one.",
     "NEXT_MEETING": "Meeting {{n}}",
     "MEETING": "Meeting {{n}}",
