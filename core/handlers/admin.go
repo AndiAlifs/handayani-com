@@ -103,7 +103,8 @@ func GetAllLeaveRequests(c *gin.Context) {
 			return
 		}
 
-		if result := database.DB.Preload("User").Where("user_id IN ?", userIDs).Order("created_at DESC").Find(&leaves); result.Error != nil {
+		// Not their own: a manager cannot decide it (decidesOwnRequest).
+		if result := database.DB.Preload("User").Where("user_id IN ? AND user_id <> ?", userIDs, userID).Order("created_at DESC").Find(&leaves); result.Error != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch leave requests"})
 			return
 		}
@@ -182,6 +183,10 @@ func UpdateLeaveStatus(c *gin.Context) {
 	}
 	if !managerScopesUser(userID, manager, leaveUser) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengubah cuti di luar kantor Anda"})
+		return
+	}
+	if decidesOwnRequest(userID, manager, leave.UserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": ownRequestError})
 		return
 	}
 
@@ -574,6 +579,18 @@ func DeleteEmployee(c *gin.Context) {
 // managerScopesUser reports whether the acting manager may manage the target
 // user: super admins can manage anyone; a regular manager only users assigned
 // to one of their offices. Mirrors the office-scoping used by the list handlers.
+// decidesOwnRequest is a regular manager acting on their own leave request
+// or clock-in. A manager may be given an office (a branch head is staff
+// there too) and manage that same office, so their own requests reached
+// their own approval list, and they could approve their own leave or their
+// own clock-in from outside the radius. The super admin has nobody above
+// them, so theirs stay theirs to decide.
+func decidesOwnRequest(managerID uint, manager models.User, ownerID uint) bool {
+	return !manager.IsSuperAdmin && ownerID == managerID
+}
+
+const ownRequestError = "Pengajuan Anda sendiri harus diputuskan oleh manajer lain."
+
 func managerScopesUser(managerID uint, manager models.User, target models.User) bool {
 	if manager.IsSuperAdmin {
 		return true
@@ -792,7 +809,8 @@ func GetPendingClockIns(c *gin.Context) {
 			return
 		}
 
-		if result := database.DB.Preload("User").Where("status = ? AND user_id IN ?", "pending", userIDs).Order("clock_in_time DESC").Find(&attendances); result.Error != nil {
+		// Not their own: a manager cannot decide it (decidesOwnRequest).
+		if result := database.DB.Preload("User").Where("status = ? AND user_id IN ? AND user_id <> ?", "pending", userIDs, userID).Order("clock_in_time DESC").Find(&attendances); result.Error != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch pending clock-ins"})
 			return
 		}
@@ -839,6 +857,10 @@ func UpdateClockInStatus(c *gin.Context) {
 	}
 	if !managerScopesUser(userID, manager, attendanceUser) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengubah absensi di luar kantor Anda"})
+		return
+	}
+	if decidesOwnRequest(userID, manager, attendance.UserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": ownRequestError})
 		return
 	}
 
