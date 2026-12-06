@@ -261,10 +261,14 @@ type NotificationSetting struct {
 
 // loadNotificationSettings merges every catalogue entry with its stored row.
 //
-// One query, not one per type: this runs on the dispatcher's tick.
-func loadNotificationSettings() map[string]NotificationSetting {
+// One query, not one per type. A failed read is returned: answered with the
+// catalogue alone, the screen showed every kind switched off with the
+// shipped wording, as if the manager's settings and templates were gone.
+func loadNotificationSettings() (map[string]NotificationSetting, error) {
 	rows := make([]models.NotificationSchedule, 0, len(NotificationCatalog))
-	database.DB.Find(&rows)
+	if err := database.DB.Find(&rows).Error; err != nil {
+		return nil, err
+	}
 	stored := make(map[string]models.NotificationSchedule, len(rows))
 	for _, r := range rows {
 		stored[r.NotificationType] = r
@@ -289,8 +293,10 @@ func loadNotificationSettings() map[string]NotificationSetting {
 		}
 		out[k.Type] = s
 	}
-	return out
+	return out, nil
 }
+
+const notificationsReadFailedText = "Gagal memuat pengaturan notifikasi"
 
 // notificationSetting returns one merged setting.
 func notificationSetting(notifyType string) (NotificationSetting, bool) {
@@ -315,7 +321,11 @@ func notificationSetting(notifyType string) (NotificationSetting, bool) {
 // ListNotifications returns the catalogue merged with stored settings, in
 // catalogue order.
 func ListNotifications(c *gin.Context) {
-	merged := loadNotificationSettings()
+	merged, err := loadNotificationSettings()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": notificationsReadFailedText})
+		return
+	}
 	out := make([]NotificationSetting, 0, len(NotificationCatalog))
 	for _, k := range NotificationCatalog {
 		out = append(out, merged[k.Type])

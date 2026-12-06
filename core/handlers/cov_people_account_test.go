@@ -221,7 +221,8 @@ func TestPplSessionDurationSetting(t *testing.T) {
 	pplExpect(t, put(`{"duration_hours":0}`, pplAs(super)), http.StatusBadRequest, "1-168 jam")
 	pplExpect(t, put(`{"duration_hours":169}`, pplAs(super)), http.StatusBadRequest, "")
 	pplExpect(t, put(`{"duration_hours":12}`, pplAs(mgr)), http.StatusForbidden, "Hanya super admin")
-	pplExpect(t, put(`{"duration_hours":12}`, pplGhost), http.StatusForbidden, "")
+	// A deleted account is a 401, as for every handler that reads the signed-in user (pass 38).
+	pplExpect(t, put(`{"duration_hours":12}`, pplGhost), http.StatusUnauthorized, "User tidak ditemukan")
 
 	pplExpect(t, put(`{"duration_hours":12}`, pplAs(super)), http.StatusOK, "")
 	if h := GetSessionDurationHours(); h != 12 {

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"math"
 	"net/http"
 	"strconv"
@@ -10,13 +11,24 @@ import (
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
+
+// settingsReadFailedText answers a failed read of the system settings. The
+// shipped defaults stand in only for a setting never saved: shown for a
+// failed read, the login-duration box read 24 hours while logins lasted
+// whatever was actually stored.
+const settingsReadFailedText = "Gagal memuat pengaturan"
 
 // GetSessionDuration returns the current session duration setting
 func GetSessionDuration(c *gin.Context) {
 	var setting models.SystemSettings
 	result := database.DB.Where("setting_key = ?", models.SettingSessionDurationHours).First(&setting)
 
+	if result.Error != nil && !errors.Is(result.Error, gorm.ErrRecordNotFound) {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": settingsReadFailedText})
+		return
+	}
 	if result.Error != nil {
 		// Return default value if not found
 		c.JSON(http.StatusOK, gin.H{
@@ -47,7 +59,10 @@ func UpdateSessionDuration(c *gin.Context) {
 	// Check if user is super admin
 	userID := c.MustGet("userID").(uint)
 	var user models.User
-	database.DB.First(&user, userID)
+	if err := database.DB.First(&user, userID).Error; err != nil {
+		answerCurrentUserReadError(c, err, "User tidak ditemukan")
+		return
+	}
 
 	if !user.IsSuperAdmin {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat mengubah pengaturan ini"})
@@ -87,7 +102,10 @@ func UpdateSessionDuration(c *gin.Context) {
 // GetSystemSettings returns all system settings (for manager dashboard)
 func GetSystemSettings(c *gin.Context) {
 	var settings []models.SystemSettings
-	database.DB.Find(&settings)
+	if err := database.DB.Find(&settings).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": settingsReadFailedText})
+		return
+	}
 
 	// Create a map for easier frontend consumption
 	settingsMap := make(map[string]string)
@@ -110,6 +128,10 @@ func GetSystemSettings(c *gin.Context) {
 func GetQuotaPresetsSetting(c *gin.Context) {
 	var setting models.SystemSettings
 	if err := database.DB.Where("setting_key = ?", models.SettingQuotaPresetOptions).First(&setting).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": settingsReadFailedText})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"setting_key":   models.SettingQuotaPresetOptions,
 			"setting_value": "8,10",
@@ -133,7 +155,10 @@ func UpdateQuotaPresets(c *gin.Context) {
 
 	userID := c.MustGet("userID").(uint)
 	var user models.User
-	database.DB.First(&user, userID)
+	if err := database.DB.First(&user, userID).Error; err != nil {
+		answerCurrentUserReadError(c, err, "User tidak ditemukan")
+		return
+	}
 
 	if !user.IsSuperAdmin {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat mengubah pengaturan ini"})
