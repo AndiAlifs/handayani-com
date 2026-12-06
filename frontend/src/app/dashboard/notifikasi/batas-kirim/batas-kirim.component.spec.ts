@@ -300,6 +300,35 @@ describe('BatasKirimComponent', () => {
       fixture.destroy();
     }));
 
+    it('a failed pause puts the switch back where the policy is', () => {
+      create();
+      const box = el().querySelector('.switch input') as HTMLInputElement;
+      expect(box.checked).toBeTrue();
+      api.updateSendPolicy.and.returnValue(throwError(() => ({ error: { error: 'Gagal menyimpan' } })));
+
+      box.click(); // the browser flips it before the save is even sent
+      fixture.detectChanges();
+
+      expect(c.error()).toBe('Gagal menyimpan');
+      expect(c.status()?.paused).toBeFalse();
+      expect(box.checked).withContext('the switch claims a pause that did not happen').toBeTrue();
+    });
+
+    it('pausing keeps the numbers being edited', fakeAsync(() => {
+      create();
+      c.draft!.maxPerDay = 25; // typed, not yet saved
+      api.updateSendPolicy.and.returnValue(of({}));
+      api.getSendPolicy.and.returnValue(of({ data: policy({ paused: true, hold: 'paused' }) }));
+
+      c.togglePause();
+
+      expect(c.status()?.paused).toBeTrue();
+      expect(c.draft?.paused).toBeTrue();
+      expect(c.draft?.maxPerDay).withContext('the pause re-read discarded an unsaved edit').toBe(25);
+      tick(2500);
+      fixture.destroy();
+    }));
+
     it('togglePause before the status loads does nothing', () => {
       api.getSendPolicy.and.returnValue(of({}));
       create();

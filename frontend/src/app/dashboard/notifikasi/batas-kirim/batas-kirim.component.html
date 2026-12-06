@@ -14,7 +14,7 @@
       <span class="pause-label">{{ status()?.paused ? 'Dijeda' : 'Aktif' }}</span>
       <label class="switch" aria-label="Jeda semua pengiriman">
         <input type="checkbox" [checked]="!status()?.paused"
-               [disabled]="saving() || loading()" (change)="togglePause()" />
+               [disabled]="saving() || loading()" (change)="togglePause($any($event.target))" />
         <span class="slider"></span>
       </label>
     </div>

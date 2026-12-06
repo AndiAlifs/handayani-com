@@ -131,6 +131,14 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
     };
   }
 
+  /** The status after a pause save, with the draft left as the manager has it. */
+  private applyPause(d: SendPolicyStatus | undefined) {
+    if (!d) return;
+    this.status.set(d);
+    if (this.draft) this.draft = { ...this.draft, paused: d.paused };
+    else this.apply(d);
+  }
+
   loadOptOuts() {
     this.api.listOptOuts().subscribe({
       next: (r: any) => this.optOuts.set(r?.data ?? []),
@@ -142,11 +150,15 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
     this.expanded.update(v => !v);
   }
 
-  /** Pause is saved on the spot: during an incident nobody wants to hunt for Save. */
-  togglePause() {
+  /**
+   * Pause is saved on the spot: during an incident nobody wants to hunt for
+   * Save. `box` is the switch itself: the browser flips it on click, and a
+   * failed save changes nothing Angular is bound to, so it is put back here.
+   */
+  togglePause(box?: HTMLInputElement) {
     const s = this.status();
     if (!s) return;
-    this.persist({ paused: !s.paused });
+    this.persist({ paused: !s.paused }, box);
   }
 
   save() {
@@ -160,7 +172,8 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
     this.draft = { ...this.draft, ...d, paused: this.draft.paused };
   }
 
-  private persist(patch: Partial<SendPolicy>) {
+  private persist(patch: Partial<SendPolicy>, box?: HTMLInputElement) {
+    const pauseOnly = Object.keys(patch).length === 1 && 'paused' in patch;
     this.saving.set(true);
     this.error.set('');
     this.api.updateSendPolicy(patch).subscribe({
@@ -170,11 +183,16 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
         setTimeout(() => this.saved.set(false), 2500);
         // Re-read rather than trusting the patch: the server owns validation
         // and the live counters, and only its answer reflects both.
-        this.api.getSendPolicy().subscribe({ next: (r: any) => this.apply(r?.data) });
+        // The pause switch saves one field: the re-read must not discard
+        // numbers the manager has typed but not saved yet.
+        this.api.getSendPolicy().subscribe({
+          next: (r: any) => pauseOnly ? this.applyPause(r?.data) : this.apply(r?.data),
+        });
       },
       error: (e) => {
         this.saving.set(false);
         this.error.set(e?.error?.error || 'Gagal menyimpan batas pengiriman.');
+        if (box) box.checked = !this.status()?.paused;
       },
     });
   }

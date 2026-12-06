@@ -15,6 +15,7 @@ package handlers
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"log"
 	"math/rand"
 	"sync"
@@ -25,6 +26,8 @@ import (
 	"handayani-core/models"
 	"handayani-core/observability"
 	"handayani-core/waha"
+
+	"gorm.io/gorm"
 )
 
 // Statuses this file owns, beyond the delivery ones WAHA reports.
@@ -118,10 +121,28 @@ func defaultSendPolicy() models.WhatsAppSendPolicy {
 // Not cached: it is one indexed row read at most once a second by the worker,
 // and a cache would mean a manager's "Pause" needed a restart to take effect —
 // exactly when they are least able to wait for one.
+//
+// A failed read also falls back to the defaults here, which suits only a
+// display (the send-paused gauge). Anything that acts on the policy uses
+// readSendPolicy: the defaults are unpaused, so the worker would send during a
+// manager's pause, and a save built on them would reset every tuned limit.
 func loadSendPolicy() models.WhatsAppSendPolicy {
+	p, err := readSendPolicy()
+	if err != nil {
+		return defaultSendPolicy()
+	}
+	return p
+}
+
+// readSendPolicy is loadSendPolicy that tells a failed read apart from no
+// row. No row is the defaults; a failed read is an error.
+func readSendPolicy() (models.WhatsAppSendPolicy, error) {
 	var p models.WhatsAppSendPolicy
 	if err := database.DB.First(&p, models.WhatsAppSendPolicyRowID).Error; err != nil {
-		return defaultSendPolicy()
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return defaultSendPolicy(), nil
+		}
+		return models.WhatsAppSendPolicy{}, err
 	}
 	// A row written before a field existed would read as 0, which
 	// evaluateSendPolicy treats as "no limit". Fall back per field so a
@@ -139,7 +160,7 @@ func loadSendPolicy() models.WhatsAppSendPolicy {
 	if p.MaxPerContactPerDay <= 0 {
 		p.MaxPerContactPerDay = d.MaxPerContactPerDay
 	}
-	return p
+	return p, nil
 }
 
 // jitteredGap is the spacing to enforce since the previous send.
@@ -273,7 +294,12 @@ func drainOnce(now time.Time) (wait time.Duration) {
 		}
 	}()
 
-	p := loadSendPolicy()
+	p, err := readSendPolicy()
+	if err != nil {
+		// Hold everything: the pause and the quiet hours live in this row.
+		log.Printf("[wa-queue] reading the send policy: %v", err)
+		return idleWait
+	}
 	gap := jitteredGap(p)
 
 	// Pace ATTEMPTS, before looking at the queue at all. Without this an

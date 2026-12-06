@@ -45,10 +45,19 @@ type sendPolicyStatus struct {
 	QuietActive bool       `json:"quietHoursActive"`
 }
 
+// sendPolicyReadFailedText answers a failed read of the policy row. Showing
+// the defaults instead would put them in the form, and the next save would
+// write them over the limits the manager had set.
+const sendPolicyReadFailedText = "Gagal memuat batas pengiriman"
+
 // GetSendPolicy returns the policy and the live queue picture.
 func GetSendPolicy(c *gin.Context) {
 	now := time.Now()
-	p := loadSendPolicy()
+	p, err := readSendPolicy()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": sendPolicyReadFailedText})
+		return
+	}
 	w := globalSendWindow(now)
 
 	st := sendPolicyStatus{
@@ -123,7 +132,13 @@ func UpdateSendPolicy(c *gin.Context) {
 		return
 	}
 
-	p := loadSendPolicy()
+	// The pause switch sends {paused} alone: every other field is what was
+	// read here, so a failed read must not stand in for the stored row.
+	p, err := readSendPolicy()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": sendPolicyReadFailedText})
+		return
+	}
 	p.ID = models.WhatsAppSendPolicyRowID
 
 	if in.Paused != nil {
