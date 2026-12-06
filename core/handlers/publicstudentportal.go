@@ -225,6 +225,9 @@ func applyPlannedMaterial(db *gorm.DB, session *models.StudentSession, student m
 		Order("start_time ASC").First(&plan).Error; err == nil {
 		session.MaterialID = plan.MaterialID
 		session.MaterialNote = plan.MaterialNote
+		// The lesson completeTodaysLesson is about to complete: its
+		// reservation moves onto the session until check-out deducts it.
+		session.ReservedQuota = PlanCommitmentFor(QuotaUnitIn(db, student), plan.StartTime, plan.EndTime)
 	}
 
 	// No explicit choice on the plan: fall back to the curriculum position.

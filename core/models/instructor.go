@@ -87,6 +87,13 @@ type StudentSession struct {
 	// started from their own page; only an instructor can ever close one,
 	// because check-out is what moves quota.
 	Source string `gorm:"type:varchar(16);check:chk_student_sessions_source,source IN ('instructor','student');default:'instructor'" json:"source"`
+
+	// ReservedQuota is what the lesson this session opened held on the
+	// calendar, in the student's quota unit, kept reserved while the session
+	// is open. Opening a session marks its lesson completed, which released
+	// that reservation, but the quota is only deducted at check-out: for the
+	// length of the lesson the student's hours were free to book twice.
+	ReservedQuota float64 `gorm:"default:0" json:"-"`
 }
 
 // LearningPlan is the schedule created by an instructor.

@@ -554,7 +554,7 @@ func TestStuInstructorUpdateLearningPlan(t *testing.T) {
 	ins := seedInstructor(t, db, "ins")
 	other := seedInstructor(t, db, "other")
 	s := seedStudent(t, db, "Ani", ins.ID, 10)
-	course := stuSeedCourse(t, db, "Mengemudi", "hours")
+	course := stuSeedCourse(t, db, "Mengemudi", models.QuotaUnitHours)
 	db.Model(&models.Student{}).Where("id = ?", s.ID).Update("course_id", course.ID)
 	materials := stuSeedCurriculum(t, db, course.ID, "Dasar", "Parkir")
 	p := stuSeedPlan(t, db, s.ID, ins.ID, 1, "09:00", "10:00", "planned")

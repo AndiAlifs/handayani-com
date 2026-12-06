@@ -149,5 +149,18 @@ func availableQuotaHoursIn(db *gorm.DB, student models.Student) (float64, error)
 	for _, p := range plans {
 		slots = append(slots, lessonSlot{StartTime: p.StartTime, EndTime: p.EndTime})
 	}
-	return availableQuota(QuotaUnitIn(db, student), student.RemainingQuotaHours, slots), nil
+	// A lesson in progress: its plan is already marked completed, but the
+	// quota is only deducted when the session closes, so what it reserved
+	// still counts (StudentSession.ReservedQuota).
+	var inProgress float64
+	if err := db.Model(&models.StudentSession{}).
+		Where("student_id = ? AND check_out_time IS NULL", student.ID).
+		Select("COALESCE(SUM(reserved_quota), 0)").Scan(&inProgress).Error; err != nil {
+		return 0, err
+	}
+	available := availableQuota(QuotaUnitIn(db, student), student.RemainingQuotaHours, slots) - inProgress
+	if available < 0 {
+		return 0, nil
+	}
+	return roundTo2(available), nil
 }
