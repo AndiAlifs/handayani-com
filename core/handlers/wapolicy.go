@@ -230,6 +230,11 @@ func DeleteOptOut(c *gin.Context) {
 // and updated.
 func recordOptOut(phone, source, note string) (models.WhatsAppOptOut, error) {
 	digits := digitsOnly(phone)
+	if digits == "" {
+		// A blank number on the list would suppress nothing; every caller
+		// that can meet one says so instead.
+		return models.WhatsAppOptOut{}, errors.New("opt-out needs a phone number")
+	}
 	who := ResolveContact(digits)
 	rec := models.WhatsAppOptOut{
 		PhoneNumber: digits,

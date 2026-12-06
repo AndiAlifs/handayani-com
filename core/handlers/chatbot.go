@@ -67,7 +67,29 @@ const (
 
 	optInAckText = "Terima kasih! Notifikasi otomatis untuk nomor ini sudah aktif kembali. " +
 		"Anda akan menerima pengingat jadwal, catatan instruktur, dan informasi kuota seperti biasa."
+
+	// keywordUnresolvedText answers a keyword that could not be applied
+	// because the sender's chat id carries no phone number.
+	keywordUnresolvedText = "Maaf, kami belum bisa mengenali nomor WhatsApp Anda secara otomatis, " +
+		"jadi permintaan ini belum kami proses. Silakan hubungi admin YPA Handayani " +
+		"dan sebutkan nomor WhatsApp Anda agar kami bantu."
 )
+
+// isDirectChat reports whether a chat id is a one-to-one chat. Groups
+// ("@g.us"), status posts ("status@broadcast") and channels ("@newsletter")
+// are not: nobody there is asking this number a question, and an answer sent
+// back to a broadcast id would go to everyone who can see it.
+func isDirectChat(chatID string) bool {
+	at := strings.LastIndexByte(chatID, '@')
+	if at < 0 {
+		return true
+	}
+	switch strings.ToLower(chatID[at:]) {
+	case "@g.us", "@broadcast", "@newsletter":
+		return false
+	}
+	return true
+}
 
 // sendKeywordAck confirms a keyword took effect. Panic-safe like the
 // dispatcher, because it also runs in a goroutine off the webhook.
@@ -84,8 +106,8 @@ func sendKeywordAck(ctx context.Context, chatID, text string) {
 }
 
 func replyToChatbotMessage(ctx context.Context, p whatsapp.MessagePayload) {
-	if strings.HasSuffix(p.From, "@g.us") {
-		return // groups are out of scope this phase
+	if !isDirectChat(p.From) {
+		return // groups, status posts and channels are out of scope
 	}
 
 	prefix := observability.TraceLogPrefix(ctx)

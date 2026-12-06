@@ -113,6 +113,15 @@ func WAWebhook(c *gin.Context) {
 		// so background replies join the webhook trace.
 		bgCtx := context.WithoutCancel(reqCtx)
 
+		// Keywords and the assistant answer one person in a one-to-one chat.
+		// A "stop" typed in a group, a status post or a channel is not that
+		// person asking us to stop: acting on it stored the group's id as an
+		// opt-out and posted the unsubscribe confirmation to the whole group.
+		// The message is still logged above.
+		if !isDirectChat(p.From) {
+			break
+		}
+
 		// Opt-out keywords come FIRST, before the assistant sees the message.
 		// Two reasons: "STOP" has to mean stop whether or not anything is
 		// answering, and running it through a model instead would reply with a
@@ -123,7 +132,18 @@ func WAWebhook(c *gin.Context) {
 		// The confirmation is sent on the chatbot context, which is exempt from
 		// the opt-out suppression — otherwise the acknowledgement that they have
 		// been unsubscribed would itself be blocked by the unsubscribe.
-		if optOut, optIn := classifyOptOutMessage(p.Body); optOut {
+		optOut, optIn := classifyOptOutMessage(p.Body)
+		if (optOut || optIn) && digitsOnly(p.From) == "" {
+			// An "@lid" sender carries no phone number, and the opt-out list
+			// is keyed by number. Storing it put a blank number on the list,
+			// which suppresses nothing, while the reply told the sender they
+			// were unsubscribed. Say we could not do it instead; the request
+			// stays in the log for a manager to act on by hand.
+			log.Printf("[whatsapp] %skeyword from a sender with no phone number; not applied", observability.TraceLogPrefix(reqCtx))
+			go sendKeywordAck(bgCtx, p.From, keywordUnresolvedText)
+			break
+		}
+		if optOut {
 			if _, err := recordOptOut(p.From, "keyword", strings.TrimSpace(p.Body)); err != nil {
 				log.Printf("[whatsapp] %sopt-out for %s failed: %v", observability.TraceLogPrefix(reqCtx), p.From, err)
 			}
