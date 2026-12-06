@@ -13,6 +13,7 @@ package handlers
 // is ChatEnabled, which gates the webhook's auto-reply.
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +24,7 @@ import (
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // Shipped defaults. The persona is deliberately the same voice as the welcome
@@ -56,12 +58,32 @@ func AIChatEnabled() bool {
 	return rec.ChatEnabled
 }
 
-// loadAIConfigRow reads the stored row, or a zero value when none exists.
+// loadAIConfigRow reads the stored row, or a zero value when none exists or
+// the read fails. Only for a reply's contact line, where the default is a
+// fine stand-in; the settings screen uses readAIConfigRow.
 func loadAIConfigRow() models.AIConfig {
-	var rec models.AIConfig
-	database.DB.First(&rec, models.AIConfigRowID)
+	rec, _ := readAIConfigRow()
 	return rec
 }
+
+// readAIConfigRow tells a failed read apart from no row. Taken for "no row",
+// a failed read put the defaults on the screen and, through the on/off
+// switch's one-field save, wrote an empty row over the stored API key,
+// persona, contact, model and address.
+func readAIConfigRow() (models.AIConfig, error) {
+	var rec models.AIConfig
+	err := database.DB.First(&rec, models.AIConfigRowID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.AIConfig{}, nil
+	}
+	if err != nil {
+		return models.AIConfig{}, err
+	}
+	return rec, nil
+}
+
+// aiConfigReadFailedText answers a failed read of the stored settings.
+const aiConfigReadFailedText = "Gagal memuat pengaturan asisten AI"
 
 // The provider used when neither the settings screen nor the environment
 // names one. The Python service ships the same two values; any
@@ -235,7 +257,11 @@ func aiConfigSource(rec models.AIConfig, env aiEnv, eff resolvedAIConfig) map[st
 
 // GetAIConfig reports the effective configuration.
 func GetAIConfig(c *gin.Context) {
-	rec := loadAIConfigRow()
+	rec, err := readAIConfigRow()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": aiConfigReadFailedText})
+		return
+	}
 	env := aiEnvFromOS()
 	eff := resolveAIConfig(rec, env)
 
@@ -289,7 +315,11 @@ func UpdateAIConfig(c *gin.Context) {
 	}
 
 	env := aiEnvFromOS()
-	rec := loadAIConfigRow()
+	rec, err := readAIConfigRow()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": aiConfigReadFailedText})
+		return
+	}
 	rec.ID = models.AIConfigRowID
 	before := resolveAIConfig(rec, env)
 

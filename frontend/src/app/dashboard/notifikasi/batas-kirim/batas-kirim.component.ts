@@ -322,9 +322,7 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
   /** Asked first: the number asked not to be messaged, and one misclick
    *  would put it back on every automated send. */
   removeOptOut(o: OptOut) {
-    if (!confirm(`Aktifkan lagi notifikasi ke ${this.contactLabel(o)} (${o.phoneNumber})?
-
-` +
+    if (!confirm(`Aktifkan lagi notifikasi ke ${this.contactLabel(o)} (${o.phoneNumber})?\n\n` +
       'Nomor ini pernah meminta berhenti menerima pesan.')) return;
     this.api.deleteOptOut(o.id).subscribe({
       next: () => {

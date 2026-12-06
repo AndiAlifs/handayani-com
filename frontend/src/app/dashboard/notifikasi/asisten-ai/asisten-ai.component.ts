@@ -133,11 +133,16 @@ export class AsistenAiComponent implements OnInit {
    * The switch is saved on the spot. Turning the assistant OFF is what a
    * manager does when it has said something wrong, and that must not be
    * waiting behind a Save button.
+   *
+   * `box` is the switch itself: the browser flips it on click, and a failed
+   * save changes nothing Angular is bound to, so it is put back here. A
+   * successful one updates the status only, leaving any persona or contact
+   * edit in progress where it is.
    */
-  toggleEnabled() {
+  toggleEnabled(box?: HTMLInputElement) {
     const c = this.cfg();
     if (!c) return;
-    this.persist({ chatEnabled: !c.chatEnabled });
+    this.persist({ chatEnabled: !c.chatEnabled }, box);
   }
 
   save() {
@@ -156,8 +161,12 @@ export class AsistenAiComponent implements OnInit {
     if (c) this.draftPersona = c.defaultPersona;
   }
 
-  /** Clears the stored row entirely, including the key. */
+  /** Clears the stored row entirely, including the key. Asked first: the key
+   *  is write-only, so whoever clicks this needs it at hand to undo it. */
   resetAll() {
+    if (!confirm('Kembalikan semua pengaturan asisten ke bawaan?\n\n' +
+      'API key yang tersimpan, persona, kontak, model dan alamat API akan dihapus. ' +
+      'Asisten berhenti membalas sampai API key dimasukkan lagi.')) return;
     this.saving.set(true);
     this.error.set('');
     this.api.resetAIConfig().subscribe({
@@ -173,8 +182,9 @@ export class AsistenAiComponent implements OnInit {
     });
   }
 
-  private persist(patch: Record<string, unknown>) {
+  private persist(patch: Record<string, unknown>, box?: HTMLInputElement) {
     if (this.saving()) return;
+    const switchOnly = Object.keys(patch).length === 1 && 'chatEnabled' in patch;
     this.saving.set(true);
     this.error.set('');
     this.api.updateAIConfig(patch).subscribe({
@@ -182,12 +192,14 @@ export class AsistenAiComponent implements OnInit {
         this.saving.set(false);
         // The server's answer is the truth: it validates, resolves env
         // fallbacks and decides whether the assistant is actually ready.
-        this.apply(r?.data);
+        if (switchOnly && r?.data) this.cfg.set(r.data);
+        else this.apply(r?.data);
         this.flashSaved();
       },
       error: (e) => {
         this.saving.set(false);
         this.error.set(e?.error?.error || 'Gagal menyimpan pengaturan asisten.');
+        if (box) box.checked = !!this.cfg()?.chatEnabled;
       },
     });
   }

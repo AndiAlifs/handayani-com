@@ -13,7 +13,7 @@
       <span class="ai-switch-label">{{ cfg()?.chatEnabled ? 'Aktif' : 'Nonaktif' }}</span>
       <label class="switch" aria-label="Aktifkan balas otomatis">
         <input type="checkbox" [checked]="cfg()?.chatEnabled"
-               [disabled]="saving() || loading()" (change)="toggleEnabled()" />
+               [disabled]="saving() || loading()" (change)="toggleEnabled($any($event.target))" />
         <span class="slider"></span>
       </label>
     </div>

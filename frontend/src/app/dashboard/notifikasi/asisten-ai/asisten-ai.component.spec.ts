@@ -40,6 +40,7 @@ describe('AsistenAiComponent', () => {
       'getAIConfig', 'updateAIConfig', 'resetAIConfig', 'testAIConfig',
     ]);
     api.getAIConfig.and.returnValue(of({ data: view() }));
+    spyOn(window, 'confirm').and.returnValue(true);
     TestBed.configureTestingModule({
       imports: [AsistenAiComponent],
       providers: [{ provide: AttendanceService, useValue: api }],
@@ -127,6 +128,32 @@ describe('AsistenAiComponent', () => {
       api.updateAIConfig.and.returnValue(of({ data: view() }));
       c.toggleEnabled();
       expect(api.updateAIConfig).toHaveBeenCalledOnceWith({ chatEnabled: true });
+      tick(2500);
+    }));
+
+    it('a failed switch puts the checkbox back where the setting is', () => {
+      create();
+      const box = el().querySelector('.switch input') as HTMLInputElement;
+      expect(box.checked).toBeTrue();
+      api.updateAIConfig.and.returnValue(throwError(() => ({ error: { error: 'Gagal menyimpan' } })));
+
+      box.click();
+      fixture.detectChanges();
+
+      expect(c.error()).toBe('Gagal menyimpan');
+      expect(c.cfg()?.chatEnabled).toBeTrue();
+      expect(box.checked).withContext('the switch claims the assistant is off').toBeTrue();
+    });
+
+    it('switching keeps a persona being edited', fakeAsync(() => {
+      create();
+      c.draftPersona = 'Kamu Yani, versi baru.'; // typed, not yet saved
+      api.updateAIConfig.and.returnValue(of({ data: view({ chatEnabled: false }) }));
+
+      c.toggleEnabled();
+
+      expect(c.cfg()?.chatEnabled).toBeFalse();
+      expect(c.draftPersona).withContext('the switch discarded an unsaved edit').toBe('Kamu Yani, versi baru.');
       tick(2500);
     }));
 
@@ -350,6 +377,14 @@ describe('AsistenAiComponent', () => {
       tick(2500);
       expect(c.saved()).toBeFalse();
     }));
+
+    it('asks first: it deletes the stored API key too', () => {
+      create();
+      (window.confirm as jasmine.Spy).and.returnValue(false);
+      c.resetAll();
+      expect(window.confirm).toHaveBeenCalledWith(jasmine.stringMatching('API key'));
+      expect(api.resetAIConfig).not.toHaveBeenCalled();
+    });
 
     it('marks itself as saving while in flight', () => {
       create();
