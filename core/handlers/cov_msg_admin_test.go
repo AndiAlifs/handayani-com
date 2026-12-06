@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"handayani-core/models"
@@ -182,14 +183,15 @@ func TestMsgSendTestMessageNormalisesPunctuatedNumber(t *testing.T) {
 	}
 }
 
-// A message that could not even be queued is a 502, not a silent success.
+// A message that could not even be queued is an error naming that, not a
+// silent success.
 func TestMsgSendTestMessageReportsQueueFailure(t *testing.T) {
 	db := msgDB(t)
 	msgFailOn(t, db, "create", "whats_app_message_logs")
 
 	w := callHandler(t, SendTestMessage, http.MethodPost, "/send", "/send",
-		`{"phone":"0812345","text":"hi"}`, msgManager)
-	if w.Code != http.StatusBadGateway || decodeJSON(t, w)["error"] != "send failed" {
+		`{"phone":"081234567890","text":"hi"}`, msgManager)
+	if w.Code != http.StatusInternalServerError || !strings.Contains(decodeJSON(t, w)["error"].(string), "antrean") {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 }

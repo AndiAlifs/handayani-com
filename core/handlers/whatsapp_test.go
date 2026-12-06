@@ -124,7 +124,7 @@ func TestSendTestMessageQueuesWithoutCallingWAHA(t *testing.T) {
 	openPolicy(t)
 	calls := fakeWAHA(t, okSend)
 
-	if w := postSendTest(t, `{"phone":"0812-345","text":"hi"}`); w.Code != http.StatusOK {
+	if w := postSendTest(t, `{"phone":"0812-3456-7890","text":"hi"}`); w.Code != http.StatusOK {
 		t.Fatalf("status = %d body %s", w.Code, w.Body.String())
 	}
 	if n := atomic.LoadInt32(calls); n != 0 {
@@ -132,7 +132,7 @@ func TestSendTestMessageQueuesWithoutCallingWAHA(t *testing.T) {
 	}
 
 	got := lastLog(t)
-	if got.Status != statusQueued || got.PhoneNumber != "62812345" {
+	if got.Status != statusQueued || got.PhoneNumber != "6281234567890" {
 		t.Fatalf("log = %+v", got)
 	}
 	if got.ScheduledAt == nil {

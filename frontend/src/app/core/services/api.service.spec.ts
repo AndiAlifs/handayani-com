@@ -314,10 +314,11 @@ describe('ApiService', () => {
       expect(r.values).toEqual([{ id: 3 } as any]);
     });
 
-    it('returns null when the test message fails', () => {
+    it('propagates a failed test message, so the screen can say why', () => {
       const r = record(api.sendTestMessage('62812', 'halo'));
       http.expectOne(`${BASE}/api/admin/whatsapp/send-test`).flush(null, SERVER_ERROR);
-      expect(r.values).toEqual([null]);
+      expect(r.values).toEqual([]);
+      expect(r.error?.status).toBe(500);
     });
   });
 

@@ -329,10 +329,9 @@ export class ApiService {
     return this.http.get(`${this.baseUrl}/api/admin/whatsapp/qr`, { responseType: 'blob' });
   }
 
-  sendTestMessage(phone: string, text: string): Observable<WhatsAppMessage | null> {
-    return this.http.post<WhatsAppMessage>(`${this.baseUrl}/api/admin/whatsapp/send-test`, { phone, text }).pipe(
-      catchError(() => of(null))
-    );
+  /** A write: no fallback, so the screen can say why it failed. */
+  sendTestMessage(phone: string, text: string): Observable<WhatsAppMessage> {
+    return this.http.post<WhatsAppMessage>(`${this.baseUrl}/api/admin/whatsapp/send-test`, { phone, text });
   }
 
   /**

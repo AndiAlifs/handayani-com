@@ -53,7 +53,8 @@ export const CONTACT_TYPE_LABELS: Record<WhatsAppContactType, string> = {
   unknown: 'Tidak dikenal',
 };
 
-export type WhatsAppMessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
+/** queued: waiting for the send policy; blocked: not sent, the number opted out. */
+export type WhatsAppMessageStatus = 'queued' | 'blocked' | 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 export type WhatsAppMessageDirection = 'inbound' | 'outbound';
 
 /** Message-log query. Empty string on any field means "do not filter by it". */

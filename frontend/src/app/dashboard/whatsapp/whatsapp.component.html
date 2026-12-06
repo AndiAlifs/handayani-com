@@ -160,6 +160,9 @@
       </select>
       <select class="wa-input" [(ngModel)]="filter.status" (ngModelChange)="onFilterPicked()" aria-label="Status">
         <option value="">Semua status</option>
+        <!-- Not gone out yet: waiting for the send policy, or suppressed by an opt-out. -->
+        <option value="queued">queued</option>
+        <option value="blocked">blocked</option>
         <option value="pending">pending</option>
         <option value="sent">sent</option>
         <option value="delivered">delivered</option>

@@ -123,11 +123,21 @@ func SendTestMessage(c *gin.Context) {
 		return
 	}
 	phone := waha.NormalizePhone(req.Phone)
+	// A number has 10 to 15 digits with its country code. Anything else used
+	// to be queued as typed: a long one overflowed phone_number (varchar 24)
+	// and came back as "send failed", which the screen read as WAHA being
+	// down; a short one was queued for a chat that cannot exist.
+	if n := len(phone); n < 10 || n > 15 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp tidak valid (10–15 digit dengan kode negara)"})
+		return
+	}
 	chatID := phone + "@c.us"
 	rec, err := SendAndLog(chatID, req.Text, ContextManual, nil)
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "send failed", "id": rec.ID})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pesan gagal dimasukkan ke antrean. Coba lagi."})
 		return
 	}
+	// Queued, not sent: the worker delivers it under the send policy, so it
+	// may wait out quiet hours or a pause. The row's status says which.
 	c.JSON(http.StatusOK, rec)
 }

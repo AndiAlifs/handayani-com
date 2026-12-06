@@ -611,9 +611,9 @@ describe('WhatsappComponent', () => {
       expect(api.sendTestMessage).not.toHaveBeenCalled();
     });
 
-    it('sends, reports success, clears the text (keeps the number) and reloads the log', () => {
+    it('sends, says it is queued, clears the text (keeps the number) and reloads the log', () => {
       create();
-      const pending = new Subject<WhatsAppMessage | null>();
+      const pending = new Subject<WhatsAppMessage>();
       api.sendTestMessage.and.returnValue(pending.asObservable());
       c.testPhone = '08111';
       c.testText = 'tes';
@@ -625,24 +625,48 @@ describe('WhatsappComponent', () => {
       expect(api.sendTestMessage).toHaveBeenCalledOnceWith('08111', 'tes');
 
       api.getMessageLog.calls.reset();
-      pending.next(msg(50));
+      pending.next(msg(50, { status: 'queued' }));
       fixture.detectChanges();
       expect(c.sending).toBeFalse();
-      expect(c.sendNotice).toBe('Pesan terkirim.');
+      // Queued, not sent: it may wait out quiet hours.
+      expect(c.sendNotice).toContain('antrean');
+      expect(c.sendNotice).not.toContain('terkirim');
       expect(c.testText).toBe('');
       expect(c.testPhone).toBe('08111');
       expect(api.getMessageLog).toHaveBeenCalledTimes(1);
-      expect(text(fixture)).toContain('Pesan terkirim.');
+      expect(text(fixture)).toContain('antrean');
     });
 
-    it('reports a failure when the API answers null', () => {
+    it('a failure keeps the typed message and shows the gateway\'s reason', () => {
       create();
-      api.sendTestMessage.and.returnValue(of(null));
+      api.sendTestMessage.and.returnValue(throwError(() => ({
+        status: 400, error: { error: 'Nomor WhatsApp tidak valid (10–15 digit dengan kode negara)' },
+      })));
+      c.testPhone = '08111';
+      c.testText = 'tes panjang yang sudah diketik';
+      c.sendTest();
+      expect(c.sending).toBeFalse();
+      expect(c.sendNotice).toContain('Nomor WhatsApp tidak valid');
+      expect(c.testText).toBe('tes panjang yang sudah diketik');
+    });
+
+    it('a failure with no reason from the gateway says so plainly', () => {
+      create();
+      api.sendTestMessage.and.returnValue(throwError(() => ({ status: 0 })));
       c.testPhone = '08111';
       c.testText = 'tes';
       c.sendTest();
-      expect(c.sendNotice).toBe('Gagal mengirim — periksa koneksi WAHA.');
+      expect(c.sendNotice).toBe('Gagal mengirim pesan. Coba lagi.');
+      expect(c.testText).toBe('tes');
     });
+  });
+
+  it('the status filter offers queued and blocked, the messages that have not gone out', () => {
+    create();
+    const select = fixture.nativeElement.querySelector('select[aria-label="Status"]') as HTMLSelectElement;
+    const values = Array.from(select.options).map(o => o.value);
+    expect(values).toContain('queued');
+    expect(values).toContain('blocked');
   });
 
   describe('connection settings', () => {

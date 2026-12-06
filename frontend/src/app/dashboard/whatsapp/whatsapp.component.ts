@@ -293,11 +293,21 @@ export class WhatsappComponent implements OnInit, OnDestroy {
     if (!this.testPhone || !this.testText) return;
     this.sending = true;
     this.sendNotice = '';
-    this.api.sendTestMessage(this.testPhone, this.testText).subscribe(res => {
-      this.sending = false;
-      this.sendNotice = res ? 'Pesan terkirim.' : 'Gagal mengirim — periksa koneksi WAHA.';
-      this.testText = '';
-      this.loadMessages();
+    // The gateway queues the message; the worker sends it under the send
+    // policy, so it may wait out quiet hours. "Terkirim" (sent) claimed more
+    // than that. A failure keeps the text, so nothing typed is lost, and
+    // shows the gateway's reason (an invalid number is not WAHA being down).
+    this.api.sendTestMessage(this.testPhone, this.testText).subscribe({
+      next: () => {
+        this.sending = false;
+        this.sendNotice = 'Pesan masuk antrean pengiriman. Statusnya tampil di log pesan.';
+        this.testText = '';
+        this.loadMessages();
+      },
+      error: e => {
+        this.sending = false;
+        this.sendNotice = e?.error?.error || 'Gagal mengirim pesan. Coba lagi.';
+      },
     });
   }
 
