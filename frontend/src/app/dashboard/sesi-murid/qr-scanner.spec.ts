@@ -208,6 +208,47 @@ describe('qr-scanner', () => {
         expect(track.stop).toHaveBeenCalledTimes(1);
       });
 
+      // The camera prompt can sit open for as long as the instructor takes to
+      // answer it. Leaving the screen (or pressing Batal) meanwhile calls
+      // stop() before there is a stream to stop; the stream that arrives
+      // afterwards used to stay live, camera light on, on a screen that had
+      // moved on.
+      it('stop() while the camera is still starting releases it when it arrives', async () => {
+        let grant!: (s: any) => void;
+        gum.and.returnValue(new Promise(r => (grant = r)));
+        const s = new QrScanner();
+        const starting = s.start(video, () => {});
+
+        s.stop();
+        grant(stream);
+        await starting;
+
+        expect(track.stop).toHaveBeenCalledTimes(1);
+        expect(video.play).not.toHaveBeenCalled();
+        expect(frames.length).toBe(0);
+      });
+
+      it('a start overtaken by stop() and a new start leaves the new camera alone', async () => {
+        let grantFirst!: (s: any) => void;
+        const oldTrack = { stop: jasmine.createSpy('old.stop') };
+        gum.and.returnValues(new Promise(r => (grantFirst = r)), Promise.resolve(stream));
+        const onCode = jasmine.createSpy('onCode');
+        const s = new QrScanner();
+
+        const first = s.start(video, onCode);
+        s.stop();
+        await s.start(video, onCode);
+        grantFirst({ getTracks: () => [oldTrack] });
+        await first;
+
+        expect(oldTrack.stop).toHaveBeenCalledTimes(1);
+        expect(track.stop).not.toHaveBeenCalled();
+        expect(video.srcObject).toBe(stream);
+        detect.and.resolveTo([{ rawValue: 'NEW' }]);
+        await runFrame();
+        expect(onCode).toHaveBeenCalledOnceWith('NEW');
+      });
+
       it('restarting after stop() scans again', async () => {
         const onCode = jasmine.createSpy('onCode');
         const s = new QrScanner();

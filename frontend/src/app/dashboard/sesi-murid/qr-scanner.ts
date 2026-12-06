@@ -38,17 +38,30 @@ export class QrScanner {
   private stream: MediaStream | null = null;
   private raf = 0;
   private stopped = false;
+  /** Bumped by every start() and stop(), so a start that was still waiting
+   *  for the camera can tell it has been overtaken. */
+  private generation = 0;
 
   async start(video: HTMLVideoElement, onCode: (code: string) => void): Promise<void> {
+    const gen = ++this.generation;
     this.stopped = false;
     if (!navigator.mediaDevices?.getUserMedia) {
       throw { name: 'TypeError' };
     }
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'environment' },
     });
-    video.srcObject = this.stream;
+    // The permission prompt can stay open indefinitely. A stop() (leaving the
+    // screen, Batal) or a newer start() in the meantime found no stream to
+    // release, so this one would have stayed live with the camera light on.
+    if (gen !== this.generation) {
+      stream.getTracks().forEach(t => t.stop());
+      return;
+    }
+    this.stream = stream;
+    video.srcObject = stream;
     await video.play();
+    if (gen !== this.generation) return; // stop() has already released it
 
     if (hasNativeBarcodeDetector()) {
       const detector = new (window as any).BarcodeDetector({ formats: ['qr_code'] });
@@ -70,6 +83,7 @@ export class QrScanner {
     }
 
     const jsQR = (await import('jsqr')).default;
+    if (gen !== this.generation) return;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d')!;
     const tick = () => {
@@ -95,6 +109,7 @@ export class QrScanner {
    * indicator stays lit and the battery drains.
    */
   stop(): void {
+    this.generation++;
     this.stopped = true;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
