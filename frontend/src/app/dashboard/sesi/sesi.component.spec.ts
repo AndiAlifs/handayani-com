@@ -222,6 +222,24 @@ describe('SesiComponent', () => {
     expect(c.newNotes).toBe('Sudah lancar');
   });
 
+  it('submitNotes shows why a failed analysis did not save and keeps the notes', () => {
+    create();
+    api.analyzeSession.and.returnValue(throwError(() => ({ status: 403, error: { detail: 'Not your session' } })));
+    c.selectSession(c.sessions[0]);
+    c.newNotes = 'Sudah lancar';
+    c.submitNotes();
+    fixture.detectChanges();
+    expect(c.isAnalyzing).toBeFalse();
+    expect(c.analyzeError).toBe('Not your session');
+    expect(c.newNotes).toBe('Sudah lancar');
+    expect(c.selectedSession!.aiAnalysis).toEqual(c.sessions[0].aiAnalysis);
+    expect(text()).toContain('Not your session');
+
+    api.analyzeSession.and.returnValue(throwError(() => ({ status: 0 })));
+    c.submitNotes();
+    expect(c.analyzeError).toBe('Gagal menganalisis catatan. Coba lagi.');
+  });
+
   it('submitNotes tolerates a result that is not in the list and has no notes', () => {
     create();
     api.analyzeSession.and.returnValue(of(session({ id: 99, status: 'completed', rawNotes: undefined })));

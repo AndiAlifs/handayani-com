@@ -36,6 +36,7 @@
       <button class="wa-btn danger" (click)="logout()" [disabled]="busy">Logout</button>
       <button class="wa-btn ghost" (click)="loadStatus()" [disabled]="busy">Refresh</button>
     </div>
+    @if (actionError) { <p class="wa-notice error">{{ actionError }}</p> }
   </section>
 
   <!-- QR pairing -->
@@ -182,8 +183,11 @@
       </button>
     }
 
+    @if (logError) { <p class="wa-notice error">{{ logError }}</p> }
     @if (messages.length === 0) {
-      <p class="wa-muted">{{ hasActiveFilter() ? 'Tidak ada pesan yang cocok.' : 'Belum ada pesan.' }}</p>
+      @if (!logError) {
+        <p class="wa-muted">{{ hasActiveFilter() ? 'Tidak ada pesan yang cocok.' : 'Belum ada pesan.' }}</p>
+      }
     } @else {
       <table class="wa-table">
         <thead>

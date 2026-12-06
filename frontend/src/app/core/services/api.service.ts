@@ -23,8 +23,7 @@ import {
   MOCK_MECHANISMS,
   MOCK_STUDENTS_CRM,
   MOCK_SESSIONS,
-  MOCK_WHATSAPP_STATUS,
-  MOCK_WHATSAPP_MESSAGES
+  MOCK_WHATSAPP_STATUS
 } from './mock-data';
 import { environment } from '../../../environments/environment';
 
@@ -285,17 +284,21 @@ export class ApiService {
   }
 
   /**
-   * Sends raw instructor notes for AI analysis. On HTTP error (backend down)
-   * falls back to a locally-computed mock analysis so the demo keeps working.
+   * Sends raw instructor notes for AI analysis. No fallback: the endpoint
+   * writes the notes, the status and the analysis, so a locally invented
+   * analysis made a failed save (the AI service down, or a 403 for another
+   * instructor's session) look done, and it vanished on reload.
    */
   analyzeSession(session: Session, rawNotes: string): Observable<Session> {
-    return this.http.post<Session>(`${this.baseUrl}/api/sessions/${session.id}/analyze`, { rawNotes }).pipe(
-      catchError(() => of(this.mockAnalyze(session, rawNotes)))
-    );
+    return this.http.post<Session>(`${this.baseUrl}/api/sessions/${session.id}/analyze`, { rawNotes });
   }
 
   // ──────────────────────────────────────────
   // WHATSAPP (WAHA) — manager-only admin
+  //
+  // The session actions (start/stop/restart/logout) have no fallback: a
+  // failed one used to come back as the bundled "STOPPED" status, so a failed
+  // logout looked like it had worked. The screen shows the error instead.
   // ──────────────────────────────────────────
   getWhatsAppStatus(): Observable<WhatsAppStatus> {
     return this.http.get<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/status`).pipe(
@@ -304,27 +307,19 @@ export class ApiService {
   }
 
   startWhatsApp(): Observable<WhatsAppStatus> {
-    return this.http.post<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/start`, {}).pipe(
-      catchError(() => of(MOCK_WHATSAPP_STATUS))
-    );
+    return this.http.post<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/start`, {});
   }
 
   stopWhatsApp(): Observable<WhatsAppStatus> {
-    return this.http.post<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/stop`, {}).pipe(
-      catchError(() => of(MOCK_WHATSAPP_STATUS))
-    );
+    return this.http.post<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/stop`, {});
   }
 
   restartWhatsApp(): Observable<WhatsAppStatus> {
-    return this.http.post<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/restart`, {}).pipe(
-      catchError(() => of(MOCK_WHATSAPP_STATUS))
-    );
+    return this.http.post<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/restart`, {});
   }
 
   logoutWhatsApp(): Observable<WhatsAppStatus> {
-    return this.http.post<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/logout`, {}).pipe(
-      catchError(() => of(MOCK_WHATSAPP_STATUS))
-    );
+    return this.http.post<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/logout`, {});
   }
 
   /** QR image for pairing. Binary — no mock fallback (the UI hides it when offline). */
@@ -354,9 +349,9 @@ export class ApiService {
     if (page?.before) params = params.set('before', String(page.before));
     if (page?.limit) params = params.set('limit', String(page.limit));
 
-    return this.http
-      .get<WhatsAppMessage[]>(`${this.baseUrl}/api/admin/whatsapp/messages`, { params })
-      .pipe(catchError(() => of(MOCK_WHATSAPP_MESSAGES)));
+    // No fallback: an empty bundled log read as "Belum ada pesan" when the
+    // gateway was down, hiding that the log could not be loaded at all.
+    return this.http.get<WhatsAppMessage[]>(`${this.baseUrl}/api/admin/whatsapp/messages`, { params });
   }
 
   // ──────────────────────────────────────────
@@ -385,22 +380,5 @@ export class ApiService {
   /** Probes a candidate configuration without saving it. */
   testWhatsAppConfig(input: WhatsAppConfigInput): Observable<WhatsAppConfigTest> {
     return this.http.post<WhatsAppConfigTest>(`${this.baseUrl}/api/admin/whatsapp/config/test`, input);
-  }
-
-  private mockAnalyze(session: Session, rawNotes: string): Session {
-    const nearEnd = session.sessionNumber >= session.totalSessions - 2;
-    return {
-      ...session,
-      rawNotes,
-      status: 'completed',
-      aiAnalysis: {
-        strengths: ['Kontrol kemudi dasar', 'Kepatuhan instruksi'],
-        weaknesses: ['Perlu perbaikan pada saat parkir', 'Masih ragu saat perpindahan gigi'],
-        recommendedNextFocus: 'Fokus pada teknik parkir paralel dan mundur di area sempit.',
-        upsellRecommendation: nearEnd
-          ? 'Siswa hampir menyelesaikan paket namun masih ada kekurangan teknis. Tawarkan paket top-up 3 sesi tambahan.'
-          : undefined
-      }
-    };
   }
 }

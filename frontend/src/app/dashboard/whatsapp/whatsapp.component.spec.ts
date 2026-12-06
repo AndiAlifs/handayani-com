@@ -473,6 +473,27 @@ describe('WhatsappComponent', () => {
       });
     }
 
+    it('a failed action shows the error and re-reads the real status', () => {
+      create();
+      api.logoutWhatsApp.and.returnValue(throwError(() => ({ status: 502, error: { error: 'WAHA tidak dapat dihubungi' } })));
+      api.getWhatsAppStatus.calls.reset();
+      c.logout();
+      fixture.detectChanges();
+      expect(c.busy).toBeFalse();
+      expect(c.actionError).toBe('WAHA tidak dapat dihubungi');
+      expect(api.getWhatsAppStatus).toHaveBeenCalledTimes(1);
+      expect(c.status?.status).toBe('WORKING');
+      expect(text(fixture)).toContain('WAHA tidak dapat dihubungi');
+    });
+
+    it('a log that cannot be read says so instead of "Belum ada pesan"', () => {
+      api.getMessageLog.and.returnValue(throwError(() => ({ status: 500 })));
+      create();
+      expect(c.logError).toContain('Gagal memuat log pesan');
+      expect(text(fixture)).toContain('Gagal memuat log pesan');
+      expect(text(fixture)).not.toContain('Belum ada pesan');
+    });
+
     it('buttons are disabled while an action is in flight', () => {
       create();
       const pending = new Subject<WhatsAppStatus>();
@@ -884,7 +905,7 @@ describe('WhatsappComponent with the real ApiService (fallback contract)', () =>
     else cfgReq.flush(config());
   }
 
-  it('gateway down: status and log fall back, the settings show an error instead of invented values', () => {
+  it('gateway down: the status falls back; the log and the settings show an error instead of invented values', () => {
     flushInitial({ configFails: true });
     fixture.detectChanges();
 
@@ -894,7 +915,8 @@ describe('WhatsappComponent with the real ApiService (fallback contract)', () =>
     expect(c.configError).toBe('Gagal memuat pengaturan koneksi.');
     const t = text(fixture);
     expect(t).toContain('🔴 Terputus');
-    expect(t).toContain('Belum ada pesan.');
+    expect(t).toContain('Gagal memuat log pesan.');
+    expect(t).not.toContain('Belum ada pesan.');
     expect(t).toContain('Gagal memuat pengaturan koneksi.');
   });
 

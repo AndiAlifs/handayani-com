@@ -32,6 +32,8 @@ export class SesiComponent implements OnInit {
   selectedSession: Session | null = null;
   newNotes = '';
   isAnalyzing = false;
+  /** Why the last analysis did not save; shown above the modal footer. */
+  analyzeError = '';
 
   // ── Create / edit (manager only) ─────────────
   // The gateway has had POST/PUT/DELETE /api/sessions since the FastAPI
@@ -256,12 +258,21 @@ export class SesiComponent implements OnInit {
     if (!this.selectedSession || !this.newNotes.trim()) return;
 
     this.isAnalyzing = true;
-    this.api.analyzeSession(this.selectedSession, this.newNotes).subscribe(updated => {
-      const idx = this.sessions.findIndex(s => s.id === updated.id);
-      if (idx !== -1) this.sessions[idx] = updated;
-      this.selectedSession = updated;
-      this.newNotes = updated.rawNotes || '';
-      this.isAnalyzing = false;
+    this.analyzeError = '';
+    this.api.analyzeSession(this.selectedSession, this.newNotes).subscribe({
+      next: updated => {
+        const idx = this.sessions.findIndex(s => s.id === updated.id);
+        if (idx !== -1) this.sessions[idx] = updated;
+        this.selectedSession = updated;
+        this.newNotes = updated.rawNotes || '';
+        this.isAnalyzing = false;
+      },
+      // The notes stay in the box so nothing typed is lost. The gateway
+      // answers { error }, the AI service (a 403) { detail }.
+      error: e => {
+        this.isAnalyzing = false;
+        this.analyzeError = e?.error?.error || e?.error?.detail || 'Gagal menganalisis catatan. Coba lagi.';
+      },
     });
   }
 }

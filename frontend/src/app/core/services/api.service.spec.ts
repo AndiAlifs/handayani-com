@@ -10,7 +10,6 @@ import {
   MOCK_MECHANISMS,
   MOCK_SESSIONS,
   MOCK_STUDENTS_CRM,
-  MOCK_WHATSAPP_MESSAGES,
   MOCK_WHATSAPP_STATUS,
 } from './mock-data';
 import { Course } from '../models/course.model';
@@ -246,20 +245,13 @@ describe('ApiService', () => {
       expect(r.values[0].status).toBe('completed');
     });
 
-    it('falls back to a local analysis with no upsell early in the package', () => {
+    // It writes the notes and the analysis, so a failure must not be dressed
+    // up as an invented result.
+    it('propagates a failure instead of inventing an analysis', () => {
       const r = record(api.analyzeSession(session, 'catatan'));
       http.expectOne(`${BASE}/api/sessions/5/analyze`).flush(null, SERVER_ERROR);
-      const s = r.values[0];
-      expect(s.rawNotes).toBe('catatan');
-      expect(s.status).toBe('completed');
-      expect(s.aiAnalysis?.strengths.length).toBeGreaterThan(0);
-      expect(s.aiAnalysis?.upsellRecommendation).toBeUndefined();
-    });
-
-    it('recommends a top-up in the local analysis near the end of the package', () => {
-      const r = record(api.analyzeSession({ ...session, sessionNumber: 8 }, 'catatan'));
-      http.expectOne(`${BASE}/api/sessions/5/analyze`).flush(null, SERVER_ERROR);
-      expect(r.values[0].aiAnalysis?.upsellRecommendation).toContain('top-up');
+      expect(r.values).toEqual([]);
+      expect(r.error?.status).toBe(500);
     });
   });
 
@@ -282,11 +274,21 @@ describe('ApiService', () => {
         expect(r.values).toEqual([{ status: 'WORKING' }]);
       });
 
-      it(`${name} falls back to the offline status`, () => {
-        const r = record(call());
-        http.expectOne(`${BASE}${path}`).flush(null, SERVER_ERROR);
-        expect(r.values).toEqual([MOCK_WHATSAPP_STATUS]);
-      });
+      // Only the status read falls back; a failed action must say so.
+      if (name === 'getWhatsAppStatus') {
+        it(`${name} falls back to the offline status`, () => {
+          const r = record(call());
+          http.expectOne(`${BASE}${path}`).flush(null, SERVER_ERROR);
+          expect(r.values).toEqual([MOCK_WHATSAPP_STATUS]);
+        });
+      } else {
+        it(`${name} propagates a failure`, () => {
+          const r = record(call());
+          http.expectOne(`${BASE}${path}`).flush(null, SERVER_ERROR);
+          expect(r.values).toEqual([]);
+          expect(r.error?.status).toBe(500);
+        });
+      }
     }
 
     it('fetches the pairing QR as a blob with no fallback', () => {
@@ -348,10 +350,11 @@ describe('ApiService', () => {
       req.flush([]);
     });
 
-    it('falls back to the bundled (empty) log', () => {
+    it('propagates a failure rather than showing an empty log', () => {
       const r = record(api.getMessageLog());
       http.expectOne(r2 => r2.url === `${BASE}/api/admin/whatsapp/messages`).flush(null, SERVER_ERROR);
-      expect(r.values).toEqual([MOCK_WHATSAPP_MESSAGES]);
+      expect(r.values).toEqual([]);
+      expect(r.error?.status).toBe(500);
     });
   });
 

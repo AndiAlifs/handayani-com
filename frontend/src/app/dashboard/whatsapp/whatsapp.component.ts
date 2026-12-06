@@ -62,6 +62,10 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   testText = '';
   sending = false;
   sendNotice = '';
+  /** A failed start/stop/restart/logout. */
+  actionError = '';
+  /** The message log could not be read (as opposed to being empty). */
+  logError = '';
   busy = false;
 
   // Connection settings
@@ -140,9 +144,17 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   private reloadMessages() {
     this.hiddenNew = 0;
     this.expandedId = null;
-    this.api.getMessageLog(this.filter, { limit: this.pageSize }).subscribe(m => {
-      this.messages = m;
-      this.hasMore = m.length === this.pageSize;
+    this.logError = '';
+    this.api.getMessageLog(this.filter, { limit: this.pageSize }).subscribe({
+      next: m => {
+        this.messages = m;
+        this.hasMore = m.length === this.pageSize;
+      },
+      error: () => {
+        this.messages = [];
+        this.hasMore = false;
+        this.logError = 'Gagal memuat log pesan. Coba Refresh.';
+      },
     });
   }
 
@@ -151,10 +163,17 @@ export class WhatsappComponent implements OnInit, OnDestroy {
     if (!oldest || this.loadingMore) return;
     this.loadingMore = true;
     this.api.getMessageLog(this.filter, { before: oldest.id, limit: this.pageSize })
-      .subscribe(m => {
-        this.loadingMore = false;
-        this.messages = [...this.messages, ...m];
-        this.hasMore = m.length === this.pageSize;
+      .subscribe({
+        next: m => {
+          this.loadingMore = false;
+          this.messages = [...this.messages, ...m];
+          this.hasMore = m.length === this.pageSize;
+        },
+        // Keep what is shown and leave "load more" on, so it can be retried.
+        error: () => {
+          this.loadingMore = false;
+          this.logError = 'Gagal memuat pesan berikutnya. Coba lagi.';
+        },
       });
   }
 
@@ -222,9 +241,19 @@ export class WhatsappComponent implements OnInit, OnDestroy {
 
   private runAction(obs: ReturnType<ApiService['startWhatsApp']>) {
     this.busy = true;
-    obs.subscribe(s => {
-      this.busy = false;
-      this.applyStatus(s);
+    this.actionError = '';
+    obs.subscribe({
+      next: s => {
+        this.busy = false;
+        this.applyStatus(s);
+      },
+      // Say so, and re-read the real state: the badge must not keep showing
+      // what the failed action was meant to achieve.
+      error: e => {
+        this.busy = false;
+        this.actionError = e?.error?.error || 'Perintah ke WAHA gagal. Coba lagi.';
+        this.loadStatus();
+      },
     });
   }
 

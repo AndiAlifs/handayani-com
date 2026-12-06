@@ -224,6 +224,7 @@
           }
         </div>
 
+        @if (analyzeError) { <p class="form-error">{{ analyzeError }}</p> }
         <div class="modal-footer">
           <button class="btn-secondary" (click)="closeModal()">Tutup</button>
           
