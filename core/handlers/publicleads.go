@@ -178,7 +178,14 @@ func PublicCreateLead(c *gin.Context) {
 	if in.CourseID > 0 {
 		var course models.Course
 		if err := database.DB.First(&course, in.CourseID).Error; err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan."})
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan."})
+				return
+			}
+			// A failed read is not a withdrawn course: telling the visitor
+			// their course is gone sends them to pick another or give up.
+			log.Printf("[leads] looking up course %d failed: %v", in.CourseID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": leadSaveFailedText})
 			return
 		}
 		courseID, courseName = int(course.ID), leadCourseLabel(course)

@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -29,6 +30,12 @@ var crmStatuses = map[string]bool{"lead": true, "active": true, "completed": tru
 //
 // The lengths are the columns' (0001_baseline.sql): longer values failed on
 // Postgres as a bare 500.
+// maxCourseNameRunes is students_crm.course_name and sessions.course_name
+// (0003_course_name_width.sql). Both hold a course's "Category — Specifics"
+// label, which runs to 322 characters at the courses columns' widths, so a
+// smaller limit would refuse a course the course screen accepted.
+const maxCourseNameRunes = 330
+
 func cleanCrmInput(s *models.StudentCrm) string {
 	s.Name = strings.TrimSpace(s.Name)
 	s.CourseName = strings.TrimSpace(s.CourseName)
@@ -44,8 +51,8 @@ func cleanCrmInput(s *models.StudentCrm) string {
 		return "Nama terlalu panjang (maksimal 128 karakter)"
 	case utf8.RuneCountInString(s.Phone) > 32:
 		return "Nomor telepon terlalu panjang"
-	case utf8.RuneCountInString(s.CourseName) > 128:
-		return "Nama kursus terlalu panjang (maksimal 128 karakter)"
+	case utf8.RuneCountInString(s.CourseName) > maxCourseNameRunes:
+		return fmt.Sprintf("Nama kursus terlalu panjang (maksimal %d karakter)", maxCourseNameRunes)
 	case s.Status != "" && !crmStatuses[s.Status]:
 		return "Status tidak valid"
 	case s.ProgressScore < 0 || s.ProgressScore > 100:

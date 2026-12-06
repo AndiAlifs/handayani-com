@@ -139,12 +139,12 @@ func TestPass7CrmInputIsCleaned(t *testing.T) {
 	}
 	for body, want := range map[string]string{
 		`{"name":"  "}`: "Nama wajib diisi",
-		`{"name":"` + strings.Repeat("a", 129) + `"}`:                     "Nama terlalu panjang",
-		`{"name":"A","phone":"` + strings.Repeat("1", 40) + `"}`:          "Nomor telepon terlalu panjang",
-		`{"name":"A","courseName":"` + strings.Repeat("k", 129) + `"}`:    "Nama kursus terlalu panjang",
-		`{"name":"A","status":"student"}`:                                 "Status tidak valid",
-		`{"name":"A","progressScore":101}`:                                "Progres harus",
-		`{"name":"A","progressScore":-1}`:                                 "Progres harus",
+		`{"name":"` + strings.Repeat("a", 129) + `"}`:                                   "Nama terlalu panjang",
+		`{"name":"A","phone":"` + strings.Repeat("1", 40) + `"}`:                        "Nomor telepon terlalu panjang",
+		`{"name":"A","courseName":"` + strings.Repeat("k", maxCourseNameRunes+1) + `"}`: "Nama kursus terlalu panjang",
+		`{"name":"A","status":"student"}`:                                               "Status tidak valid",
+		`{"name":"A","progressScore":101}`:                                              "Progres harus",
+		`{"name":"A","progressScore":-1}`:                                               "Progres harus",
 	} {
 		if code, out := post(body); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), want) {
 			t.Errorf("%.60s: %d %v, want %q", body, code, out, want)

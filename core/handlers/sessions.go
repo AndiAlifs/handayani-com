@@ -10,6 +10,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -188,10 +189,13 @@ func validateSessionInput(in sessionInput) string {
 	case in.SessionNumber < 1 || in.TotalSessions < 1:
 		return "Nomor sesi dan jumlah sesi minimal 1"
 	}
-	for _, name := range []string{in.StudentName, in.InstructorName, in.CourseName} {
+	for _, name := range []string{in.StudentName, in.InstructorName} {
 		if utf8.RuneCountInString(name) > 128 {
 			return "Nama terlalu panjang (maksimal 128 karakter)"
 		}
+	}
+	if utf8.RuneCountInString(in.CourseName) > maxCourseNameRunes {
+		return fmt.Sprintf("Nama kursus terlalu panjang (maksimal %d karakter)", maxCourseNameRunes)
 	}
 	return ""
 }
