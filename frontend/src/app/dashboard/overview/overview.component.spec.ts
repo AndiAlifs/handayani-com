@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { OverviewComponent } from './overview.component';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { StudentCrm } from '../../core/models/student-crm.model';
 import { Session } from '../../core/models/session.model';
 
@@ -9,6 +10,7 @@ describe('OverviewComponent', () => {
   let fixture: ComponentFixture<OverviewComponent>;
   let component: OverviewComponent;
   let api: jasmine.SpyObj<ApiService>;
+  let isManager: boolean;
 
   const el = () => fixture.nativeElement as HTMLElement;
   const student = (id: number, status: StudentCrm['status']) => ({ id, name: `S${id}`, status } as StudentCrm);
@@ -16,10 +18,18 @@ describe('OverviewComponent', () => {
     ({ id, status, startTime } as Session);
 
   beforeEach(() => {
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['getStudentsCrm', 'getSessions']);
+    // The fallback variants are spied on only so a test can prove they are
+    // never called: the overview must not show the bundled demo figures.
+    api = jasmine.createSpyObj<ApiService>('ApiService', [
+      'getStudentsCrmForAdmin', 'getSessionsForAdmin', 'getStudentsCrm', 'getSessions',
+    ]);
+    isManager = true;
     TestBed.configureTestingModule({
       imports: [OverviewComponent],
-      providers: [{ provide: ApiService, useValue: api }],
+      providers: [
+        { provide: ApiService, useValue: api },
+        { provide: AuthService, useValue: { isManager: () => isManager } },
+      ],
     });
   });
 
@@ -27,11 +37,11 @@ describe('OverviewComponent', () => {
 
   it('counts students by status and only future scheduled sessions', () => {
     const hour = 3600_000;
-    api.getStudentsCrm.and.returnValue(of([
+    api.getStudentsCrmForAdmin.and.returnValue(of([
       student(1, 'active'), student(2, 'active'), student(3, 'lead'),
       student(4, 'completed'), student(5, 'active'),
     ]));
-    api.getSessions.and.returnValue(of([
+    api.getSessionsForAdmin.and.returnValue(of([
       session(1, 'scheduled', new Date(Date.now() + hour)),
       session(2, 'scheduled', new Date(Date.now() + 48 * hour)),
       session(3, 'scheduled', new Date(Date.now() - hour)),
@@ -54,8 +64,8 @@ describe('OverviewComponent', () => {
   it('computes nothing until both reads have arrived', () => {
     const students$ = new Subject<StudentCrm[]>();
     const sessions$ = new Subject<Session[]>();
-    api.getStudentsCrm.and.returnValue(students$);
-    api.getSessions.and.returnValue(sessions$);
+    api.getStudentsCrmForAdmin.and.returnValue(students$);
+    api.getSessionsForAdmin.and.returnValue(sessions$);
     fixture = TestBed.createComponent(OverviewComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -72,11 +82,41 @@ describe('OverviewComponent', () => {
   });
 
   it('shows zeros when there is nothing yet', () => {
-    api.getStudentsCrm.and.returnValue(of([]));
-    api.getSessions.and.returnValue(of([]));
+    api.getStudentsCrmForAdmin.and.returnValue(of([]));
+    api.getSessionsForAdmin.and.returnValue(of([]));
     fixture = TestBed.createComponent(OverviewComponent);
     fixture.detectChanges();
     const values = Array.from(el().querySelectorAll('.stat-value')).map(v => v.textContent!.trim());
     expect(values).toEqual(['0', '0', '0', '0']);
+  });
+
+  // The CRM is manager-only. An instructor's read was always a 403, and the
+  // mock fallback turned it into the demo data's student counts.
+  it('shows an instructor only the session figure, and never reads the CRM', () => {
+    isManager = false;
+    api.getSessionsForAdmin.and.returnValue(of([
+      session(1, 'scheduled', new Date(Date.now() + 3600_000)),
+    ]));
+    fixture = TestBed.createComponent(OverviewComponent);
+    fixture.detectChanges();
+
+    expect(api.getStudentsCrmForAdmin).not.toHaveBeenCalled();
+    expect(api.getStudentsCrm).not.toHaveBeenCalled();
+    const values = Array.from(el().querySelectorAll('.stat-value')).map(v => v.textContent!.trim());
+    expect(values).toEqual(['1']);
+    expect(el().textContent).not.toContain('Siswa Aktif');
+  });
+
+  it('shows a dash, not demo figures, for a read that failed', () => {
+    api.getStudentsCrmForAdmin.and.returnValue(throwError(() => ({ status: 503 })));
+    api.getSessionsForAdmin.and.returnValue(of([]));
+    fixture = TestBed.createComponent(OverviewComponent);
+    fixture.detectChanges();
+
+    expect(api.getStudentsCrm).not.toHaveBeenCalled();
+    expect(api.getSessions).not.toHaveBeenCalled();
+    const values = Array.from(el().querySelectorAll('.stat-value')).map(v => v.textContent!.trim());
+    // Rendered order: active, leads, upcoming sessions, completed.
+    expect(values).toEqual(['—', '—', '0', '—']);
   });
 });
