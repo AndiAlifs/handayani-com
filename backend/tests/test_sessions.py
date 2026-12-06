@@ -272,9 +272,16 @@ def test_analyze_requires_a_valid_token(db, token, detail):
     assert db.sql_matching("UPDATE") == []
 
 
-def test_analyze_accepts_manager_and_instructor(db):
-    for role in ("manager", "instructor"):
-        assert _analyze(token=make_token(role=role)).status_code == 200
+def test_analyze_accepts_manager_and_the_sessions_instructor(db):
+    # The fixture session belongs to instructor 2; a manager may analyze any.
+    assert _analyze(token=make_token(role="manager", user_id=7)).status_code == 200
+    assert _analyze(token=make_token(role="instructor", user_id=2)).status_code == 200
+
+
+def test_analyze_rejects_another_instructors_session_before_writing(db):
+    r = _analyze(token=make_token(role="instructor", user_id=3))
+    assert (r.status_code, r.json()) == (403, {"detail": "Not your session"})
+    assert db.sql_matching("UPDATE") == []
 
 
 def test_analyze_rejects_employee_before_writing(db):

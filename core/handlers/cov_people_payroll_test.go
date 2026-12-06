@@ -116,6 +116,10 @@ func TestPplEmployeeComponents(t *testing.T) {
 	pplExpect(t, assign("x", `{}`), http.StatusBadRequest, "Invalid id")
 	pplExpect(t, assign("5", `{"componentId":"a"}`), http.StatusBadRequest, "")
 	pplExpect(t, assign("5", `{"amount":100}`), http.StatusBadRequest, "componentId is required")
+	pplExpect(t, assign("5", `{"componentId":3,"amount":1}`), http.StatusBadRequest, "unknown componentId")
+	for _, cid := range []uint{3, 4, 8} {
+		db.Create(&models.PayComponent{ID: cid, Code: "C" + pplID(cid), Name: "Komponen", ComponentType: "earning", DefaultCalc: "fixed"})
+	}
 
 	// The URL decides whose component it is, not the body.
 	w := assign("5", `{"id":9,"userId":6,"componentId":3,"amount":250000}`)
@@ -175,7 +179,18 @@ func TestPplEmployeeProfiles(t *testing.T) {
 	pplExpect(t, update(id, `{"employmentType":"intern"}`), http.StatusBadRequest, "invalid employmentType")
 	pplExpect(t, update("9999", `{}`), http.StatusNotFound, "Employee profile not found")
 
-	// Only the keys sent are written; an empty enum value is allowed through.
+	// A profile created inactive stays inactive (the column default used to
+	// turn the false into true).
+	pplExpect(t, create(`{"userId":6,"isActive":false}`), http.StatusCreated, "")
+	var inactive models.EmployeeProfile
+	db.Where("user_id = ?", 6).First(&inactive)
+	if inactive.IsActive || inactive.Pph21Category != "pegawai_tetap" {
+		t.Errorf("created inactive: %+v", inactive)
+	}
+	// The tax category cannot be blanked.
+	pplExpect(t, update(id, `{"pph21Category":""}`), http.StatusBadRequest, "invalid pph21Category")
+
+	// Only the keys sent are written; an empty employmentType is allowed through.
 	pplExpect(t, update(id, `{"npwp":"12.345","ptkpStatus":"K/1"}`), http.StatusOK, "")
 	var partial models.EmployeeProfile
 	db.First(&partial, p.ID)
@@ -196,7 +211,7 @@ func TestPplEmployeeProfiles(t *testing.T) {
 		t.Errorf("full update: %+v", f)
 	}
 
-	if list := pplJSONList(t, pplPay(t, ListEmployeeProfiles, "GET", "/p", "/p", "")); len(list) != 1 {
+	if list := pplJSONList(t, pplPay(t, ListEmployeeProfiles, "GET", "/p", "/p", "")); len(list) != 2 {
 		t.Errorf("list has %d profiles", len(list))
 	}
 	del := func(id string) *httptest.ResponseRecorder {
@@ -242,4 +257,24 @@ func TestPplEmployeeCompensation(t *testing.T) {
 	pplFailTable(t, db, "query", "employee_compensations")
 	pplExpect(t, upsert("5", `{"payBasis":"per_hour"}`), http.StatusInternalServerError, "Failed to create compensation")
 	pplExpect(t, list("5"), http.StatusInternalServerError, "Failed to list compensation")
+}
+
+// A component an employee still carries cannot be deleted: the assignment
+// would be left pointing at nothing.
+func TestPplDeletePayComponentRefusedWhileAssigned(t *testing.T) {
+	db := newTestDB(t)
+	pc := models.PayComponent{Code: "TT", Name: "Tunjangan Transport", ComponentType: "earning", DefaultCalc: "fixed"}
+	db.Create(&pc)
+	db.Create(&models.EmployeeComponent{UserID: 5, ComponentID: pc.ID, Amount: 100000})
+	w := pplPay(t, DeletePayComponent, "DELETE", "/c/:id", "/c/"+pplID(pc.ID), "")
+	pplExpect(t, w, http.StatusConflict, "still assigned")
+	var n int64
+	db.Model(&models.PayComponent{}).Where("id = ?", pc.ID).Count(&n)
+	if n != 1 {
+		t.Fatal("the assigned component was deleted")
+	}
+	db.Where("component_id = ?", pc.ID).Delete(&models.EmployeeComponent{})
+	if w := pplPay(t, DeletePayComponent, "DELETE", "/c/:id", "/c/"+pplID(pc.ID), ""); w.Code != http.StatusNoContent {
+		t.Fatalf("delete once unassigned: %d", w.Code)
+	}
 }

@@ -731,3 +731,43 @@ func TestStuCourseCategoryHandlers(t *testing.T) {
 		}
 	})
 }
+
+// An image uploaded while the course form was open survives the form's save.
+// The save used to write the image name it had read back, pointing the course
+// at the file the upload had just deleted.
+func TestStuUpdateCourseKeepsAConcurrentImageUpload(t *testing.T) {
+	db := newTestDB(t)
+	course := stuSeedCourse(t, db, "Komputer", models.QuotaUnitMeetings)
+	db.Model(&models.Course{}).Where("id = ?", course.ID).Update("image_name", "old.png")
+	stuBeforeFirstUpdate(t, db, "courses", func(tx *gorm.DB) {
+		tx.Exec("UPDATE courses SET image_name = 'new.png' WHERE id = ?", course.ID)
+	})
+	w := stuCall(t, UpdateCourse, http.MethodPut, "/courses/:id", fmt.Sprintf("/courses/%d", course.ID),
+		`{"category":"Komputer","specifics":"Paket baru","price":500000}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	var got models.Course
+	db.First(&got, course.ID)
+	if got.ImageName != "new.png" || got.Specifics != "Paket baru" || got.Price != 500000 {
+		t.Fatalf("after the save: %+v", got)
+	}
+}
+
+// A storage failure is the server's fault: 500 with a generic message, not a
+// 400 carrying the filesystem error and its server path.
+func TestStuUploadCourseImageStorageFailure(t *testing.T) {
+	db := newTestDB(t)
+	course := stuSeedCourse(t, db, "Komputer", models.QuotaUnitMeetings)
+	blocker := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UPLOAD_DIR", filepath.Join(blocker, "uploads"))
+	body, ct := stuMultipart(t, "file", "foto.png", stuPNG)
+	w := stuDo(t, UploadCourseImage, stuReq{method: http.MethodPost, route: "/courses/:id/image",
+		path: fmt.Sprintf("/courses/%d/image", course.ID), body: body, contentType: ct, as: stuManager})
+	if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal menyimpan gambar" {
+		t.Fatalf("got %d %s", w.Code, w.Body.String())
+	}
+}

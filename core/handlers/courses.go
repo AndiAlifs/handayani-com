@@ -260,7 +260,10 @@ func UpdateCourse(c *gin.Context) {
 		}
 	}
 	applyCourseDuration(&course)
-	if err := database.DB.Save(&course).Error; err != nil {
+	// image_name is UploadCourseImage's column. Written back from the copy read
+	// above, a photo uploaded while this form was open was replaced by the old
+	// name, whose file the upload had already deleted.
+	if err := database.DB.Omit("image_name").Save(&course).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update course"})
 		return
 	}
@@ -339,7 +342,13 @@ func UploadCourseImage(c *gin.Context) {
 
 	storedName, mimeType, err := storeUpload(fh)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		// Only an unsupported format is the uploader's to fix. A disk or
+		// filesystem error is the server's, and its text names server paths.
+		if err == errUnsupportedUpload {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan gambar"})
 		return
 	}
 	// Checked after storing because the type is sniffed from the written

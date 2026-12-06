@@ -138,6 +138,19 @@ func DeletePayComponent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
 		return
 	}
+	// Refused while employees carry it: there is no foreign key, and an
+	// assignment left pointing at a deleted component no longer says whether
+	// its amount is an earning or a deduction.
+	var assigned int64
+	if err := database.DB.Model(&models.EmployeeComponent{}).Where("component_id = ?", id).
+		Count(&assigned).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete component"})
+		return
+	}
+	if assigned > 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "Component is still assigned to employees; remove those assignments first"})
+		return
+	}
 	if err := database.DB.Delete(&models.PayComponent{}, id).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete component"})
 		return
@@ -172,6 +185,16 @@ func AssignEmployeeComponent(c *gin.Context) {
 	}
 	if ec.ComponentID == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "componentId is required"})
+		return
+	}
+	var component int64
+	if err := database.DB.Model(&models.PayComponent{}).Where("id = ?", ec.ComponentID).
+		Count(&component).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to assign component"})
+		return
+	}
+	if component == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown componentId"})
 		return
 	}
 	ec.ID = 0

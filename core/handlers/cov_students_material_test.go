@@ -252,6 +252,11 @@ func TestStuMaterialCRUD(t *testing.T) {
 	if w := create(`{"title":"A"}`); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Kursus wajib dipilih" {
 		t.Fatalf("no course: %d %s", w.Code, w.Body.String())
 	}
+	if w := create(`{"course_id":1,"title":"A"}`); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Kursus tidak ditemukan" {
+		t.Fatalf("unknown course: %d %s", w.Code, w.Body.String())
+	}
+	stuSeedCourse(t, db, "Komputer", models.QuotaUnitMeetings)
+	stuSeedCourse(t, db, "Menjahit", models.QuotaUnitMeetings)
 	order := func(w *httptest.ResponseRecorder) float64 {
 		t.Helper()
 		if w.Code != http.StatusCreated {
@@ -365,5 +370,22 @@ func TestStuMaterialCRUD(t *testing.T) {
 	db.Model(&models.CourseMaterial{}).Where("title = ?", "Tersembunyi").Count(&hidden)
 	if hidden != 0 {
 		t.Fatalf("a failed inactive create left %d rows", hidden)
+	}
+}
+
+func TestDisplayFilename(t *testing.T) {
+	long := strings.Repeat("a", 300) + ".pdf"
+	cases := map[string]string{
+		"materi.pdf":                 "materi.pdf",
+		`C:\Users\ani\materi 1.pdf`:  "materi 1.pdf",
+		"/home/ani/catatan.png":      "catatan.png",
+		long:                         strings.Repeat("a", 251) + ".pdf",
+		strings.Repeat("é", 260):     strings.Repeat("é", 255),
+	}
+	for in, want := range cases {
+		got := displayFilename(in)
+		if got != want {
+			t.Errorf("displayFilename(%.20q...) = %.20q... (%d runes), want %d runes", in, got, len([]rune(got)), len([]rune(want)))
+		}
 	}
 }

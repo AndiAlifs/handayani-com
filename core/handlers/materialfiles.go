@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -181,6 +182,28 @@ func sanitizeHeaderFilename(name string) string {
 	return string(out)
 }
 
+// maxOriginalNameRunes is MaterialFile.OriginalName's varchar(255).
+const maxOriginalNameRunes = 255
+
+// displayFilename is the name shown to students for an uploaded file: the last
+// path element whichever separator the browser used, capped to fit the column.
+// filepath.Base splits only on the server's own separator, so on the Linux
+// container an old browser's "C:\Users\a\materi.pdf" was kept whole, and a
+// name over 255 characters failed the insert after the file had been written.
+func displayFilename(name string) string {
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	if r := []rune(name); len(r) > maxOriginalNameRunes {
+		ext := []rune(filepath.Ext(name))
+		if len(ext) > 16 {
+			ext = nil
+		}
+		name = string(r[:maxOriginalNameRunes-len(ext)]) + string(ext)
+	}
+	return name
+}
+
 // findMaterialFile loads a file row by its path parameter.
 func findMaterialFile(rawID string) (models.MaterialFile, bool) {
 	var file models.MaterialFile
@@ -227,7 +250,7 @@ func AdminUploadMaterialFile(c *gin.Context) {
 	file := models.MaterialFile{
 		MaterialID:   material.ID,
 		StoredName:   storedName,
-		OriginalName: filepath.Base(fh.Filename),
+		OriginalName: displayFilename(fh.Filename),
 		MimeType:     mimeType,
 		SizeBytes:    fh.Size,
 	}
@@ -309,6 +332,17 @@ func AdminCreateMaterial(c *gin.Context) {
 	}
 	if in.CourseID == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus wajib dipilih"})
+		return
+	}
+	// A curriculum item for a course that does not exist never appears
+	// anywhere, while its uploaded files still take up disk.
+	var course models.Course
+	if err := database.DB.Select("id").Where("id = ?", in.CourseID).Limit(1).Find(&course).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan materi"})
+		return
+	}
+	if course.ID == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan"})
 		return
 	}
 

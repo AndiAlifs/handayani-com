@@ -15,7 +15,7 @@ from psycopg import Connection
 
 from ..ai import analyze_session_notes
 from ..ai_config import load as load_ai_config
-from ..auth import require_roles
+from ..auth import TokenUser, require_roles
 from ..database import get_db
 from ..models import AiAnalysis, AnalyzeRequest, Session
 
@@ -87,10 +87,16 @@ def _fetch_one(db: Connection, session_id: int) -> Optional[dict]:
 
 
 @router.post("/{session_id}/analyze", response_model=Session)
-def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depends(get_db), _: object = Depends(require_roles("manager", "instructor"))):
+def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depends(get_db), user: TokenUser = Depends(require_roles("manager", "instructor"))):
     row = _fetch_one(db, session_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    # An instructor analyzes only their own sessions. Every other session write
+    # in the gateway is manager-only, and this one replaces the notes and the
+    # status, so without the check any instructor could overwrite a
+    # colleague's session from the shared list.
+    if user.role == "instructor" and row["instructorId"] != user.userId:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your session")
     current = _row_to_session(row)
     analysis = analyze_session_notes(current, body.rawNotes, load_ai_config(db))
     with db.cursor() as cur:

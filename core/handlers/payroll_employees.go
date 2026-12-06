@@ -11,6 +11,8 @@ import (
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
+	"gorm.io/gorm"
 )
 
 // updateEmployeeProfileInput uses pointer fields so a partial PUT only touches
@@ -46,7 +48,16 @@ func ListEmployeeProfiles(c *gin.Context) {
 
 func CreateEmployeeProfile(c *gin.Context) {
 	var p models.EmployeeProfile
-	if err := c.ShouldBindJSON(&p); err != nil {
+	if err := c.ShouldBindBodyWith(&p, binding.JSON); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	// Read again as a pointer: a bool cannot tell "isActive":false from a body
+	// that left it out, and only the latter means the default (active).
+	var flag struct {
+		IsActive *bool `json:"isActive"`
+	}
+	if err := c.ShouldBindBodyWith(&flag, binding.JSON); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -62,7 +73,21 @@ func CreateEmployeeProfile(c *gin.Context) {
 		return
 	}
 	p.ID = 0
-	if err := database.DB.Create(&p).Error; err != nil {
+	active := flag.IsActive == nil || *flag.IsActive
+	p.IsActive = active
+	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&p).Error; err != nil {
+			return err
+		}
+		if active {
+			return nil
+		}
+		// IsActive carries `default:true`, and GORM inserts that default in
+		// place of a false, so a profile created inactive came out active.
+		// Cleared in the same transaction, as AdminCreateMaterial does.
+		p.IsActive = false
+		return tx.Model(&models.EmployeeProfile{}).Where("id = ?", p.ID).Update("is_active", false).Error
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create employee profile"})
 		return
 	}
@@ -80,8 +105,10 @@ func UpdateEmployeeProfile(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	// Validate enums only when actually provided and non-empty.
-	if in.Pph21Category != nil && *in.Pph21Category != "" && !isOneOf(*in.Pph21Category, validPph21Category...) {
+	// The tax category may not be blanked: create defaults an empty one to
+	// pegawai_tetap, and "" is none of the three values payroll understands.
+	// employmentType may be cleared, as create allows it to be empty.
+	if in.Pph21Category != nil && !isOneOf(*in.Pph21Category, validPph21Category...) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid pph21Category"})
 		return
 	}
