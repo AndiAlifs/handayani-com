@@ -258,8 +258,17 @@ export class KantorComponent implements OnInit {
       return;
     }
     this.locating.set(true);
+    // The fix can take ten seconds. By then the modal may be closed, or open
+    // on another office: its coordinates must not land in that form, where a
+    // save would move the wrong office.
+    const target = this.form;
+    const stale = () => this.form !== target || !this.modalOpen();
     navigator.geolocation.getCurrentPosition(
       pos => {
+        if (stale()) {
+          this.locating.set(false);
+          return;
+        }
         this.form.latitude = Number(pos.coords.latitude.toFixed(7));
         this.form.longitude = Number(pos.coords.longitude.toFixed(7));
         const accuracy = Math.round(pos.coords.accuracy);
@@ -272,6 +281,10 @@ export class KantorComponent implements OnInit {
         this.locating.set(false);
       },
       err => {
+        if (stale()) {
+          this.locating.set(false);
+          return;
+        }
         this.locationError.set(
           err.code === err.PERMISSION_DENIED
             ? 'Izin lokasi ditolak. Aktifkan izin lokasi untuk situs ini di browser, atau isi koordinat secara manual.'
@@ -433,6 +446,8 @@ export class KantorComponent implements OnInit {
   private validate(): string {
     const f = this.form;
     if (!f.name.trim()) return 'Nama kantor wajib diisi.';
+    if (f.name.trim().length > 100) return 'Nama kantor maksimal 100 karakter.';
+    if (f.address.trim().length > 255) return 'Alamat maksimal 255 karakter.';
     if (!this.validCoords(f.latitude, f.longitude)) {
       return 'Isi latitude (-90 s.d. 90) dan longitude (-180 s.d. 180) kantor, atau pakai "Gunakan lokasi saya".';
     }

@@ -398,6 +398,23 @@ describe('KantorComponent', () => {
       expect(getPosition).not.toHaveBeenCalled();
     });
 
+    // Pass 33: a fix that arrives after the modal moved on is dropped.
+    it('drops a fix that arrives after the form was closed or reopened on another office', () => {
+      let deliver!: PositionCallback;
+      getPosition.and.callFake((ok: PositionCallback) => { deliver = ok; });
+      c.useMyLocation();
+      c.closeModal();
+      c.openEdit({
+        id: 7, name: 'Kantor Lain', address: '', latitude: -3.9, longitude: 122.5,
+        allowed_radius_meters: 100, clock_in_time: '08:00', is_active: true,
+      });
+      deliver({ coords: { latitude: -5.1, longitude: 119.9, accuracy: 5 } } as GeolocationPosition);
+      expect(c.form.latitude).toBe(-3.9);
+      expect(c.form.longitude).toBe(122.5);
+      expect(c.locationNote()).toBe('');
+      expect(c.locating()).toBeFalse();
+    });
+
     it('fills the coordinates to seven decimals and reports the accuracy', () => {
       succeedWith(12.4);
       c.locationError.set('old');

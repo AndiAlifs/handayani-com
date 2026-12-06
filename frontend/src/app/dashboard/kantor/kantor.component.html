@@ -164,13 +164,13 @@
             <div class="form-grid">
               <div class="form-group full-width">
                 <label class="form-label" for="office-name">Nama Kantor</label>
-                <input id="office-name" class="form-input" type="text" name="name" required
+                <input id="office-name" class="form-input" type="text" name="name" required maxlength="100"
                        [(ngModel)]="form.name" placeholder="Misal: Kantor Pusat Makassar" />
               </div>
 
               <div class="form-group full-width">
                 <label class="form-label" for="office-address">Alamat</label>
-                <input id="office-address" class="form-input" type="text" name="address"
+                <input id="office-address" class="form-input" type="text" name="address" maxlength="255"
                        [(ngModel)]="form.address" placeholder="Opsional" />
               </div>
 

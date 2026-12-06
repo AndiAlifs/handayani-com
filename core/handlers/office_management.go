@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 )
@@ -18,6 +19,15 @@ import (
 func validateOffice(o models.OfficeLocation) string {
 	if strings.TrimSpace(o.Name) == "" {
 		return "Nama kantor wajib diisi"
+	}
+	// The columns' sizes (varchar 100 and 255). Postgres refuses a longer
+	// value, which came back as a bare "Gagal membuat kantor"; sqlite, which
+	// the tests run on, stores it.
+	if utf8.RuneCountInString(o.Name) > 100 {
+		return "Nama kantor maksimal 100 karakter"
+	}
+	if utf8.RuneCountInString(o.Address) > 255 {
+		return "Alamat kantor maksimal 255 karakter"
 	}
 	if o.Latitude < -90 || o.Latitude > 90 || o.Longitude < -180 || o.Longitude > 180 {
 		return "Koordinat kantor tidak valid"
@@ -102,8 +112,8 @@ func CreateOffice(c *gin.Context) {
 	}
 
 	office := models.OfficeLocation{
-		Name:                input.Name,
-		Address:             input.Address,
+		Name:                strings.TrimSpace(input.Name),
+		Address:             strings.TrimSpace(input.Address),
 		Latitude:            input.Latitude,
 		Longitude:           input.Longitude,
 		AllowedRadiusMeters: input.AllowedRadiusMeters,
@@ -184,10 +194,10 @@ func UpdateOffice(c *gin.Context) {
 
 	// Update fields
 	if input.Name != nil {
-		office.Name = *input.Name
+		office.Name = strings.TrimSpace(*input.Name)
 	}
 	if input.Address != nil {
-		office.Address = *input.Address
+		office.Address = strings.TrimSpace(*input.Address)
 	}
 	if input.Latitude != nil {
 		office.Latitude = *input.Latitude
