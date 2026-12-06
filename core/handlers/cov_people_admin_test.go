@@ -440,6 +440,39 @@ func TestPplDeleteEmployee(t *testing.T) {
 	}
 }
 
+// The employee endpoint used to delete an instructor with none of
+// DeleteInstructor's checks and leave their profile, schedule and course rows.
+func TestPplDeleteEmployeeAppliesInstructorRules(t *testing.T) {
+	db := newTestDB(t)
+	o := pplSeedOrg(t, db)
+	call := func(id uint) *httptest.ResponseRecorder {
+		return callHandler(t, DeleteEmployee, http.MethodDelete, "/employees/:id", fmt.Sprintf("/employees/%d", id), "", pplAs(o.mgr))
+	}
+
+	busy := pplUser(t, db, "sibuk", "instructor", &o.officeA.ID)
+	seedStudent(t, db, "Aktif", busy.ID, 5)
+	pplExpect(t, call(busy.ID), http.StatusConflict, "masih memegang murid aktif")
+
+	free := pplUser(t, db, "bebas", "instructor", &o.officeA.ID)
+	db.Create(&models.InstructorProfile{UserID: free.ID, IsPublic: true})
+	db.Create(&models.InstructorScheduleSlot{InstructorID: free.ID, Day: "Senin", TimeSlot: "09.00 - 12.00", Status: slotAvailable})
+	db.Create(&models.InstructorCourse{InstructorID: free.ID, CourseID: 2})
+	pplExpect(t, call(free.ID), http.StatusOK, "")
+	for _, c := range []struct {
+		model interface{}
+		col   string
+	}{
+		{&models.User{}, "id"}, {&models.InstructorProfile{}, "user_id"},
+		{&models.InstructorScheduleSlot{}, "instructor_id"}, {&models.InstructorCourse{}, "instructor_id"},
+	} {
+		var n int64
+		db.Model(c.model).Where(c.col+" = ?", free.ID).Count(&n)
+		if n != 0 {
+			t.Errorf("%T rows left behind: %d", c.model, n)
+		}
+	}
+}
+
 // Each step of the delete transaction rolls back on failure with its own
 // message, and the user survives.
 func TestPplDeleteEmployeeFailures(t *testing.T) {

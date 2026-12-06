@@ -422,14 +422,25 @@ func AdminAdjustStudentQuota(c *gin.Context) {
 	if student.RemainingQuotaHours > student.TotalQuotaHours {
 		student.TotalQuotaHours = student.RemainingQuotaHours
 	}
+	// Just the quota columns, and is_active only when this reactivates. A
+	// full-row save from the read above put back whatever it had read: a
+	// reassignment committed meanwhile lost its new instructor while its
+	// lessons had already moved, and an archive or a course change was undone
+	// the same way.
+	updates := map[string]interface{}{
+		"remaining_quota_hours": student.RemainingQuotaHours,
+		"total_quota_hours":     student.TotalQuotaHours,
+	}
 	if student.RemainingQuotaHours > 0 && !student.IsActive {
-		student.IsActive = true
+		updates["is_active"] = true
 	}
 
-	if err := database.DB.Save(&student).Error; err != nil {
+	if err := database.DB.Model(&models.Student{}).Where("id = ?", student.ID).
+		Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui kuota murid"})
 		return
 	}
+	database.DB.First(&student, student.ID)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Kuota murid berhasil diperbarui", "data": student})
 }
@@ -1395,8 +1406,22 @@ func AdminForceCloseSession(c *gin.Context) {
 	session.DeductedHours = 0
 	session.Notes = strings.TrimSpace(session.Notes + " [ditutup paksa oleh admin]")
 
-	if err := database.DB.Save(&session).Error; err != nil {
+	// Only while still open, as the instructor's close does. A full-row save
+	// from the read above overwrote a close that landed in between: the
+	// student was charged, and the session then said 0 hours deducted.
+	res := database.DB.Model(&models.StudentSession{}).
+		Where("id = ? AND check_out_time IS NULL", session.ID).
+		Updates(map[string]interface{}{
+			"check_out_time": now,
+			"deducted_hours": 0,
+			"notes":          session.Notes,
+		})
+	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menutup sesi"})
+		return
+	}
+	if res.RowsAffected == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "Sesi baru saja ditutup oleh instruktur. Muat ulang halaman."})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Sesi berhasil ditutup", "data": session})

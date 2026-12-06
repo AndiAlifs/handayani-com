@@ -15,7 +15,9 @@ import (
 type RegisterInput struct {
 	Username string `json:"username" binding:"required"`
 	FullName string `json:"full_name"`
-	Password string `json:"password" binding:"required"`
+	// min=6, as CreateEmployee binds and UpdateEmployee enforces: this endpoint
+	// accepted a one-character password.
+	Password string `json:"password" binding:"required,min=6"`
 	Role     string `json:"role" binding:"omitempty,oneof=employee manager instructor"` // optional, defaults to employee if empty.
 }
 

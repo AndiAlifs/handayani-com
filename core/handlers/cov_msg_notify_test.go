@@ -315,6 +315,22 @@ func TestMsgSendSessionReminders(t *testing.T) {
 	}
 }
 
+// A lesson just after midnight is due its reminder the evening before, when
+// the lead window crosses into tomorrow.
+func TestMsgSendSessionRemindersAcrossMidnight(t *testing.T) {
+	db, fx := msgNotifySetup(t)
+	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.Local)
+	early := msgPlan(t, db, fx, day.AddDate(0, 0, 1), "00:30", "planned", false)
+	msgPlan(t, db, fx, day.AddDate(0, 0, 1), "09:00", "planned", false) // tomorrow, outside the window
+	msgEnable(t, db, NotifySessionReminder, 120, "{nama} {tanggal} {jam}")
+
+	sendSessionReminders(day.Add(22*time.Hour + 45*time.Minute))
+	rows := msgLogs(t, db)
+	if len(rows) != 1 || *rows[0].ContextRefID != early.ID || rows[0].Content != "Ani 11/03/2026 00:30" {
+		t.Fatalf("rows = %+v", rows)
+	}
+}
+
 // When another tick claims the plan between the read and the mark, this one
 // sends nothing.
 func TestMsgSendSessionRemindersLosesClaimRace(t *testing.T) {
@@ -502,6 +518,8 @@ func TestMsgUpdateNotificationRejects(t *testing.T) {
 		{"upsell", `{"enabled":true}`, http.StatusNotFound, "Jenis notifikasi tidak dikenal"},
 		{NotifyWelcome, `{"enabled":`, http.StatusBadRequest, "Isian tidak valid"},
 		{NotifySessionReminder, `{"leadTimeMinutes":-1}`, http.StatusBadRequest, "Jeda waktu tidak boleh negatif"},
+		// A time of day for this kind: 1440 never matches the dispatcher's clock.
+		{NotifyDailySchedule, `{"leadTimeMinutes":1440}`, http.StatusBadRequest, "Jam kirim harus antara 00:00 dan 23:59"},
 		{NotifyFeedbackReceived, `{"templateText":"{instruktur} {sisa_kuota}"}`, http.StatusBadRequest,
 			"Placeholder tidak dikenal untuk notifikasi ini: {sisa_kuota}"},
 	}

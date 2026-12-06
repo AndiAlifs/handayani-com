@@ -280,6 +280,15 @@ func TestPplTodayAttendanceAndHistory(t *testing.T) {
 	if body := decodeJSON(t, w); body["limit"] != float64(50) || len(body["data"].([]interface{})) != 4 {
 		t.Errorf("default page: %v", body)
 	}
+	// GORM reads -1 as "no limit"; the page is bounded instead.
+	w = callHandler(t, GetMyAttendanceHistory, http.MethodGet, "/h", "/h?limit=-1&offset=-5", "", pplAs(u))
+	if body := decodeJSON(t, w); body["limit"] != float64(50) || body["offset"] != float64(0) {
+		t.Errorf("negative page: %v", body)
+	}
+	w = callHandler(t, GetMyAttendanceHistory, http.MethodGet, "/h", "/h?limit=100000", "", pplAs(u))
+	if body := decodeJSON(t, w); body["limit"] != float64(200) {
+		t.Errorf("huge page: %v", body)
+	}
 
 	pplFailIf(t, db, "query", func(tx *gorm.DB) bool {
 		return tx.Statement.Table == "attendances" && len(tx.Statement.Preloads) > 0

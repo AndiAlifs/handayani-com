@@ -397,6 +397,38 @@ func TestPplDeleteInstructor(t *testing.T) {
 	}
 }
 
+// A substitute has no student of their own, but the sessions they taught and
+// the lessons booked for them name them too, with no foreign key to stop the
+// delete. Either one is teaching history.
+func TestPplDeleteInstructorRefusesSessionAndLessonHistory(t *testing.T) {
+	db := newTestDB(t)
+	o := pplSeedInsOrg(t, db)
+	del := func(id uint) *httptest.ResponseRecorder {
+		return callHandler(t, DeleteInstructor, http.MethodDelete, "/i/:id", fmt.Sprintf("/i/%d", id), "", pplAs(o.mgr))
+	}
+	owner := pplUser(t, db, "pemilik", "instructor", &o.mine.ID)
+	st := seedStudent(t, db, "Murid", owner.ID, 10)
+
+	sub := pplUser(t, db, "pengganti", "instructor", &o.mine.ID)
+	out := time.Now()
+	db.Create(&models.StudentSession{StudentID: st.ID, InstructorID: sub.ID, CheckInTime: out.Add(-2 * time.Hour),
+		CheckOutTime: &out, DeductedHours: 2})
+	pplExpect(t, del(sub.ID), http.StatusConflict, "punya riwayat mengajar")
+
+	booked := pplUser(t, db, "terjadwal", "instructor", &o.mine.ID)
+	db.Create(&models.LearningPlan{InstructorID: booked.ID, StudentID: st.ID, ScheduledDate: time.Now().AddDate(0, 0, 3),
+		StartTime: "09:00", EndTime: "11:00", Status: "planned"})
+	pplExpect(t, del(booked.ID), http.StatusConflict, "punya riwayat mengajar")
+
+	for _, id := range []uint{sub.ID, booked.ID} {
+		var n int64
+		db.Model(&models.User{}).Where("id = ?", id).Count(&n)
+		if n != 1 {
+			t.Errorf("instructor %d deleted despite their history", id)
+		}
+	}
+}
+
 func TestPplDeleteInstructorFailures(t *testing.T) {
 	t.Run("active-student check fails", func(t *testing.T) {
 		db := newTestDB(t)

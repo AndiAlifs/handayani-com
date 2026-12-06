@@ -237,6 +237,9 @@ const (
 	NotifyDailySchedule    = "daily_schedule"
 )
 
+// minutesPerDay bounds the daily schedule's send time (minutes past midnight).
+const minutesPerDay = 24 * 60
+
 // kindByType indexes the catalogue for lookup by the senders.
 var kindByType = func() map[string]NotificationKind {
 	m := make(map[string]NotificationKind, len(NotificationCatalog))
@@ -355,6 +358,13 @@ func UpdateNotification(c *gin.Context) {
 	if in.LeadTimeMinutes != nil {
 		if *in.LeadTimeMinutes < 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Jeda waktu tidak boleh negatif"})
+			return
+		}
+		// For the daily schedule the number is a time of day, in minutes past
+		// midnight. 1440 or more never matches the dispatcher's clock, so the
+		// schedule would silently never go out.
+		if notifyType == NotifyDailySchedule && *in.LeadTimeMinutes >= minutesPerDay {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam kirim harus antara 00:00 dan 23:59"})
 			return
 		}
 		row.LeadTimeMinutes = *in.LeadTimeMinutes

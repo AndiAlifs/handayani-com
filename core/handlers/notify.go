@@ -287,16 +287,21 @@ func sendSessionReminders(now time.Time) {
 	if !ok || !s.Enabled {
 		return
 	}
+	lead := time.Duration(s.LeadTimeMinutes) * time.Minute
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	// Every day the lead window touches, not just today: a lesson at 00:30
+	// with a two-hour lead is due its reminder at 22:30 the evening before,
+	// and reading only today's plans sent it at midnight instead.
+	windowEnd := now.Add(lead)
+	lastDay := time.Date(windowEnd.Year(), windowEnd.Month(), windowEnd.Day(), 0, 0, 0, 0, now.Location())
 	var plans []models.LearningPlan
 	if err := database.DB.Preload("Student").
 		Where("status = ? AND reminder_sent = ? AND scheduled_date >= ? AND scheduled_date < ?",
-			"planned", false, today, today.AddDate(0, 0, 1)).
+			"planned", false, today, lastDay.AddDate(0, 0, 1)).
 		Find(&plans).Error; err != nil {
 		return
 	}
 
-	lead := time.Duration(s.LeadTimeMinutes) * time.Minute
 	for _, plan := range plans {
 		start, err := planStartTime(plan, now.Location())
 		if err != nil {

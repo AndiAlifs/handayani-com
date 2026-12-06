@@ -220,6 +220,11 @@ func TestPplDeleteOffice(t *testing.T) {
 	db.Create(&models.Attendance{UserID: o.empB.ID, ClockInTime: pplToday(7, 0), Status: "approved", ApprovedOfficeID: &o.officeB.ID})
 	pplExpect(t, call(o.officeB.ID, pplAs(o.super)), http.StatusBadRequest, "riwayat absensi")
 
+	// emp_a still works there: deleting would strand them outside every
+	// manager's scope, with ClockIn judging them against a stranger's offices.
+	pplExpect(t, call(o.officeA.ID, pplAs(o.mgr)), http.StatusBadRequest, "masih memiliki karyawan")
+	db.Model(&models.User{}).Where("id = ?", o.empA.ID).Update("office_id", o.officeB.ID)
+
 	pplExpect(t, call(o.officeA.ID, pplAs(o.mgr)), http.StatusOK, "")
 	var got models.OfficeLocation
 	db.First(&got, o.officeA.ID)

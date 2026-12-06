@@ -504,6 +504,17 @@ func DeleteEmployee(c *gin.Context) {
 		return
 	}
 
+	// An instructor takes DeleteInstructor's checks and cleanup. The SPA sends
+	// instructors there already, but this endpoint took them too and skipped
+	// both: no check for students or teaching history, and the profile,
+	// schedule and course rows left behind.
+	if user.Role == "instructor" {
+		if deleteInstructorAccount(c, user) {
+			c.JSON(http.StatusOK, gin.H{"message": "Employee deleted successfully"})
+		}
+		return
+	}
+
 	// Use transaction to delete associated records first, then the user
 	tx := database.DB.Begin()
 	if tx.Error != nil {

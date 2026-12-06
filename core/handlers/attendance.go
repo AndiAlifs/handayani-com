@@ -337,6 +337,30 @@ func GetTodayAttendance(c *gin.Context) {
 	})
 }
 
+// Attendance history page bounds.
+const (
+	historyDefaultLimit = 50
+	historyMaxLimit     = 200
+)
+
+// historyPage turns the raw query values into a bounded page. GORM reads a
+// limit of -1 as "no limit", so ?limit=-1 used to return every row at once,
+// and any large number was taken as asked.
+func historyPage(limit, offset string) (int, int) {
+	l, err := strconv.Atoi(limit)
+	if err != nil || l < 1 {
+		l = historyDefaultLimit
+	}
+	if l > historyMaxLimit {
+		l = historyMaxLimit
+	}
+	o, err := strconv.Atoi(offset)
+	if err != nil || o < 0 {
+		o = 0
+	}
+	return l, o
+}
+
 // GetMyAttendanceHistory returns all attendance records for the logged-in employee
 func GetMyAttendanceHistory(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
@@ -345,8 +369,7 @@ func GetMyAttendanceHistory(c *gin.Context) {
 	limit := c.DefaultQuery("limit", "50")
 	offset := c.DefaultQuery("offset", "0")
 
-	limitInt, _ := strconv.Atoi(limit)
-	offsetInt, _ := strconv.Atoi(offset)
+	limitInt, offsetInt := historyPage(limit, offset)
 
 	var attendances []models.Attendance
 	var total int64

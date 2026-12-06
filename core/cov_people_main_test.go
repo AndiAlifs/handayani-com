@@ -171,6 +171,7 @@ func TestPplRouterWiring(t *testing.T) {
 		{Username: "boss", Role: "manager", PasswordHash: string(hash)},
 		{Username: "staf", Role: "employee", PasswordHash: string(hash)},
 		{Username: "guru", Role: "instructor", PasswordHash: string(hash)},
+		{Username: "root", Role: "manager", IsSuperAdmin: true, PasswordHash: string(hash)},
 	} {
 		if err := db.Create(&u).Error; err != nil {
 			t.Fatal(err)
@@ -192,6 +193,7 @@ func TestPplRouterWiring(t *testing.T) {
 	// The SPA's /api/auth/* prefix reaches the same handler.
 	employee := login("/api/auth/login", "staf")
 	instructor := login("/api/login", "guru")
+	superAdmin := login("/api/login", "root")
 
 	cases := []struct {
 		name, method, path, token string
@@ -216,7 +218,9 @@ func TestPplRouterWiring(t *testing.T) {
 		{"sessions need a token", "GET", "/api/sessions", "", 401},
 		{"session writes are manager-only", "POST", "/api/sessions", employee, 403},
 		{"payroll is registered and gated", "GET", "/api/payroll/components", employee, 403},
-		{"payroll admits a manager", "GET", "/api/payroll/components", manager, 200},
+		// Payroll is super-admin only: a branch manager has no office scoping there.
+		{"payroll refuses a plain manager", "GET", "/api/payroll/components", manager, 403},
+		{"payroll admits a super admin", "GET", "/api/payroll/components", superAdmin, 200},
 		{"whatsapp admin is gated", "GET", "/api/admin/whatsapp/config", employee, 403},
 		{"whatsapp config reads for a manager", "GET", "/api/admin/whatsapp/config", manager, 200},
 		{"ai settings are gated", "GET", "/api/admin/ai/config", "", 401},

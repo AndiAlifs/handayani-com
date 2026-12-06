@@ -483,6 +483,12 @@ func UpdateInstructor(c *gin.Context) {
 //
 // Soft-deleted students are counted too: the row still exists, so the
 // constraint still holds.
+//
+// Sessions taught and lessons booked count as history as well.
+// student_sessions.instructor_id and learning_plans.instructor_id carry no
+// foreign key, so a substitute who never had a student of their own used to
+// pass the student check, and deleting them left the sessions they taught
+// pointing at nobody.
 func DeleteInstructor(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
@@ -493,28 +499,43 @@ func DeleteInstructor(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if deleteInstructorAccount(c, user) {
+		c.Status(http.StatusNoContent)
+	}
+}
 
+// deleteInstructorAccount refuses while the instructor has students or any
+// teaching history, and otherwise deletes the login with everything that hangs
+// off it. It writes every refusal and failure to c itself and reports whether
+// the account is gone; the caller writes the success response. DeleteEmployee
+// goes through it too, so the employee endpoint cannot skip these checks.
+func deleteInstructorAccount(c *gin.Context, user models.User) bool {
 	var active int64
 	if err := database.DB.Model(&models.Student{}).
 		Where("instructor_id = ? AND is_active = ? AND deleted_at IS NULL", user.ID, true).
 		Count(&active).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa murid"})
-		return
+		return false
 	}
 	if active > 0 {
 		c.JSON(http.StatusConflict, gin.H{
 			"error": "Instruktur ini masih memegang murid aktif. Pindahkan muridnya ke instruktur " +
 				"lain terlebih dahulu.",
 		})
-		return
+		return false
 	}
 
-	// Unscoped: a soft-deleted student still holds the foreign key.
+	// Unscoped throughout: a soft-deleted row still names the instructor, and
+	// a soft-deleted student still holds the foreign key.
 	var everTaught int64
-	if err := database.DB.Unscoped().Model(&models.Student{}).
-		Where("instructor_id = ?", user.ID).Count(&everTaught).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa riwayat murid"})
-		return
+	for _, model := range []interface{}{&models.Student{}, &models.StudentSession{}, &models.LearningPlan{}} {
+		var n int64
+		if err := database.DB.Unscoped().Model(model).
+			Where("instructor_id = ?", user.ID).Count(&n).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa riwayat murid"})
+			return false
+		}
+		everTaught += n
 	}
 	if everTaught > 0 {
 		c.JSON(http.StatusConflict, gin.H{
@@ -523,10 +544,10 @@ func DeleteInstructor(c *gin.Context) {
 				"Hilangkan tanda \"tampilkan di landing page\" pada instruktur ini agar tidak " +
 				"tampil ke publik.",
 		})
-		return
+		return false
 	}
 
-	err = database.DB.Transaction(func(tx *gorm.DB) error {
+	err := database.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("instructor_id = ?", user.ID).
 			Delete(&models.InstructorScheduleSlot{}).Error; err != nil {
 			return err
@@ -552,9 +573,9 @@ func DeleteInstructor(c *gin.Context) {
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus instruktur"})
-		return
+		return false
 	}
-	c.Status(http.StatusNoContent)
+	return true
 }
 
 // UpdateInstructorSchedule saves the whole weekly grid.

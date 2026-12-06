@@ -702,6 +702,68 @@ func TestStuAdminForceCloseSession(t *testing.T) {
 	}
 }
 
+// stuBeforeFirstUpdate runs fn once, on the same connection, just before the
+// first UPDATE of table: a concurrent write landing between a handler's read
+// and its write.
+func stuBeforeFirstUpdate(t *testing.T, db *gorm.DB, table string, fn func(tx *gorm.DB)) {
+	t.Helper()
+	fired := false
+	if err := db.Callback().Update().Before("gorm:update").Register("stu_race_"+table, func(tx *gorm.DB) {
+		if fired || tx.Statement.Table != table {
+			return
+		}
+		fired = true
+		fn(tx.Session(&gorm.Session{NewDB: true}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The instructor's close lands between the force-close's read and its write.
+// The force-close used to overwrite it with 0 hours deducted.
+func TestStuAdminForceCloseSessionKeepsAnInstructorClose(t *testing.T) {
+	db := newTestDB(t)
+	ins := seedInstructor(t, db, "ins")
+	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	open := stuSeedSession(t, db, s.ID, ins.ID, time.Now().Add(-2*time.Hour), nil, 0)
+	stuBeforeFirstUpdate(t, db, "student_sessions", func(tx *gorm.DB) {
+		tx.Exec("UPDATE student_sessions SET check_out_time = ?, deducted_hours = 2 WHERE id = ?", time.Now(), open.ID)
+	})
+
+	w := stuAdmin(t, AdminForceCloseSession, http.MethodPost, "/sessions/:id/force-close",
+		fmt.Sprintf("/sessions/%d/force-close", open.ID), "")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("force close over a fresh close: %d %s", w.Code, w.Body.String())
+	}
+	var got models.StudentSession
+	db.First(&got, open.ID)
+	if got.DeductedHours != 2 || strings.Contains(got.Notes, "ditutup paksa") {
+		t.Fatalf("the instructor's close was overwritten: %+v", got)
+	}
+}
+
+// A reassignment lands between the quota adjustment's read and its write. The
+// full-row save used to put the old instructor back.
+func TestStuAdminAdjustStudentQuotaKeepsAConcurrentReassign(t *testing.T) {
+	db := newTestDB(t)
+	oldIns := seedInstructor(t, db, "lama")
+	newIns := seedInstructor(t, db, "baru")
+	s := seedStudent(t, db, "Ani", oldIns.ID, 10)
+	stuBeforeFirstUpdate(t, db, "students", func(tx *gorm.DB) {
+		tx.Exec("UPDATE students SET instructor_id = ? WHERE id = ?", newIns.ID, s.ID)
+	})
+
+	w := stuAdmin(t, AdminAdjustStudentQuota, http.MethodPut, "/students/:id/quota",
+		fmt.Sprintf("/students/%d/quota", s.ID), `{"remaining_quota_hours":6}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("adjust: %d %s", w.Code, w.Body.String())
+	}
+	got := stuReload(t, db, s.ID)
+	if got.InstructorID != newIns.ID || got.RemainingQuotaHours != 6 {
+		t.Fatalf("after adjust: instructor %d (want %d), remaining %v", got.InstructorID, newIns.ID, got.RemainingQuotaHours)
+	}
+}
+
 // ==================== AdminListInstructors / AdminGetInstructorLoad ====================
 
 func TestStuAdminListInstructors(t *testing.T) {

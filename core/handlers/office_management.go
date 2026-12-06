@@ -389,6 +389,23 @@ func DeleteOffice(c *gin.Context) {
 		return
 	}
 
+	// Nor while staff are still assigned to it. The delete removes every
+	// manager's assignment, so they would drop out of every regular manager's
+	// lists, and ClockIn, finding no manager for their office, would judge them
+	// against whichever manager happens to come first.
+	var assigned int64
+	if err := database.DB.Model(&models.User{}).Where("office_id = ?", officeID).
+		Count(&assigned).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa karyawan kantor"})
+		return
+	}
+	if assigned > 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Tidak dapat menghapus kantor yang masih memiliki karyawan. Pindahkan karyawannya ke kantor lain terlebih dahulu.",
+		})
+		return
+	}
+
 	// Soft delete: set is_active to false
 	office.IsActive = false
 	if err := database.DB.Save(&office).Error; err != nil {

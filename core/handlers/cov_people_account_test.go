@@ -110,6 +110,8 @@ func TestPplCreateUser(t *testing.T) {
 		return callHandler(t, CreateUser, http.MethodPost, "/users", "/users", body, asUser{ID: 1, Role: "manager"})
 	}
 	pplExpect(t, call(`{"username":"x"}`), http.StatusBadRequest, "")
+	// Held to the same minimum as CreateEmployee.
+	pplExpect(t, call(`{"username":"pendek","password":"a"}`), http.StatusBadRequest, "")
 	pplExpect(t, call(fmt.Sprintf(`{"username":"x","password":%q}`, strings.Repeat("p", 73))),
 		http.StatusInternalServerError, "Failed to hash password")
 
