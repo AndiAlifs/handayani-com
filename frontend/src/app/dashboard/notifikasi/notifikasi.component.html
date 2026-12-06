@@ -98,7 +98,7 @@
                 }
               </div>
               <textarea [id]="'tmpl-' + item.type" class="form-input" rows="9"
-                        [(ngModel)]="draftTemplate" [name]="'tmpl-' + item.type"></textarea>
+                        maxlength="4000" [(ngModel)]="draftTemplate" [name]="'tmpl-' + item.type"></textarea>
               <small class="form-hint">
                 Hanya placeholder di atas yang tersedia untuk jenis ini. Kosongkan untuk kembali ke teks bawaan.
               </small>

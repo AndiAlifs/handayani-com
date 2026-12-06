@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -328,6 +329,10 @@ type notificationUpdateInput struct {
 	LeadTimeMinutes *int    `json:"leadTimeMinutes"`
 }
 
+// maxTemplateRunes bounds a notification template; the settings screen's
+// textarea carries the same maxlength.
+const maxTemplateRunes = 4000
+
 // UpdateNotification saves the editable parts of one catalogue entry.
 func UpdateNotification(c *gin.Context) {
 	notifyType := c.Param("type")
@@ -371,6 +376,12 @@ func UpdateNotification(c *gin.Context) {
 	}
 	if in.TemplateText != nil {
 		text := strings.TrimSpace(*in.TemplateText)
+		// One WhatsApp message, not a document: the column is unbounded text,
+		// and every send to every recipient carries it.
+		if utf8.RuneCountInString(text) > maxTemplateRunes {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Teks notifikasi maksimal 4000 karakter"})
+			return
+		}
 		// A blank save restores the shipped wording rather than silently
 		// sending an empty WhatsApp.
 		if text == "" {
@@ -450,8 +461,16 @@ func templateTokens(text string) []string {
 			return out
 		}
 		tok := text[:close+1]
-		// A brace with a space or a nested brace is prose, not a token.
-		if !strings.ContainsAny(tok[1:close], "{ \n") && !seen[tok] {
+		// A brace with a space or a nested brace is prose, not a token. Step
+		// past just that brace, not past the closing one: in "{nama {murid}"
+		// the real token sits inside the span, and jumping over it left it
+		// unchecked, so a token this kind cannot fill was saved and went out
+		// as a literal "{murid}".
+		if strings.ContainsAny(tok[1:close], "{ \n") {
+			text = text[1:]
+			continue
+		}
+		if !seen[tok] {
 			seen[tok] = true
 			out = append(out, tok)
 		}
