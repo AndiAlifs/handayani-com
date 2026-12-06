@@ -48,11 +48,18 @@ func RunAll(demo bool) error {
 
 // SeedFirstAdmin creates the one super admin a production install starts
 // with, `admin`, with the password in SEED_ADMIN_PASSWORD. Nothing to do once
-// it exists — its password is then the dashboard's to change, and the variable
-// can be removed.
+// any super admin exists — its password and username are then the
+// dashboard's to change, and the variable can be removed. Keyed on the
+// username alone, a super admin who renamed their account made every later
+// boot either fail or re-create `admin` with the bootstrap password.
 func SeedFirstAdmin() error {
-	var existing models.User
-	if database.DB.Where("username = ?", "admin").First(&existing).Error == nil {
+	var existing int64
+	if err := database.DB.Model(&models.User{}).
+		Where("is_super_admin = ? OR username = ?", true, "admin").
+		Count(&existing).Error; err != nil {
+		return fmt.Errorf("checking for an admin account: %w", err)
+	}
+	if existing > 0 {
 		return nil
 	}
 	password := os.Getenv("SEED_ADMIN_PASSWORD")
