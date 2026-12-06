@@ -89,9 +89,10 @@ describe('SesiMuridComponent', () => {
       fixture.destroy();
       TestBed.resetTestingModule();
 
+      // Idle, but no longer silent: a lesson may still be open.
       setup({ active: httpError(0) });
       expect(component.view()).toBe('idle');
-      expect(component.error()).toBe('');
+      expect(component.error()).toBe('SESI_MURID.CONNECTION_FAILED');
     });
 
     // Closing the browser mid-lesson must not orphan the open session.
@@ -453,7 +454,7 @@ describe('SesiMuridComponent', () => {
       component.notes = 'Lancar parkir';
       component.endSession();
 
-      expect(api.insEndSession).toHaveBeenCalledWith({ notes: 'Lancar parkir' });
+      expect(api.insEndSession).toHaveBeenCalledWith({ notes: 'Lancar parkir', session_id: 9 });
       expect(component.notes).toBe('');
       expect(component.ending()).toBeFalse();
       expect(component.active()).toBeNull();
@@ -487,6 +488,34 @@ describe('SesiMuridComponent', () => {
       expect(component.doneStudent()).toBeNull();
       expect(api.insGetStudentSessions).not.toHaveBeenCalled();
       expect(component.view()).toBe('done');
+    });
+
+    // Without the id the gateway closed whatever was open now, which on a
+    // stale screen was another student's lesson.
+    it('when the session on screen is gone, says so and shows the one really open', () => {
+      setup({ active: of({ data: { id: 9, student_id: 7, check_in_time: new Date().toISOString(), student: { name: 'Budi' } } }) });
+      api.insEndSession.and.returnValue(httpError(404, { error: 'Sesi aktif tidak ditemukan' }));
+      const other = { id: 12, student_id: 8, check_in_time: new Date().toISOString(), student: { name: 'Eka' } };
+      api.insActiveSession.and.returnValue(of({ data: other }));
+
+      component.endSession();
+
+      expect(api.insEndSession).toHaveBeenCalledWith({ notes: '', session_id: 9 });
+      expect(component.error()).toBe('Sesi aktif tidak ditemukan');
+      expect(component.active()).toEqual(other);
+      expect(component.view()).toBe('active');
+
+      api.insEndSession.and.returnValue(httpError(404, { error: 'Sesi aktif tidak ditemukan' }));
+      api.insActiveSession.and.returnValue(of({ data: null }));
+      component.endSession();
+      expect(component.active()).toBeNull();
+      expect(component.view()).toBe('idle');
+    });
+
+    it('says when the open session could not be checked on load', () => {
+      setup({ active: httpError(500) });
+      expect(component.error()).toBe('SESI_MURID.ACTIVE_LOAD_FAILED');
+      expect(component.view()).toBe('idle');
     });
 
     // Two in-flight /session/end requests would each deduct quota.

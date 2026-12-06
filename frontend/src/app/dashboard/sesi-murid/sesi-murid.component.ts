@@ -45,19 +45,33 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
   private timer?: number;
 
   ngOnInit() {
-    // Restore an open session so closing the browser mid-lesson does not
-    // orphan it.
+    this.restoreActive();
+    this.refreshStudents();
+  }
+
+  /**
+   * Shows the instructor's open session, if any, so closing the browser
+   * mid-lesson does not orphan it. Also used after an end request finds the
+   * session on screen already gone.
+   *
+   * A failure is said out loud: it used to leave the screen idle with a lesson
+   * still open, and every scan then failed with "Masih ada sesi aktif".
+   */
+  private restoreActive() {
     this.api.insActiveSession().subscribe({
       next: (r) => {
         if (r?.data) {
           this.active.set(r.data);
           this.view.set('active');
           this.startTimer();
+        } else if (this.view() === 'active') {
+          if (this.timer) clearInterval(this.timer);
+          this.active.set(null);
+          this.view.set('idle');
         }
       },
-      error: () => {},
+      error: (e) => this.error.set(this.requestErrorMessage(e, 'SESI_MURID.ACTIVE_LOAD_FAILED')),
     });
-    this.refreshStudents();
   }
 
   ngOnDestroy() {
@@ -232,7 +246,13 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
     const a = this.active();
     const studentId = a?.student_id ?? a?.student?.id;
     const studentName = a?.student?.name ?? '';
-    this.api.insEndSession({ notes: this.notes }).subscribe({
+    // Pinned to the session on screen. Sent without an id, the gateway closes
+    // whichever session the instructor has open NOW: with the screen stale (a
+    // second tab or phone, or a manager's force-close and a new lesson since)
+    // that was another student's lesson, charged to them with these notes.
+    const payload: { notes: string; session_id?: number } = { notes: this.notes };
+    if (a?.id) payload.session_id = a.id;
+    this.api.insEndSession(payload).subscribe({
       next: () => {
         this.ending.set(false);
         this.notes = '';
@@ -248,6 +268,8 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
       error: (e) => {
         this.ending.set(false);
         this.error.set(this.requestErrorMessage(e, 'SESI_MURID.END_FAILED'));
+        // The session on screen is no longer open: show what really is.
+        if (e?.status === 404) this.restoreActive();
       },
     });
   }

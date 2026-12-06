@@ -88,6 +88,7 @@
     "CONNECTION_FAILED": "Couldn't reach the server. Check your connection, then try again.",
     "START_FAILED": "Couldn't start the session.",
     "END_FAILED": "Couldn't end the session.",
+    "ACTIVE_LOAD_FAILED": "Couldn't check for a session in progress. Reload the page before starting a new one.",
     "BLOCKER": {
       "STUDENT_INACTIVE": "Student is no longer active.",
       "QUOTA_EXHAUSTED": "Student has no quota left.",
