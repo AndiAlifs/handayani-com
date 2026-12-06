@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"math"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -138,6 +140,13 @@ func UpdateQuotaPresets(c *gin.Context) {
 		return
 	}
 
+	presets, ok := normalizeQuotaPresets(input.Presets)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Preset kuota harus berupa angka jam lebih dari 0, dipisahkan koma (contoh: 8,10,12)"})
+		return
+	}
+	input.Presets = presets
+
 	var setting models.SystemSettings
 	result := database.DB.Where("setting_key = ?", models.SettingQuotaPresetOptions).First(&setting)
 
@@ -222,8 +231,11 @@ func UpdateMinimumWorkHours(c *gin.Context) {
 		return
 	}
 
+	// Only this column: Save wrote the whole row read above back, undoing a
+	// role, office or password change a manager made in between.
 	user.MinimumWorkHours = input.MinimumWorkHours
-	if err := database.DB.Save(&user).Error; err != nil {
+	if err := database.DB.Model(&models.User{}).Where("id = ?", user.ID).
+		Update("minimum_work_hours", user.MinimumWorkHours).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan pengaturan jam kerja minimum"})
 		return
 	}
@@ -239,3 +251,20 @@ func UpdateMinimumWorkHours(c *gin.Context) {
 // notification catalogue (handlers/notifications.go) alongside every other
 // message, so there is a single place to edit wording rather than two
 // mechanisms that drift apart.
+
+// normalizeQuotaPresets checks a comma-separated list of quota hours and
+// returns it in a canonical form ("8, 10" -> "8,10"). Anything else used to
+// be stored as sent: "8;10" or "abc" became preset buttons the student form
+// could not turn into a number.
+func normalizeQuotaPresets(raw string) (string, bool) {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		v, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+		if err != nil || v <= 0 || v > 1000 || math.IsNaN(v) || math.IsInf(v, 0) {
+			return "", false
+		}
+		out = append(out, strconv.FormatFloat(v, 'f', -1, 64))
+	}
+	return strings.Join(out, ","), true
+}

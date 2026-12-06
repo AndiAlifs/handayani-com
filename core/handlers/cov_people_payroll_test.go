@@ -74,6 +74,14 @@ func TestPplPayComponents(t *testing.T) {
 	if list := pplJSONList(t, pplPay(t, ListPayComponents, "GET", "/c", "/c", "")); len(list) != 1 || list[0]["code"] != "GP" {
 		t.Errorf("list %v", list)
 	}
+	// A partial edit changes only what it sends; it used to blank the rest.
+	pplExpect(t, update(id, `{"name":"Gaji Dasar","taxable":true}`), http.StatusOK, "")
+	db.First(&upd, pc.ID)
+	if upd.Code != "GP" || upd.Name != "Gaji Dasar" || upd.ComponentType != "earning" || !upd.Taxable || upd.IsBpjsBase || upd.DefaultCalc != "manual" {
+		t.Errorf("after partial update %+v", upd)
+	}
+	pplExpect(t, update(id, `{"code":""}`), http.StatusBadRequest, "code and name are required")
+	pplExpect(t, update("999", `{"name":"x"}`), http.StatusNotFound, "Component not found")
 
 	del := func(id string) *httptest.ResponseRecorder {
 		return pplPay(t, DeletePayComponent, "DELETE", "/c/:id", "/c/"+id, "")

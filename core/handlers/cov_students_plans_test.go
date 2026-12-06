@@ -473,6 +473,7 @@ func TestStuAdminBulkCreateLearningPlanValidation(t *testing.T) {
 		{"bad from", body("[1]", "09:00", "10:00", "x", stuDate(7)), http.StatusBadRequest, "from_date"},
 		{"bad to", body("[1]", "09:00", "10:00", stuDate(1), "y"), http.StatusBadRequest, "to_date"},
 		{"to before from", body("[1]", "09:00", "10:00", stuDate(7), stuDate(1)), http.StatusBadRequest, "to_date harus setelah"},
+		{"starts in the past", body("[1]", "09:00", "10:00", stuDate(-3), stuDate(7)), http.StatusBadRequest, "tidak boleh sebelum hari ini"},
 		{"over two years", body("[1]", "09:00", "10:00", stuDate(1), stuDate(800)), http.StatusBadRequest, "maksimal 2 tahun"},
 	}
 	for _, tc := range cases {

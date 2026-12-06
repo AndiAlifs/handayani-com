@@ -190,6 +190,20 @@ func StartStudentSession(c *gin.Context) {
 		return
 	}
 
+	// The student may already be in a lesson. The unique index is per
+	// instructor, so nothing else stopped a second open session for them: a
+	// substitute scanning a student who had opened the lesson from their own
+	// page got a parallel session, both later closed, and one lesson was
+	// deducted twice. A student-opened session is taken over instead — the
+	// same adoption EndStudentSession's claim path makes — and any other open
+	// session refuses the start.
+	var studentOpen models.StudentSession
+	if database.DB.Where("student_id = ? AND check_out_time IS NULL", student.ID).
+		Order("check_in_time DESC").Limit(1).Find(&studentOpen).Error == nil && studentOpen.ID != 0 {
+		adoptStudentOpenedSession(c, instructorID, studentOpen)
+		return
+	}
+
 	// Meeting number is assigned here and persisted, so what the student sees
 	// as "Pertemuan ke-N" never renumbers when an old session is later
 	// corrected. Counted over closed sessions only — an open one is this one.
@@ -224,21 +238,65 @@ func StartStudentSession(c *gin.Context) {
 		return
 	}
 
-	// Auto-mark matching learning plan as completed
-	now := time.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	tomorrow := today.AddDate(0, 0, 1)
 	// Not scoped by instructor_id: a substitute's session must still complete
 	// the plan, which is filed against the assigned instructor.
-	database.DB.Model(&models.LearningPlan{}).
-		Where("student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
-			student.ID, today, tomorrow, "planned").
-		Update("status", "completed")
+	completeTodaysLesson(student.ID)
 
 	database.DB.Preload("Student").First(&session, session.ID)
 	// Best-effort: the lesson is open whether or not WhatsApp is reachable.
 	NotifySessionOpened(student, session)
 	c.JSON(http.StatusCreated, gin.H{"message": "Sesi murid dimulai", "data": session})
+}
+
+// adoptStudentOpenedSession answers a start for a student who already has an
+// open session. One the student opened from their page is handed to the
+// calling instructor, who then closes it as their own; one an instructor
+// opened is refused, since a colleague's own lesson is not theirs to take.
+func adoptStudentOpenedSession(c *gin.Context, instructorID uint, open models.StudentSession) {
+	busy := "Murid ini sedang dalam sesi bersama instruktur lain. Selesaikan sesi itu terlebih dahulu."
+	if open.Source != "student" {
+		c.JSON(http.StatusConflict, gin.H{"error": busy})
+		return
+	}
+	res := database.DB.Model(&models.StudentSession{}).
+		Where("id = ? AND check_out_time IS NULL AND source = ?", open.ID, "student").
+		Update("instructor_id", instructorID)
+	if res.Error != nil {
+		if isDuplicateKey(res.Error, "uniq_open_session_per_instructor") {
+			c.JSON(http.StatusConflict, gin.H{"error": "Masih ada sesi aktif, selesaikan terlebih dahulu"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memulai sesi murid"})
+		return
+	}
+	if res.RowsAffected == 0 {
+		// Closed or taken over between the read and this update.
+		c.JSON(http.StatusConflict, gin.H{"error": busy})
+		return
+	}
+	var session models.StudentSession
+	database.DB.Preload("Student").First(&session, open.ID)
+	c.JSON(http.StatusOK, gin.H{"message": "Sesi yang dibuka murid dilanjutkan oleh Anda", "data": session})
+}
+
+// completeTodaysLesson marks the student's earliest planned lesson today as
+// taught: the one applyPlannedMaterial took the material from. It used to
+// complete every planned lesson of the day, so a student booked morning and
+// afternoon lost the afternoon one, its reminder and its reservation, the
+// moment the morning lesson started.
+func completeTodaysLesson(studentID uint) {
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	var plan models.LearningPlan
+	if err := database.DB.Select("id").
+		Where("student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
+			studentID, today, today.AddDate(0, 0, 1), "planned").
+		Order("start_time ASC").Limit(1).Find(&plan).Error; err != nil || plan.ID == 0 {
+		return
+	}
+	database.DB.Model(&models.LearningPlan{}).
+		Where("id = ? AND status = ?", plan.ID, "planned").
+		Update("status", "completed")
 }
 
 func EndStudentSession(c *gin.Context) {
@@ -506,26 +564,48 @@ func UpdateLearningPlan(c *gin.Context) {
 	// Status is still restricted to 'cancelled' — 'completed' is set only by
 	// opening a session, so an instructor cannot mark a lesson taught without
 	// one. Omitting status now means "material only".
+	// Only the columns this request changes. A full-row Save from the read
+	// above wrote back the date, times, instructor and reminder flag as they
+	// were then, undoing a manager's reschedule or a reassignment that moved
+	// this lesson to another instructor in the meantime.
+	updates := map[string]interface{}{}
 	if input.Status != "" {
 		if input.Status != "cancelled" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur hanya dapat mengubah status ke 'cancelled'. Status 'selesai' ditetapkan otomatis melalui sesi aktif"})
 			return
 		}
-		plan.Status = input.Status
+		// A lesson already taught stays taught: cancelling it would erase
+		// from the calendar a lesson the student was charged for.
+		if plan.Status != "planned" {
+			c.JSON(http.StatusConflict, gin.H{"error": "Hanya jadwal yang belum berlangsung yang dapat dibatalkan"})
+			return
+		}
+		updates["status"] = input.Status
 	}
 	if input.MaterialID != nil {
-		plan.MaterialID = input.MaterialID
+		updates["material_id"] = *input.MaterialID
 	}
 	if input.MaterialNote != nil {
-		plan.MaterialNote = *input.MaterialNote
+		updates["material_note"] = *input.MaterialNote
 	}
-	if input.Status == "" && input.MaterialID == nil && input.MaterialNote == nil {
+	if len(updates) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Tidak ada perubahan yang dikirim"})
 		return
 	}
 
-	if err := database.DB.Save(&plan).Error; err != nil {
+	// Still this instructor's, and for a cancel still planned, at the moment
+	// of writing.
+	q := database.DB.Model(&models.LearningPlan{}).Where("id = ? AND instructor_id = ?", plan.ID, instructorID)
+	if _, cancelling := updates["status"]; cancelling {
+		q = q.Where("status = ?", "planned")
+	}
+	res := q.Updates(updates)
+	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui jadwal"})
+		return
+	}
+	if res.RowsAffected == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "Jadwal ini baru saja berubah. Muat ulang halaman lalu coba lagi."})
 		return
 	}
 

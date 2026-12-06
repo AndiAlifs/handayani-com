@@ -246,6 +246,75 @@ func TestStuStartStudentSessionInsertFailures(t *testing.T) {
 	})
 }
 
+// A substitute scanning a student who opened the lesson from their own page
+// takes that session over instead of opening a second one, which used to
+// deduct the lesson twice.
+func TestStuStartStudentSessionAdoptsAStudentOpenedSession(t *testing.T) {
+	db := newTestDB(t)
+	ins := seedInstructor(t, db, "ins")
+	sub := seedInstructor(t, db, "sub")
+	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	open := stuSeedSession(t, db, s.ID, ins.ID, time.Now().Add(-10*time.Minute), nil, 0)
+	db.Model(&open).Update("source", "student")
+
+	w := callHandler(t, StartStudentSession, http.MethodPost, "/s", "/s",
+		fmt.Sprintf(`{"student_id":%d,"confirm_substitute":true}`, s.ID), stuAs(sub.ID))
+	if w.Code != http.StatusOK {
+		t.Fatalf("adopt: %d %s", w.Code, w.Body.String())
+	}
+	if data := decodeJSON(t, w)["data"].(map[string]interface{}); data["id"] != float64(open.ID) || data["instructor_id"] != float64(sub.ID) {
+		t.Fatalf("adopted session: %v", data)
+	}
+	var n int64
+	db.Model(&models.StudentSession{}).Where("student_id = ? AND check_out_time IS NULL", s.ID).Count(&n)
+	if n != 1 {
+		t.Fatalf("open sessions for the student: %d", n)
+	}
+}
+
+func TestStuStartStudentSessionRefusesAColleaguesOpenSession(t *testing.T) {
+	db := newTestDB(t)
+	ins := seedInstructor(t, db, "ins")
+	sub := seedInstructor(t, db, "sub")
+	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	open := stuSeedSession(t, db, s.ID, ins.ID, time.Now().Add(-10*time.Minute), nil, 0)
+
+	w := callHandler(t, StartStudentSession, http.MethodPost, "/s", "/s",
+		fmt.Sprintf(`{"student_id":%d,"confirm_substitute":true}`, s.ID), stuAs(sub.ID))
+	if w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "instruktur lain") {
+		t.Fatalf("colleague's session: %d %s", w.Code, w.Body.String())
+	}
+	var got models.StudentSession
+	db.First(&got, open.ID)
+	if got.InstructorID != ins.ID {
+		t.Fatalf("session moved to the substitute: %+v", got)
+	}
+	var n int64
+	db.Model(&models.StudentSession{}).Count(&n)
+	if n != 1 {
+		t.Fatalf("a second session was opened: %d rows", n)
+	}
+}
+
+// Starting the morning lesson used to complete the afternoon one too.
+func TestStuStartStudentSessionCompletesOnlyTheEarliestLesson(t *testing.T) {
+	db := newTestDB(t)
+	ins := seedInstructor(t, db, "ins")
+	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	afternoon := stuSeedPlan(t, db, s.ID, ins.ID, 0, "14:00", "15:00", "planned")
+	morning := stuSeedPlan(t, db, s.ID, ins.ID, 0, "08:00", "09:00", "planned")
+	w := callHandler(t, StartStudentSession, http.MethodPost, "/s", "/s", fmt.Sprintf(`{"student_id":%d}`, s.ID), stuAs(ins.ID))
+	if w.Code != http.StatusCreated {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	if p := stuPlan(t, db, morning.ID); p.Status != "completed" {
+		t.Fatalf("morning lesson: %s", p.Status)
+	}
+	if p := stuPlan(t, db, afternoon.ID); p.Status != "planned" {
+		t.Fatalf("afternoon lesson: %s", p.Status)
+	}
+}
+
 // ==================== EndStudentSession ====================
 
 func stuEnd(t *testing.T, as uint, body string) *httptest.ResponseRecorder {
@@ -517,6 +586,60 @@ func TestStuInstructorUpdateLearningPlan(t *testing.T) {
 	stuFailWhen(t, db, "update", stuOnTable("learning_plans"))
 	if w := put(ins.ID, p.ID, `{"material_note":"x"}`); w.Code != http.StatusInternalServerError {
 		t.Fatalf("failed save: %d", w.Code)
+	}
+}
+
+// A taught lesson cannot be cancelled: that would release its reservation
+// while the session it produced still stands.
+func TestStuInstructorUpdateLearningPlanRefusesCancellingATaughtLesson(t *testing.T) {
+	db := newTestDB(t)
+	ins := seedInstructor(t, db, "ins")
+	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	p := stuSeedPlan(t, db, s.ID, ins.ID, 0, "09:00", "10:00", "completed")
+	w := callHandler(t, UpdateLearningPlan, http.MethodPut, "/plans/:id", fmt.Sprintf("/plans/%d", p.ID), `{"status":"cancelled"}`, stuAs(ins.ID))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("cancel a taught lesson: %d %s", w.Code, w.Body.String())
+	}
+	if got := stuPlan(t, db, p.ID); got.Status != "completed" {
+		t.Fatalf("status: %s", got.Status)
+	}
+}
+
+// A manager's reschedule lands between the instructor's read and write. The
+// instructor's material edit used to write the old date and time back.
+func TestStuInstructorUpdateLearningPlanKeepsAConcurrentReschedule(t *testing.T) {
+	db := newTestDB(t)
+	ins := seedInstructor(t, db, "ins")
+	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	p := stuSeedPlan(t, db, s.ID, ins.ID, 1, "09:00", "10:00", "planned")
+	stuBeforeFirstUpdate(t, db, "learning_plans", func(tx *gorm.DB) {
+		tx.Exec("UPDATE learning_plans SET start_time = '13:00', end_time = '14:00' WHERE id = ?", p.ID)
+	})
+	w := callHandler(t, UpdateLearningPlan, http.MethodPut, "/plans/:id", fmt.Sprintf("/plans/%d", p.ID), `{"material_note":"parkir"}`, stuAs(ins.ID))
+	if w.Code != http.StatusOK {
+		t.Fatalf("material edit: %d %s", w.Code, w.Body.String())
+	}
+	if got := stuPlan(t, db, p.ID); got.StartTime != "13:00" || got.EndTime != "14:00" || got.MaterialNote != "parkir" {
+		t.Fatalf("after the edit: %+v", got)
+	}
+}
+
+// A manager cancels the lesson between the instructor's read and write; the
+// instructor's cancel then finds nothing planned to cancel.
+func TestStuInstructorUpdateLearningPlanCancelRace(t *testing.T) {
+	db := newTestDB(t)
+	ins := seedInstructor(t, db, "ins")
+	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	p := stuSeedPlan(t, db, s.ID, ins.ID, 0, "09:00", "10:00", "planned")
+	stuBeforeFirstUpdate(t, db, "learning_plans", func(tx *gorm.DB) {
+		tx.Exec("UPDATE learning_plans SET status = 'completed' WHERE id = ?", p.ID)
+	})
+	w := callHandler(t, UpdateLearningPlan, http.MethodPut, "/plans/:id", fmt.Sprintf("/plans/%d", p.ID), `{"status":"cancelled"}`, stuAs(ins.ID))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("cancel race: %d %s", w.Code, w.Body.String())
+	}
+	if got := stuPlan(t, db, p.ID); got.Status != "completed" {
+		t.Fatalf("status: %s", got.Status)
 	}
 }
 

@@ -176,13 +176,8 @@ func PublicStudentStartSession(c *gin.Context) {
 		return
 	}
 
-	// Close out today's plan, mirroring StartStudentSession.
-	now := time.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	database.DB.Model(&models.LearningPlan{}).
-		Where("student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
-			student.ID, today, today.AddDate(0, 0, 1), "planned").
-		Update("status", "completed")
+	// Close out today's lesson, mirroring StartStudentSession.
+	completeTodaysLesson(student.ID)
 
 	NotifySessionOpened(student, session)
 	c.JSON(http.StatusCreated, buildPublicStudentPage(student))

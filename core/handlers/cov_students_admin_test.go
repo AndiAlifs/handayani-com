@@ -318,12 +318,20 @@ func TestStuAdminUpdateStudentProfile(t *testing.T) {
 		t.Fatalf("the save wrote back stale balance or instructor: %+v", got)
 	}
 
-	// An unknown gender keeps the old one; meeting_point is always replaced.
+	// An unknown gender keeps the old one, and a meeting_point that was not
+	// sent is kept too (it used to be wiped by any partial save).
 	if w := put(id, `{"gender":"robot"}`); w.Code != http.StatusOK {
 		t.Fatalf("second save: %d", w.Code)
 	}
-	if got := stuReload(t, db, s.ID); got.Gender != "female" || got.MeetingPoint != "" || got.Name != "Ani Baru" {
+	if got := stuReload(t, db, s.ID); got.Gender != "female" || got.MeetingPoint != "Terminal" || got.Name != "Ani Baru" {
 		t.Fatalf("partial save: %+v", got)
+	}
+	// An empty string still clears it.
+	if w := put(id, `{"meeting_point":""}`); w.Code != http.StatusOK {
+		t.Fatalf("clear meeting point: %d", w.Code)
+	}
+	if got := stuReload(t, db, s.ID); got.MeetingPoint != "" {
+		t.Fatalf("meeting point not cleared: %+v", got)
 	}
 }
 

@@ -35,12 +35,14 @@ type AdminCreateStudentInput struct {
 }
 
 type AdminUpdateStudentInput struct {
-	Name         string `json:"name"`
-	WhatsApp     string `json:"whatsapp"`
-	Gender       string `json:"gender"`
-	MeetingPoint string `json:"meeting_point"`
-	InstructorID uint   `json:"instructor_id"`
-	CourseID     *uint  `json:"course_id"`
+	Name         string  `json:"name"`
+	WhatsApp     string  `json:"whatsapp"`
+	Gender       string  `json:"gender"`
+	// A pointer so that "not sent" is not read as "clear it": a screen that
+	// edits only the name used to wipe the student's pick-up point.
+	MeetingPoint *string `json:"meeting_point"`
+	InstructorID uint    `json:"instructor_id"`
+	CourseID     *uint   `json:"course_id"`
 }
 
 type AdminReassignStudentInput struct {
@@ -244,7 +246,9 @@ func AdminUpdateStudent(c *gin.Context) {
 	if input.Gender == "male" || input.Gender == "female" {
 		student.Gender = input.Gender
 	}
-	student.MeetingPoint = input.MeetingPoint
+	if input.MeetingPoint != nil {
+		student.MeetingPoint = *input.MeetingPoint
+	}
 
 	instructorChanged := false
 	var previousInstructor uint
@@ -961,6 +965,14 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 	toDate, err := parseLessonDate(input.ToDate)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Format to_date harus YYYY-MM-DD"})
+		return
+	}
+	// A series that starts in the past books lessons that already went by:
+	// each reserves quota and sits on the calendar as "planned" forever,
+	// since no session will ever complete it.
+	now := time.Now()
+	if fromDate.Before(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "from_date tidak boleh sebelum hari ini"})
 		return
 	}
 	if toDate.Before(fromDate) {

@@ -269,7 +269,11 @@ func TestPplQuotaPresetsAndSystemSettings(t *testing.T) {
 	pplExpect(t, put(`{}`, pplAs(super)), http.StatusBadRequest, "Format preset tidak valid")
 	pplExpect(t, put(`{"presets":"4,6"}`, pplAs(mgr)), http.StatusForbidden, "Hanya super admin")
 	pplExpect(t, put(`{"presets":"4,6"}`, pplAs(super)), http.StatusOK, "")
-	pplExpect(t, put(`{"presets":"12,16,20"}`, pplAs(super)), http.StatusOK, "")
+	for _, bad := range []string{"8;10", "abc", "8,,10", "0,8", "-4", "NaN"} {
+		pplExpect(t, put(`{"presets":"`+bad+`"}`, pplAs(super)), http.StatusBadRequest, "Preset kuota harus")
+	}
+	// Stored in a canonical form.
+	pplExpect(t, put(`{"presets":" 12, 16 ,20.0"}`, pplAs(super)), http.StatusOK, "")
 
 	w = callHandler(t, GetQuotaPresetsSetting, http.MethodGet, "/q", "/q", "", pplAs(mgr))
 	if body := decodeJSON(t, w); body["setting_value"] != "12,16,20" {
@@ -345,6 +349,18 @@ func TestPplMinimumWorkHours(t *testing.T) {
 	pplExpect(t, put(`{"minimum_work_hours":7.5}`, pplAs(mgr)), http.StatusOK, "")
 	if body := decodeJSON(t, get(pplAs(mgr))); body["minimum_work_hours"] != 7.5 {
 		t.Errorf("stored: %v", body)
+	}
+
+	// A role change landing between the handler's read and write survives:
+	// the old full-row Save wrote "manager" back.
+	stuBeforeFirstUpdate(t, db, "users", func(tx *gorm.DB) {
+		tx.Exec("UPDATE users SET role = 'employee' WHERE id = ?", mgr.ID)
+	})
+	pplExpect(t, put(`{"minimum_work_hours":9}`, pplAs(mgr)), http.StatusOK, "")
+	var after models.User
+	db.First(&after, mgr.ID)
+	if after.Role != "employee" || after.MinimumWorkHours != 9 {
+		t.Errorf("after a concurrent role change: role %s, hours %v", after.Role, after.MinimumWorkHours)
 	}
 
 	pplFailTable(t, db, "update", "users")

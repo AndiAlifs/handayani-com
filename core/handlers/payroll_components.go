@@ -4,12 +4,14 @@ package handlers
 // Bare JSON bodies, camelCase.
 
 import (
+	"errors"
 	"net/http"
 
 	"handayani-core/database"
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func ListPayComponents(c *gin.Context) {
@@ -50,34 +52,82 @@ func CreatePayComponent(c *gin.Context) {
 	c.JSON(http.StatusCreated, pc)
 }
 
+// payComponentPatch is UpdatePayComponent's body. Every field is optional and
+// only the ones sent change: a PUT carrying just {"name":...} used to blank
+// the code, type and calculation, and the booleans need pointers so false can
+// be told apart from "not sent".
+type payComponentPatch struct {
+	Code          *string `json:"code"`
+	Name          *string `json:"name"`
+	ComponentType *string `json:"componentType"`
+	Taxable       *bool   `json:"taxable"`
+	IsBpjsBase    *bool   `json:"isBpjsBase"`
+	DefaultCalc   *string `json:"defaultCalc"`
+}
+
 func UpdatePayComponent(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
 		return
 	}
-	var pc models.PayComponent
-	if err := c.ShouldBindJSON(&pc); err != nil {
+	var in payComponentPatch
+	if err := c.ShouldBindJSON(&in); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if pc.ComponentType != "" && !isOneOf(pc.ComponentType, validComponentType...) {
+	var pc models.PayComponent
+	if err := database.DB.First(&pc, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Component not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update component"})
+		return
+	}
+	updates := map[string]interface{}{}
+	if in.Code != nil {
+		pc.Code = *in.Code
+		updates["code"] = pc.Code
+	}
+	if in.Name != nil {
+		pc.Name = *in.Name
+		updates["name"] = pc.Name
+	}
+	if in.ComponentType != nil {
+		pc.ComponentType = *in.ComponentType
+		updates["component_type"] = pc.ComponentType
+	}
+	if in.Taxable != nil {
+		pc.Taxable = *in.Taxable
+		updates["taxable"] = pc.Taxable
+	}
+	if in.IsBpjsBase != nil {
+		pc.IsBpjsBase = *in.IsBpjsBase
+		updates["is_bpjs_base"] = pc.IsBpjsBase
+	}
+	if in.DefaultCalc != nil {
+		pc.DefaultCalc = *in.DefaultCalc
+		updates["default_calc"] = pc.DefaultCalc
+	}
+	// The merged row must pass the same rules as a new one.
+	if pc.Code == "" || pc.Name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "code and name are required"})
+		return
+	}
+	if !isOneOf(pc.ComponentType, validComponentType...) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid componentType"})
 		return
 	}
-	if pc.DefaultCalc != "" && !isOneOf(pc.DefaultCalc, validDefaultCalc...) {
+	if !isOneOf(pc.DefaultCalc, validDefaultCalc...) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid defaultCalc"})
 		return
 	}
-	pc.ID = id
-	// Select the editable columns explicitly so false booleans (taxable /
-	// isBpjsBase) are persisted — GORM's struct-based Updates silently skips
-	// zero-valued fields, which would make those flags impossible to turn off.
-	if err := database.DB.Model(&models.PayComponent{}).Where("id = ?", id).
-		Select("Code", "Name", "ComponentType", "Taxable", "IsBpjsBase", "DefaultCalc").
-		Updates(&pc).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update component"})
-		return
+	if len(updates) > 0 {
+		if err := database.DB.Model(&models.PayComponent{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update component"})
+			return
+		}
 	}
 	c.JSON(http.StatusOK, pc)
 }
