@@ -47,4 +47,20 @@ describe('ThemeService', () => {
     expect(root.classList.contains('dark')).toBeFalse();
     expect(localStorage.getItem(KEY)).toBe('light');
   });
+
+  // Site data blocked: every localStorage call throws. The service is created
+  // by the landing page's hero and navbar, so a throw here took the public
+  // page down.
+  it('works, unremembered, when storage is blocked', () => {
+    const blocked = () => { throw new DOMException('Access is denied', 'SecurityError'); };
+    spyOn(Storage.prototype, 'getItem').and.callFake(blocked);
+    spyOn(Storage.prototype, 'setItem').and.callFake(blocked);
+
+    let s!: ThemeService;
+    expect(() => (s = TestBed.inject(ThemeService))).not.toThrow();
+    expect(s.isDarkMode()).toBeFalse();
+    expect(() => s.toggleTheme()).not.toThrow();
+    expect(s.isDarkMode()).toBeTrue();
+    expect(root.classList.contains('dark')).toBeTrue();
+  });
 });

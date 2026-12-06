@@ -14,7 +14,16 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req);
   }
 
-  const token = localStorage.getItem('token');
+  // Guarded: a browser with site data blocked throws on any localStorage
+  // access. Unguarded, every request through here failed for those visitors,
+  // the landing page's catalogue reads included, so they saw the bundled
+  // sample instead of the real courses. With no storage there is no token.
+  let token: string | null = null;
+  try {
+    token = localStorage.getItem('token');
+  } catch {
+    token = null;
+  }
   const authReq = token
     ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
     : req;
@@ -24,8 +33,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         // Clear the cached profile too, not only the token: AuthService reads
         // it back on the next page load and would otherwise restore a
         // signed-out user's name and role into the UI.
-        localStorage.removeItem('token');
-        localStorage.removeItem('handayani_auth_user');
+        try {
+          localStorage.removeItem('token');
+          localStorage.removeItem('handayani_auth_user');
+        } catch {
+          // Nothing could have been stored either.
+        }
         router.navigate(['/login']);
       }
       return throwError(() => err);

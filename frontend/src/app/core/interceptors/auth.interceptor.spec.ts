@@ -85,4 +85,30 @@ describe('authInterceptor', () => {
     expect(localStorage.getItem('token')).toBe('jwt-xyz');
     expect(router.navigate).not.toHaveBeenCalled();
   });
+
+  // Site data blocked: every localStorage call throws. The landing page's
+  // catalogue reads pass through here, and they failed outright.
+  describe('with storage blocked', () => {
+    const blocked = () => { throw new DOMException('Access is denied', 'SecurityError'); };
+
+    it('still sends the request, with no token', () => {
+      spyOn(Storage.prototype, 'getItem').and.callFake(blocked);
+      let ok = false;
+      http.get('/api/courses').subscribe(() => (ok = true));
+      const req = ctrl.expectOne('/api/courses');
+      expect(req.request.headers.has('Authorization')).toBeFalse();
+      req.flush([]);
+      expect(ok).toBeTrue();
+    });
+
+    it('still redirects and rethrows on a 401', () => {
+      spyOn(Storage.prototype, 'getItem').and.callFake(blocked);
+      spyOn(Storage.prototype, 'removeItem').and.callFake(blocked);
+      let status = 0;
+      http.get('/api/attendance/history').subscribe({ error: e => (status = e.status) });
+      ctrl.expectOne('/api/attendance/history').flush({}, { status: 401, statusText: 'Unauthorized' });
+      expect(status).toBe(401);
+      expect(router.navigate).toHaveBeenCalledWith(['/login']);
+    });
+  });
 });
