@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -36,7 +37,23 @@ type dropRootlessGORMProcessor struct {
 	inner sdktrace.SpanProcessor
 }
 
+// OnStart also hides the student page token in the request path otelgin
+// records (http.target, or url.path under the stable semconv). The token is
+// the student's link, and the span's attributes are set by the time OnStart
+// runs, so this is the one place every server span passes through.
 func (p dropRootlessGORMProcessor) OnStart(parent context.Context, s sdktrace.ReadWriteSpan) {
+	var redacted []attribute.KeyValue
+	for _, kv := range s.Attributes() {
+		switch kv.Key {
+		case "http.target", "url.path", "url.full", "http.url":
+			if v := kv.Value.AsString(); redactLogPath(v) != v {
+				redacted = append(redacted, attribute.String(string(kv.Key), redactLogPath(v)))
+			}
+		}
+	}
+	if len(redacted) > 0 {
+		s.SetAttributes(redacted...)
+	}
 	p.inner.OnStart(parent, s)
 }
 
