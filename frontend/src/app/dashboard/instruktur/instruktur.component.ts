@@ -47,6 +47,8 @@ export class InstrukturComponent implements OnInit {
   // Schedule grid modal
   isScheduleOpen = false;
   scheduleInstructor: Instructor | null = null;
+  /** Each slot's status when the grid was opened, keyed "day|timeSlot". */
+  private scheduleOpened = new Map<string, string>();
   editingCell: { day: string; timeSlot: string } | null = null;
   cellValue = '';
 
@@ -200,6 +202,9 @@ export class InstrukturComponent implements OnInit {
       ...instructor,
       schedule: (instructor.schedule ?? []).map(s => ({ ...s })),
     };
+    this.scheduleOpened = new Map(
+      (instructor.schedule ?? []).map(s => [`${s.day}|${s.timeSlot}`, s.status || 'Tersedia']),
+    );
     this.editingCell = null;
     this.error.set('');
     this.isScheduleOpen = true;
@@ -250,12 +255,25 @@ export class InstrukturComponent implements OnInit {
     this.cellValue = '';
   }
 
+  /**
+   * Sends only the slots edited since the grid was opened. The whole grid, as
+   * the list had loaded it, put back every other slot too: a student another
+   * manager had booked into a slot meanwhile was wiped back to "Tersedia",
+   * and the slot could then be booked twice.
+   */
   saveSchedule() {
     if (!this.scheduleInstructor || this.saving()) return;
     const id = this.scheduleInstructor.id;
+    const changed = this.scheduleInstructor.schedule.filter(
+      s => (s.status || 'Tersedia') !== (this.scheduleOpened.get(`${s.day}|${s.timeSlot}`) ?? 'Tersedia'),
+    );
+    if (!changed.length) {
+      this.closeSchedule();
+      return;
+    }
     this.saving.set(true);
     this.error.set('');
-    this.api.updateInstructorSchedule(id, this.scheduleInstructor.schedule).subscribe({
+    this.api.updateInstructorSchedule(id, changed).subscribe({
       next: (saved: ScheduleSlot[]) => {
         this.saving.set(false);
         // The server's answer is the truth: it drops off-grid cells and fills

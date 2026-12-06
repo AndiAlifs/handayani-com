@@ -455,7 +455,7 @@ describe('InstrukturComponent', () => {
     expect(api.updateInstructorSchedule).not.toHaveBeenCalled();
   });
 
-  it('saveSchedule sends the edited grid and keeps the server answer, not the local copy', () => {
+  it('saveSchedule sends only the edited slots and keeps the server answer, not the local copy', () => {
     create();
     const saved: ScheduleSlot[] = [{ day: 'Senin', timeSlot: '08:00', status: 'Ani' }];
     api.updateInstructorSchedule.and.returnValue(of(saved));
@@ -468,8 +468,9 @@ describe('InstrukturComponent', () => {
 
     const [id, sent] = api.updateInstructorSchedule.calls.mostRecent().args;
     expect(id).toBe(7);
-    expect(sent.length).toBe(4);
-    expect(sent[0].status).toBe('Ani');
+    // Only the slot edited: the rest, as loaded, would put back a booking
+    // another manager changed meanwhile.
+    expect(sent).toEqual([jasmine.objectContaining({ day: 'Senin', timeSlot: '08:00', status: 'Ani' })]);
     expect(c.instructors()[0].schedule).toBe(saved);
     expect(c.instructors()[1].schedule.length).withContext('other instructors untouched').toBe(4);
     expect(c.saving()).toBeFalse();
@@ -477,10 +478,24 @@ describe('InstrukturComponent', () => {
     expect(c.scheduleInstructor).toBeNull();
   });
 
+  it('saving a grid with no edits sends nothing and closes it', () => {
+    create();
+    c.openScheduleModal(c.instructors()[0]);
+    c.startEditCell('Senin', '10:00');
+    c.cellValue = c.getSlotStatus('Senin', '10:00') === 'Tersedia' ? '' : c.getSlotStatus('Senin', '10:00');
+    c.commitCell(); // re-entered as it was
+    c.saveSchedule();
+    expect(api.updateInstructorSchedule).not.toHaveBeenCalled();
+    expect(c.isScheduleOpen).toBeFalse();
+  });
+
   it('a failed schedule save keeps the grid open with the error, and the roster unchanged', () => {
     create();
     api.updateInstructorSchedule.and.returnValue(httpErr('Slot tidak valid'));
     c.openScheduleModal(c.instructors()[0]);
+    c.startEditCell('Senin', '08:00');
+    c.cellValue = 'Ani';
+    c.commitCell();
     c.saveSchedule();
     expect(c.saving()).toBeFalse();
     expect(c.isScheduleOpen).toBeTrue();
