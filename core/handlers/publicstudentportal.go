@@ -117,9 +117,8 @@ func feedbackBySession(sessions []models.StudentSession) map[uint]models.Session
 // request itself on failure. Every write below starts here.
 func unlockedStudent(c *gin.Context) (models.Student, bool) {
 	token := c.Param("token")
-	student, ok := findStudentByToken(token)
+	student, ok := studentForToken(c, token)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman tidak ditemukan"})
 		return student, false
 	}
 	if !isUnlocked(c, token) {

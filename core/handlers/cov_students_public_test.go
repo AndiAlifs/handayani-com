@@ -281,7 +281,7 @@ func TestStuPublicStudentLogin(t *testing.T) {
 		t.Fatalf("broken JSON: %d", w.Code)
 	}
 	stuFailWhen(t, db, "query", stuOnTable("students"))
-	if w := login(`{"whatsapp":"081211112222"}`); w.Code != http.StatusUnauthorized {
+	if w := login(`{"whatsapp":"081211112222"}`); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("failed lookup: %d", w.Code)
 	}
 }

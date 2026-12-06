@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { Router, provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
 import { StudentLoginComponent } from './student-login.component';
@@ -108,6 +108,25 @@ describe('StudentLoginComponent', () => {
     component.submit();
     expect(component.error()).toBe('too_many');
     expect(component.submitting()).toBeFalse();
+  });
+
+  // Pass 32: an outage is not an unknown number.
+  it('does not call the number unknown when the server is down', () => {
+    for (const status of [0, 500, 503]) {
+      api.login.and.returnValue(throwError(() => ({ status })));
+      component.whatsapp = '081234567890';
+      component.submit();
+      expect(component.error()).withContext(`status ${status}`).toBe('failed');
+      expect(component.submitting()).toBeFalse();
+    }
+  });
+
+  it('sends one request while one is in flight (Enter bypasses the disabled button)', () => {
+    api.login.and.returnValue(new Subject<never>());
+    component.whatsapp = '081234567890';
+    component.submit();
+    component.submit();
+    expect(api.login).toHaveBeenCalledTimes(1);
   });
 });
 

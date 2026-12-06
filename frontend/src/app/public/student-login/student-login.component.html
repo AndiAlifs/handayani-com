@@ -18,6 +18,7 @@
       <p class="err" *ngIf="error() === 'invalid'">{{ 'STUDENT_LOGIN.INVALID' | translate }}</p>
       <p class="err" *ngIf="error() === 'not_found'">{{ 'STUDENT_LOGIN.NOT_FOUND' | translate }}</p>
       <p class="err" *ngIf="error() === 'too_many'">{{ 'STUDENT_LOGIN.TOO_MANY' | translate }}</p>
+      <p class="err" *ngIf="error() === 'failed'">{{ 'STUDENT_LOGIN.FAILED' | translate }}</p>
     </ng-container>
 
     <!-- Shown when one WhatsApp number belongs to several students. -->

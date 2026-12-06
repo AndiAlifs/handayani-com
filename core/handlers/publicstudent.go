@@ -17,6 +17,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	qrcode "github.com/skip2/go-qrcode"
+	"gorm.io/gorm"
 )
 
 const (
@@ -254,15 +256,42 @@ func whatsAppLookupVariants(raw string) []string {
 }
 
 func findStudentByToken(token string) (models.Student, bool) {
+	student, err := lookupStudentByToken(token)
+	return student, err == nil
+}
+
+// lookupStudentByToken tells "no such page" (gorm.ErrRecordNotFound) apart
+// from a failed read.
+func lookupStudentByToken(token string) (models.Student, error) {
 	var student models.Student
 	if token == "" {
-		return student, false
+		return student, gorm.ErrRecordNotFound
 	}
-	if err := database.DB.Where("public_token = ?", token).First(&student).Error; err != nil {
-		return student, false
-	}
-	return student, true
+	err := database.DB.Where("public_token = ?", token).First(&student).Error
+	return student, err
 }
+
+// studentForToken resolves the page token, answering the request itself when
+// it cannot: 404 for a token that belongs to nobody, 503 for a failed read.
+//
+// Both used to be the 404. The page reads a 404 as a retired link: it tells
+// the student to ask the office for a new one and deletes the copy it keeps
+// for offline use, the QR included. A database blip did all of that to every
+// student who opened their page during it.
+func studentForToken(c *gin.Context, token string) (models.Student, bool) {
+	student, err := lookupStudentByToken(token)
+	switch {
+	case err == nil:
+		return student, true
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman tidak ditemukan"})
+	default:
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": studentPageUnavailable})
+	}
+	return student, false
+}
+
+const studentPageUnavailable = "Halaman sedang tidak dapat dimuat. Coba lagi sebentar lagi."
 
 // isUnlocked verifies the cookie is well-formed, unexpired, and signed for
 // THIS token. hmac.Equal, not ==, so the comparison is constant-time.
@@ -286,9 +315,8 @@ func isUnlocked(c *gin.Context, token string) bool {
 // the full self-service payload.
 func PublicStudentPage(c *gin.Context) {
 	token := c.Param("token")
-	student, ok := findStudentByToken(token)
+	student, ok := studentForToken(c, token)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman tidak ditemukan"})
 		return
 	}
 
@@ -430,9 +458,8 @@ func PublicStudentUnlock(c *gin.Context) {
 		return
 	}
 
-	student, ok := findStudentByToken(token)
+	student, ok := studentForToken(c, token)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman tidak ditemukan"})
 		return
 	}
 
@@ -512,7 +539,16 @@ func PublicStudentLogin(c *gin.Context) {
 	var students []models.Student
 	if err := database.DB.
 		Where("whats_app IN ? AND public_token IS NOT NULL", whatsAppLookupVariants(in.WhatsApp)).
-		Find(&students).Error; err != nil || len(students) == 0 {
+		Find(&students).Error; err != nil {
+		// A failed read is not a wrong guess. It used to be answered "not
+		// found" and charged to the IP, so an outage told every student
+		// their number was unknown and spent the shared budget of a whole
+		// school's or carrier's NAT, locking it out after the database
+		// was back.
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": studentPageUnavailable})
+		return
+	}
+	if len(students) == 0 {
 		loginLimiter.fail(ip)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp tidak ditemukan"})
 		return
@@ -552,8 +588,11 @@ func PublicStudentLogin(c *gin.Context) {
 // Encodes the bare 8-char code, not a URL: fewer modules means it scans faster
 // off a phone screen held at an angle through a car window.
 func PublicStudentQR(c *gin.Context) {
-	student, ok := findStudentByToken(c.Param("token"))
-	if !ok || student.QRCode == nil {
+	student, ok := studentForToken(c, c.Param("token"))
+	if !ok {
+		return
+	}
+	if student.QRCode == nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman tidak ditemukan"})
 		return
 	}

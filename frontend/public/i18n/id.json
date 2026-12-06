@@ -25,6 +25,7 @@
     "INVALID": "Masukkan nomor WhatsApp yang valid.",
     "NOT_FOUND": "Nomor WhatsApp tidak ditemukan. Pastikan sama dengan yang terdaftar di kantor.",
     "TOO_MANY": "Terlalu banyak percobaan. Coba lagi nanti.",
+    "FAILED": "Gagal masuk. Periksa koneksi Anda, lalu coba lagi.",
     "BACK": "Kembali ke beranda"
   },
   "STUDENT_PAGE": {

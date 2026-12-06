@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -15,6 +17,9 @@ type LeaveInput struct {
 	EndDate   string `json:"end_date" binding:"required"`   // Format YYYY-MM-DD
 	Reason    string `json:"reason" binding:"required"`
 }
+
+// maxLeaveReasonRunes matches the textarea's maxlength on the Cuti screen.
+const maxLeaveReasonRunes = 1000
 
 func CreateLeaveRequest(c *gin.Context) {
 	var input LeaveInput
@@ -40,6 +45,18 @@ func CreateLeaveRequest(c *gin.Context) {
 
 	if end.Before(start) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "end_date harus pada atau setelah start_date"})
+		return
+	}
+
+	// "required" accepts a reason of only spaces, which reached the manager
+	// as an empty cell, and set no upper bound at all on a text column.
+	input.Reason = strings.TrimSpace(input.Reason)
+	if input.Reason == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Alasan cuti wajib diisi"})
+		return
+	}
+	if utf8.RuneCountInString(input.Reason) > maxLeaveReasonRunes {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Alasan cuti maksimal 1000 karakter"})
 		return
 	}
 

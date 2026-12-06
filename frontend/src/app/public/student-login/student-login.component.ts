@@ -45,6 +45,8 @@ export class StudentLoginComponent {
   }
 
   submit(): void {
+    // Enter in the field submits too, and the disabled button does not stop it.
+    if (this.submitting()) return;
     const wa = this.whatsapp.trim();
     if (!this.canSubmit()) {
       this.error.set('invalid');
@@ -66,7 +68,20 @@ export class StudentLoginComponent {
       },
       error: (e) => {
         this.submitting.set(false);
-        this.error.set(e?.status === 429 ? 'too_many' : 'not_found');
+        // Only a 401 means the number matched nobody. An outage used to say
+        // so too, and a registered student went to ask the office why their
+        // number was unknown.
+        switch (e?.status) {
+          case 429:
+            this.error.set('too_many');
+            break;
+          case 400:
+          case 401:
+            this.error.set('not_found');
+            break;
+          default:
+            this.error.set('failed');
+        }
       },
     });
   }

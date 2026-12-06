@@ -25,6 +25,7 @@
     "INVALID": "Enter a valid WhatsApp number.",
     "NOT_FOUND": "WhatsApp number not found. Make sure it matches the one registered at the office.",
     "TOO_MANY": "Too many attempts. Please try again later.",
+    "FAILED": "Couldn't sign in. Check your connection, then try again.",
     "BACK": "Back to home"
   },
   "STUDENT_PAGE": {
