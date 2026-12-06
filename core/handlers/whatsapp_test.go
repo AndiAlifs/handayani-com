@@ -24,8 +24,10 @@ func setupWADB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// WhatsAppConfig too: ReloadWAConfig reads it, and a missing table is a
+	// failed read, which keeps the live client instead of reloading.
 	if err := db.AutoMigrate(&models.WhatsAppMessageLog{}, &models.WhatsAppSession{},
-		&models.WhatsAppSendPolicy{}, &models.WhatsAppOptOut{}); err != nil {
+		&models.WhatsAppSendPolicy{}, &models.WhatsAppOptOut{}, &models.WhatsAppConfig{}); err != nil {
 		t.Fatal(err)
 	}
 	database.DB = db

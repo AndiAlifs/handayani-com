@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -24,7 +25,10 @@ type Client struct {
 
 func New(c Config) *Client {
 	return &Client{
-		BaseURL: c.BaseURL,
+		// Trailing slashes off: every path below starts with one, and a
+		// doubled "//api/..." does not match WAHA's routes. The settings
+		// screen normalises what it stores; this covers WAHA_URL too.
+		BaseURL: strings.TrimRight(c.BaseURL, "/"),
 		APIKey:  c.APIKey,
 		Session: c.Session,
 		HTTP: &http.Client{
@@ -140,7 +144,10 @@ func (c *Client) GetMe() (*MeInfo, error) {
 // GetQR returns the QR image bytes and its content-type for the pairing screen.
 func (c *Client) GetQR() ([]byte, string, error) {
 	u := fmt.Sprintf("%s/api/%s/auth/qr?format=image", c.BaseURL, url.PathEscape(c.Session))
-	req, _ := http.NewRequest(http.MethodGet, u, nil)
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		return nil, "", err
+	}
 	if c.APIKey != "" {
 		req.Header.Set("X-Api-Key", c.APIKey)
 	}

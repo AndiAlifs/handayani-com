@@ -9,16 +9,21 @@ package handlers
 // therefore done with the reset endpoint, not by submitting an empty box.
 
 import (
+	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
 	"handayani-core/waha"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // The live client and the config it was built from are swapped together under
@@ -54,20 +59,43 @@ func SetWAClient(c *waha.Client) {
 
 // ReloadWAConfig re-resolves environment plus stored overrides and swaps the
 // live client. Called at boot and after every settings change.
+//
+// A failed read of the stored row keeps the client that is already live: the
+// row being unreadable says nothing about what it holds, and falling back to
+// the environment would quietly repoint WhatsApp at another host (or none).
+// At boot there is nothing live yet, so the environment is used until the
+// next reload.
 func ReloadWAConfig() waha.Config {
-	cfg := mergeWAConfig(waha.LoadConfig(), loadWAConfigRow())
+	rec, err := loadWAConfigRow()
 	waMu.Lock()
 	defer waMu.Unlock()
+	if err != nil {
+		log.Printf("[whatsapp] reading the stored WAHA settings failed: %v", err)
+		if waClient != nil {
+			return waCfg
+		}
+		rec = models.WhatsAppConfig{}
+	}
+	cfg := mergeWAConfig(waha.LoadConfig(), rec)
 	waCfg = cfg
 	waClient = waha.New(cfg)
 	return cfg
 }
 
-func loadWAConfigRow() models.WhatsAppConfig {
+// loadWAConfigRow reads the stored overrides. No row is not an error: it means
+// "environment only". Any other error is returned, because a caller that took
+// a failed read for an empty row would save over the stored secrets: the form
+// sends them blank, meaning "unchanged", and unchanged from empty is empty.
+func loadWAConfigRow() (models.WhatsAppConfig, error) {
 	var rec models.WhatsAppConfig
-	database.DB.First(&rec, models.WhatsAppConfigRowID)
-	return rec
+	err := database.DB.First(&rec, models.WhatsAppConfigRowID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.WhatsAppConfig{}, nil
+	}
+	return rec, err
 }
+
+const waConfigReadFailedText = "Gagal memuat pengaturan WhatsApp. Coba lagi."
 
 // mergeWAConfig lays the non-empty fields of rec over env. Pure, so the
 // precedence rule is testable without a database.
@@ -134,7 +162,7 @@ type waConfigReq struct {
 // secrets the form left blank — the browser never receives them, so it cannot
 // echo them back on save.
 func applyWAConfigReq(rec models.WhatsAppConfig, req waConfigReq) models.WhatsAppConfig {
-	rec.BaseURL = strings.TrimSpace(req.BaseURL)
+	rec.BaseURL = normalizeWABaseURL(req.BaseURL)
 	rec.SessionName = strings.TrimSpace(req.SessionName)
 	if s := strings.TrimSpace(req.APIKey); s != "" {
 		rec.APIKey = s
@@ -161,9 +189,34 @@ func sameWAHost(a, b string) bool {
 // errWAKeyForNewHost asks for the key again when the host changes.
 const errWAKeyForNewHost = "Host WAHA berubah — masukkan ulang API key untuk host baru"
 
+// normalizeWABaseURL trims spaces and trailing slashes. The client appends
+// "/api/..." to the base, so "https://waha.example.com/" (as a browser's
+// address bar copies it) made every call "//api/...", which WAHA's router
+// does not match: every send, status read and QR failed with a 404.
+func normalizeWABaseURL(s string) string {
+	return strings.TrimRight(strings.TrimSpace(s), "/")
+}
+
+// The whats_app_configs columns (models.WhatsAppConfig). A longer value failed
+// on Postgres as a bare "Gagal menyimpan pengaturan".
+const (
+	maxWAURLRunes     = 255
+	maxWAKeyRunes     = 255
+	maxWASessionRunes = 64
+)
+
 // validateWAConfig returns an Indonesian error message, or "" when the request
 // is acceptable. A blank host is valid — it means "fall back to the environment".
 func validateWAConfig(req waConfigReq) string {
+	switch {
+	case utf8.RuneCountInString(normalizeWABaseURL(req.BaseURL)) > maxWAURLRunes:
+		return fmt.Sprintf("Host WAHA paling banyak %d karakter", maxWAURLRunes)
+	case utf8.RuneCountInString(strings.TrimSpace(req.SessionName)) > maxWASessionRunes:
+		return fmt.Sprintf("Nama sesi paling banyak %d karakter", maxWASessionRunes)
+	case utf8.RuneCountInString(strings.TrimSpace(req.APIKey)) > maxWAKeyRunes,
+		utf8.RuneCountInString(strings.TrimSpace(req.HMACKey)) > maxWAKeyRunes:
+		return fmt.Sprintf("Kunci paling banyak %d karakter", maxWAKeyRunes)
+	}
 	if raw := strings.TrimSpace(req.BaseURL); raw != "" {
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -177,7 +230,11 @@ func validateWAConfig(req waConfigReq) string {
 }
 
 func GetWhatsAppConfig(c *gin.Context) {
-	rec := loadWAConfigRow()
+	rec, err := loadWAConfigRow()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": waConfigReadFailedText})
+		return
+	}
 	c.JSON(http.StatusOK, newWAConfigView(mergeWAConfig(waha.LoadConfig(), rec), rec))
 }
 
@@ -191,7 +248,11 @@ func UpdateWhatsAppConfig(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
-	stored := loadWAConfigRow()
+	stored, err := loadWAConfigRow()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": waConfigReadFailedText})
+		return
+	}
 	current := mergeWAConfig(waha.LoadConfig(), stored)
 	rec := applyWAConfigReq(stored, req)
 	// Repointing at another host must not carry the existing key along: every
@@ -242,7 +303,11 @@ func TestWhatsAppConfig(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
-	stored := loadWAConfigRow()
+	stored, err := loadWAConfigRow()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": waConfigReadFailedText})
+		return
+	}
 	current := mergeWAConfig(waha.LoadConfig(), stored)
 	cand := mergeWAConfig(waha.LoadConfig(), applyWAConfigReq(stored, req))
 	// A blank key box reuses the saved key only against the host it belongs
