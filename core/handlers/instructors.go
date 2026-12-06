@@ -581,6 +581,9 @@ func deleteInstructorAccount(c *gin.Context, user models.User) bool {
 		if err := tx.Where("user_id = ?", user.ID).Delete(&models.LeaveRequest{}).Error; err != nil {
 			return err
 		}
+		if err := deletePayrollRows(tx, user.ID); err != nil {
+			return err
+		}
 		return tx.Delete(&models.User{}, user.ID).Error
 	})
 	if err != nil {

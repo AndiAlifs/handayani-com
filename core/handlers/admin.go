@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 func GetAllRecords(c *gin.Context) {
@@ -286,6 +287,15 @@ func CreateEmployee(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	var msg string
+	if input.Username, input.FullName, msg = cleanEmployeeNames(input.Username, input.FullName); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
+	if input.Username == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Username wajib diisi"})
+		return
+	}
 
 	// Check if username already exists
 	var existingUser models.User
@@ -382,6 +392,13 @@ func UpdateEmployee(c *gin.Context) {
 	var input UpdateEmployeeInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	// Blank still means "unchanged" for both, as before; only what is sent is
+	// trimmed and checked.
+	var msg string
+	if input.Username, input.FullName, msg = cleanEmployeeNames(input.Username, input.FullName); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
 
@@ -552,42 +569,42 @@ func DeleteEmployee(c *gin.Context) {
 		return
 	}
 
-	// Use transaction to delete associated records first, then the user
-	tx := database.DB.Begin()
-	if tx.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete employee"})
+	// One transaction for the user and everything that refers to them. Run
+	// through DB.Transaction rather than Begin/Commit: the commit's own error
+	// was ignored, so a commit that failed still answered "deleted".
+	failMsg := "Failed to delete employee"
+	err := database.DB.Transaction(func(tx *gorm.DB) error {
+		steps := []struct {
+			msg string
+			run func() error
+		}{
+			{"Failed to delete employee attendance records", func() error {
+				return tx.Where("user_id = ?", user.ID).Delete(&models.Attendance{}).Error
+			}},
+			{"Failed to delete employee leave requests", func() error {
+				return tx.Where("user_id = ?", user.ID).Delete(&models.LeaveRequest{}).Error
+			}},
+			// In case the role was changed from manager.
+			{"Failed to delete employee office assignments", func() error {
+				return tx.Where("manager_id = ?", user.ID).Delete(&models.ManagerOffice{}).Error
+			}},
+			{"Failed to delete employee payroll data", func() error {
+				return deletePayrollRows(tx, user.ID)
+			}},
+			{"Failed to delete employee", func() error { return tx.Delete(&user).Error }},
+		}
+		for _, step := range steps {
+			if err := step.run(); err != nil {
+				failMsg = step.msg
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": failMsg})
 		return
 	}
-
-	// Delete associated attendance records
-	if err := tx.Where("user_id = ?", user.ID).Delete(&models.Attendance{}).Error; err != nil {
-		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete employee attendance records"})
-		return
-	}
-
-	// Delete associated leave requests
-	if err := tx.Where("user_id = ?", user.ID).Delete(&models.LeaveRequest{}).Error; err != nil {
-		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete employee leave requests"})
-		return
-	}
-
-	// Delete associated manager office assignments (in case role was changed)
-	if err := tx.Where("manager_id = ?", user.ID).Delete(&models.ManagerOffice{}).Error; err != nil {
-		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete employee office assignments"})
-		return
-	}
-
-	// Now delete the user
-	if err := tx.Delete(&user).Error; err != nil {
-		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete employee"})
-		return
-	}
-
-	tx.Commit()
 	c.JSON(http.StatusOK, gin.H{"message": "Employee deleted successfully"})
 }
 
