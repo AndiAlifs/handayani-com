@@ -139,16 +139,75 @@ def record_outcome(feature: str, outcome: str, reason: str | None = None) -> Non
 
 
 def record_citations(citations: list[str]) -> None:
-    """Count citations by source prefix (e.g. 'kursus-3' -> 'kursus')."""
+    """Count citations by source prefix (e.g. 'kursus-3' -> 'kursus').
+
+    The citations come from the model, which can put anything there, a piece
+    of the customer's message included. Only the knowledge base's own source
+    types become a label value; everything else is counted as "other".
+    """
     for raw in citations:
         text = str(raw).strip().lstrip("#")
         if not text:
             continue
         prefix = text.split("-", 1)[0].strip().lower()
         if prefix:
+            if prefix not in CITATION_SOURCE_TYPES:
+                prefix = "other"
             AI_CHAT_CITATIONS_TOTAL.labels(source_type=prefix).inc()
+
+
+# Every label value the code can emit, so prime_metrics can create each series
+# at zero. Prometheus computes increase() from the difference between two
+# samples: a counter series that first appears already at 1 contributes 0, so
+# without priming the first event after every restart is lost from the
+# dashboards (and on a quiet day the 24 h totals read zero).
+FEATURE_OUTCOMES = {"analysis": ("ok", "stub"), "chat": ("ok", "fallback")}
+FALLBACK_REASONS = {
+    "analysis": ("no_key", "timeout", "network", "http_error", "bad_json", "empty_reply", "error"),
+    "chat": ("no_key", "empty_message", "empty_reply", "timeout", "network", "http_error", "bad_json", "error"),
+}
+# The source-id prefixes routers/rag.py writes into the knowledge base.
+CITATION_SOURCE_TYPES = ("kursus", "mekanisme", "instruktur")
+
+
+def _known_models() -> set[str]:
+    """Models named in AI_MODEL or AI_PRICES_USD_PER_MTOK: the ones worth priming."""
+    models = set()
+    env_model = (os.getenv("AI_MODEL") or "").strip()
+    if env_model:
+        models.add(env_model)
+    try:
+        table = json.loads((os.getenv("AI_PRICES_USD_PER_MTOK") or "").strip() or "{}")
+    except ValueError:
+        table = {}
+    if isinstance(table, dict):
+        models.update(str(m) for m in table if str(m).strip())
+    return models
+
+
+def prime_metrics() -> None:
+    """Create every known counter series at zero (idempotent).
+
+    Model-labelled series can only be primed for the models configured in the
+    environment; one chosen later on the dashboard still loses its first call.
+    """
+    for feature, outcomes in FEATURE_OUTCOMES.items():
+        for outcome in outcomes:
+            AI_REQUESTS_TOTAL.labels(feature=feature, outcome=outcome)
+        for reason in FALLBACK_REASONS[feature]:
+            AI_FALLBACKS_TOTAL.labels(feature=feature, reason=reason)
+        AI_LLM_JSON_MODE_RETRIES_TOTAL.labels(feature=feature)
+        for model in _known_models():
+            for kind in ("prompt", "completion"):
+                AI_LLM_TOKENS_TOTAL.labels(feature=feature, model=model, kind=kind)
+            AI_LLM_COST_USD_TOTAL.labels(feature=feature, model=model)
+    for source_type in (*CITATION_SOURCE_TYPES, "other"):
+        AI_CHAT_CITATIONS_TOTAL.labels(source_type=source_type)
 
 
 def set_kb_size(kb_markdown: str) -> None:
     """Update the knowledge-base size gauge in UTF-8 bytes."""
     AI_KB_SIZE_BYTES.set(len((kb_markdown or "").encode("utf-8")))
+
+
+prime_metrics()

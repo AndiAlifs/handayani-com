@@ -108,8 +108,14 @@ CREATE ROLE grafana_ro LOGIN PASSWORD 'choose-strong-ro-pw';
 GRANT CONNECT ON DATABASE handayani TO grafana_ro;
 GRANT USAGE ON SCHEMA public TO grafana_ro;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO grafana_ro;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO grafana_ro;
+-- Tables the gateway creates later (AutoMigrate, new migrations) are owned by
+-- the app role, so the default privilege must be set FOR that role; without
+-- FOR ROLE it only covers tables created by whoever runs this script.
+ALTER DEFAULT PRIVILEGES FOR ROLE handayani IN SCHEMA public GRANT SELECT ON TABLES TO grafana_ro;
 ```
+
+Run it as a superuser (`kubectl -n handayani exec -it postgres-1 -- psql handayani`), which may
+set default privileges for another role. `handayani` is the CNPG app owner in both namespaces.
 
 ## 3. Install Order
 

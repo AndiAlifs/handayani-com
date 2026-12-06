@@ -38,3 +38,24 @@ func TestQueueDepthAndSendPausedGauges(t *testing.T) {
 		t.Fatalf("send_paused = %v (ok=%v), want 1", v, ok)
 	}
 }
+
+func TestPrimeCreatesCounterSeriesAtZero(t *testing.T) {
+	PrimeWhatsAppMessages([]string{"prime_ctx"}, []string{"queued", "sent"})
+	PrimeChatbotReplies("prime_outcome")
+	PrimeAIProxyErrors("/prime/route")
+
+	for _, c := range []struct {
+		name   string
+		labels map[string]string
+	}{
+		{"handayani_whatsapp_messages_total", map[string]string{"context": "prime_ctx", "status": "queued"}},
+		{"handayani_whatsapp_messages_total", map[string]string{"context": "prime_ctx", "status": "sent"}},
+		{"handayani_chatbot_replies_total", map[string]string{"outcome": "prime_outcome"}},
+		{"handayani_ai_proxy_errors_total", map[string]string{"route": "/prime/route"}},
+	} {
+		v, ok := gatherMetricValue(t, c.name, c.labels)
+		if !ok || v != 0 {
+			t.Fatalf("%s%v = %v (present=%v), want a series at 0", c.name, c.labels, v, ok)
+		}
+	}
+}

@@ -115,6 +115,37 @@ func AIProxyError(route string) {
 	aiProxyErrorsTotal.WithLabelValues(route).Inc()
 }
 
+// Prometheus computes increase() from the difference between two samples, so
+// a counter series that first appears already at 1 contributes nothing: the
+// first event after every restart would be lost from the dashboards. The Prime
+// functions create the known label sets at zero up front. The label values
+// live with their callers in handlers and main, which this package cannot
+// import, so they pass them in.
+
+// PrimeWhatsAppMessages creates handayani_whatsapp_messages_total at zero for
+// every context × status pair.
+func PrimeWhatsAppMessages(contexts, statuses []string) {
+	for _, c := range contexts {
+		for _, s := range statuses {
+			whatsappMessagesTotal.WithLabelValues(c, s)
+		}
+	}
+}
+
+// PrimeChatbotReplies creates handayani_chatbot_replies_total at zero for each outcome.
+func PrimeChatbotReplies(outcomes ...string) {
+	for _, o := range outcomes {
+		chatbotRepliesTotal.WithLabelValues(o)
+	}
+}
+
+// PrimeAIProxyErrors creates handayani_ai_proxy_errors_total at zero for each route template.
+func PrimeAIProxyErrors(routes ...string) {
+	for _, r := range routes {
+		aiProxyErrorsTotal.WithLabelValues(r)
+	}
+}
+
 // RegisterQueueDepth registers handayani_whatsapp_queue_depth once against Registry.
 // Subsequent calls swap the underlying callback cleanly (safe for tests).
 func RegisterQueueDepth(fn func() float64) {

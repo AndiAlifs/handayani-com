@@ -76,6 +76,7 @@ func main() {
 		observability.RegisterDBStats(sqlDB)
 	}
 	handlers.InitWAHAMetrics()
+	handlers.PrimeMetrics()
 	if addr := observability.MetricsListenAddr(); addr != "" {
 		if _, _, err := observability.StartMetricsServer(ctx, addr); err != nil {
 			log.Printf("WARNING: metrics server failed to start on %s: %v", addr, err)
@@ -554,5 +555,19 @@ func newRouter() *gin.Engine {
 	r.Any("/api/auth/*rest", aliasToAPI)
 	r.Any("/api/attendance/*rest", aliasToAPI)
 
+	primeAIProxyMetrics(r)
 	return r
+}
+
+// primeAIProxyMetrics creates handayani_ai_proxy_errors_total at zero for
+// every route served by ProxyToAI, read off the router so the list cannot
+// drift from the registrations above.
+func primeAIProxyMetrics(r *gin.Engine) {
+	var routes []string
+	for _, ri := range r.Routes() {
+		if strings.HasSuffix(ri.Handler, ".ProxyToAI") {
+			routes = append(routes, ri.Path)
+		}
+	}
+	observability.PrimeAIProxyErrors(routes...)
 }

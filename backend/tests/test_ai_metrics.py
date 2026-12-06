@@ -199,3 +199,43 @@ def test_no_label_value_contains_message_text(monkeypatch):
             for val in sample.labels.values():
                 assert "6281234567890" not in str(val)
                 assert "halo" not in str(val).lower()
+
+
+def test_known_series_exist_from_startup():
+    # Prometheus' increase() loses a counter's first event unless the series
+    # already exists at 0, so every known label set is created on import.
+    from app.ai_metrics import FALLBACK_REASONS, FEATURE_OUTCOMES
+
+    for feature, outcomes in FEATURE_OUTCOMES.items():
+        for outcome in outcomes:
+            assert REGISTRY.get_sample_value("ai_requests_total", {"feature": feature, "outcome": outcome}) is not None
+        for reason in FALLBACK_REASONS[feature]:
+            assert REGISTRY.get_sample_value("ai_fallbacks_total", {"feature": feature, "reason": reason}) is not None
+        assert REGISTRY.get_sample_value("ai_llm_json_mode_retries_total", {"feature": feature}) is not None
+    for source_type in ("kursus", "mekanisme", "instruktur", "other"):
+        assert REGISTRY.get_sample_value("ai_chat_citations_total", {"source_type": source_type}) is not None
+
+
+def test_prime_metrics_covers_configured_models(monkeypatch):
+    from app.ai_metrics import prime_metrics
+
+    monkeypatch.setenv("AI_MODEL", "primed-env-model")
+    monkeypatch.setenv("AI_PRICES_USD_PER_MTOK", json.dumps({"primed-price-model": [1, 2]}))
+    prime_metrics()
+
+    for model in ("primed-env-model", "primed-price-model"):
+        for kind in ("prompt", "completion"):
+            labels = {"feature": "chat", "model": model, "kind": kind}
+            assert REGISTRY.get_sample_value("ai_llm_tokens_total", labels) is not None
+        assert REGISTRY.get_sample_value("ai_llm_cost_usd_total", {"feature": "analysis", "model": model}) is not None
+
+
+def test_unknown_citation_prefix_is_counted_as_other():
+    # The model writes the citations; whatever it invents must not become a
+    # label value (it could be a fragment of the customer's message).
+    from app.ai_metrics import record_citations
+
+    before = _sample("ai_chat_citations_total", {"source_type": "other"})
+    record_citations(["budi santoso 0812-3456", "kursus-1"])
+    assert _sample("ai_chat_citations_total", {"source_type": "other"}) - before == 1.0
+    assert REGISTRY.get_sample_value("ai_chat_citations_total", {"source_type": "budi santoso 0812"}) is None
