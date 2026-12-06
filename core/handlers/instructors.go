@@ -19,6 +19,7 @@ package handlers
 import (
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -269,6 +270,17 @@ func validateInstructorInput(in instructorInput, requirePassword bool) string {
 	}
 	if in.Age < 0 || in.Age > 120 {
 		return "Usia tidak valid"
+	}
+	// The columns' lengths (models.User, models.InstructorProfile): longer
+	// values failed on Postgres as a bare "Gagal menyimpan instruktur".
+	if utf8.RuneCountInString(strings.TrimSpace(in.WhatsApp)) > 24 {
+		return "Nomor WhatsApp terlalu panjang"
+	}
+	if utf8.RuneCountInString(in.Gender) > 16 || utf8.RuneCountInString(in.Transmission) > 16 {
+		return "Jenis kelamin atau transmisi tidak valid"
+	}
+	if utf8.RuneCountInString(in.Vehicle) > 64 {
+		return "Nama kendaraan terlalu panjang (maksimal 64 karakter)"
 	}
 	if requirePassword {
 		if strings.TrimSpace(in.Username) == "" {

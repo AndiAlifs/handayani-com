@@ -191,11 +191,21 @@ func UpdateLeaveStatus(c *gin.Context) {
 		return
 	}
 
-	leave.Status = input.Status
-	if result := database.DB.Save(&leave); result.Error != nil {
+	// Conditional on still being pending, and only the status column: two
+	// managers deciding the same request at once used to both pass the check
+	// above, and the later write silently replaced the first decision.
+	res := database.DB.Model(&models.LeaveRequest{}).
+		Where("id = ? AND status = ?", leave.ID, "pending").
+		Update("status", input.Status)
+	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update status"})
 		return
 	}
+	if res.RowsAffected == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "Pengajuan cuti ini sudah diputuskan. Muat ulang halaman."})
+		return
+	}
+	leave.Status = input.Status
 
 	c.JSON(http.StatusOK, gin.H{"message": "Leave status updated", "data": leave})
 }
@@ -388,6 +398,11 @@ func UpdateEmployee(c *gin.Context) {
 		return
 	}
 
+	// Only the columns this request changes. A full-row Save wrote back every
+	// column read above, so a WhatsApp number saved on the instructor screen,
+	// or a manager's own minimum work hours, set in between was reverted.
+	updates := map[string]interface{}{}
+
 	// Update username if provided
 	if input.Username != "" {
 		// Check if new username already exists
@@ -396,12 +411,12 @@ func UpdateEmployee(c *gin.Context) {
 			c.JSON(http.StatusConflict, gin.H{"error": "Username already exists"})
 			return
 		}
-		user.Username = input.Username
+		updates["username"] = input.Username
 	}
 
 	// Update full name if provided
 	if input.FullName != "" {
-		user.FullName = input.FullName
+		updates["full_name"] = input.FullName
 	}
 
 	// Update password if provided — held to the same minimum as create, which
@@ -416,7 +431,7 @@ func UpdateEmployee(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
 			return
 		}
-		user.PasswordHash = hashedPassword
+		updates["password_hash"] = hashedPassword
 	}
 
 	// Update role if provided — only super admins may change a user's role, so a
@@ -426,12 +441,12 @@ func UpdateEmployee(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat mengubah peran pengguna"})
 			return
 		}
-		user.Role = input.Role
+		updates["role"] = input.Role
 		// Super admin is a kind of manager. Left set on a demoted account it
 		// survived silently, and promoting them back to manager later handed
 		// back full super-admin power nobody had granted again.
-		if user.Role != "manager" {
-			user.IsSuperAdmin = false
+		if input.Role != "manager" {
+			updates["is_super_admin"] = false
 		}
 	}
 
@@ -444,7 +459,7 @@ func UpdateEmployee(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "Kantor tidak ditemukan"})
 				return
 			}
-			user.OfficeID = input.OfficeID
+			updates["office_id"] = *input.OfficeID
 		} else {
 			// Regular manager must be assigned to this office
 			var count int64
@@ -453,13 +468,15 @@ func UpdateEmployee(c *gin.Context) {
 				c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat assign karyawan ke kantor yang tidak di-assign ke Anda"})
 				return
 			}
-			user.OfficeID = input.OfficeID
+			updates["office_id"] = *input.OfficeID
 		}
 	}
 
-	if result := database.DB.Save(&user); result.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update employee"})
-		return
+	if len(updates) > 0 {
+		if result := database.DB.Model(&models.User{}).Where("id = ?", user.ID).Updates(updates); result.Error != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update employee"})
+			return
+		}
 	}
 
 	// Preload office for response
@@ -830,11 +847,22 @@ func UpdateClockInStatus(c *gin.Context) {
 		return
 	}
 
-	attendance.Status = input.Status
-	if result := database.DB.Save(&attendance); result.Error != nil {
+	// Only the status column, and only while it is still pending. A full-row
+	// Save wrote back the clock_out_time read above, so an employee clocking
+	// out while the manager decided lost their clock-out; and a second
+	// manager's decision silently replaced the first.
+	res := database.DB.Model(&models.Attendance{}).
+		Where("id = ? AND status = ?", attendance.ID, "pending").
+		Update("status", input.Status)
+	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update clock-in status"})
 		return
 	}
+	if res.RowsAffected == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "Clock-in ini sudah diputuskan. Muat ulang halaman."})
+		return
+	}
+	database.DB.First(&attendance, attendance.ID)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Clock-in status updated successfully", "data": attendance})
 }

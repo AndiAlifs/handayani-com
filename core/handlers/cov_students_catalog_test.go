@@ -79,12 +79,12 @@ func TestStuStudentsCrmCRUD(t *testing.T) {
 	if w := put("999", `{"name":"X"}`); w.Code != http.StatusNotFound {
 		t.Fatalf("missing: %d", w.Code)
 	}
-	if w := put("1", `{"name":"Lama Sekali","phone":"0811","status":"student","progressScore":40,"notes":"aktif","source":"manual"}`); w.Code != http.StatusOK {
+	if w := put("1", `{"name":"Lama Sekali","phone":"0811","status":"active","progressScore":40,"notes":"aktif","source":"manual"}`); w.Code != http.StatusOK {
 		t.Fatalf("update: %d %s", w.Code, w.Body.String())
 	}
 	var stored models.StudentCrm
 	db.First(&stored, 1)
-	if stored.Name != "Lama Sekali" || stored.Status != "student" || stored.ProgressScore != 40 || stored.Source != "website" ||
+	if stored.Name != "Lama Sekali" || stored.Status != "active" || stored.ProgressScore != 40 || stored.Source != "website" ||
 		stored.CreatedAt == nil || !strings.HasPrefix(*stored.CreatedAt, "2026-11-20") {
 		t.Fatalf("after update (source and created_at must survive): %+v", stored)
 	}

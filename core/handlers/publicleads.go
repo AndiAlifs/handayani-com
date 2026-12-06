@@ -227,8 +227,12 @@ func saveLeadSignup(ip, name, phone string, courseID int, courseName string, now
 		Order("id DESC").First(&existing).Error
 	switch {
 	case err == nil:
+		// Appended in SQL rather than from existing.Notes: staff editing the
+		// card are outside leadSignupMu, and writing back the notes read
+		// above erased whatever they had saved in between.
+		line := leadSignupNote(now, true, courseName)
 		updates := map[string]interface{}{
-			"notes": appendLeadNote(existing.Notes, leadSignupNote(now, true, courseName)),
+			"notes": gorm.Expr("CASE WHEN TRIM(notes) = '' THEN ? ELSE RTRIM(notes, ?) || ? || ? END", line, "\n", "\n", line),
 		}
 		// Fill the course in if staff had none, but never overwrite one
 		// they set.

@@ -284,18 +284,26 @@ func ClockOut(c *gin.Context) {
 	workDuration := clockOutTime.Sub(attendance.ClockInTime)
 	workHours := workDuration.Hours()
 
-	// Update attendance record
-	attendance.ClockOutTime = &clockOutTime
+	// Only the clock-out columns, and only while the row is still open. A
+	// full-row Save wrote back the status read above, so a manager approving
+	// the clock-in in between was undone and it reappeared as pending; and a
+	// double-tapped clock-out recorded twice.
+	updates := map[string]interface{}{"clock_out_time": clockOutTime, "work_hours": workHours}
 	if input.Latitude != 0 || input.Longitude != 0 {
-		attendance.LatitudeOut = &input.Latitude
-		attendance.LongitudeOut = &input.Longitude
+		updates["latitude_out"] = input.Latitude
+		updates["longitude_out"] = input.Longitude
 	}
-	attendance.WorkHours = &workHours
-
-	if err := database.DB.Save(&attendance).Error; err != nil {
+	res := database.DB.Model(&models.Attendance{}).
+		Where("id = ? AND clock_out_time IS NULL", attendance.ID).Updates(updates)
+	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan clock-out"})
 		return
 	}
+	if res.RowsAffected == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda sudah melakukan clock-out hari ini"})
+		return
+	}
+	database.DB.First(&attendance, attendance.ID)
 
 	// Format work hours for display (e.g., "8.5 jam")
 	hoursDisplay := strconv.FormatFloat(workHours, 'f', 2, 64)
