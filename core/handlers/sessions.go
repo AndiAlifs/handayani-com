@@ -11,6 +11,9 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -152,6 +155,47 @@ func (in *sessionInput) applyDefaults() {
 	}
 }
 
+// sessionStatuses are the three the dashboard offers; the AI service sets
+// "completed".
+var sessionStatuses = map[string]bool{"scheduled": true, "completed": true, "cancelled": true}
+
+// sessionTimeLayouts are the forms the dashboard and older clients send.
+var sessionTimeLayouts = []string{"2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"}
+
+func parseSessionTime(s string) (time.Time, bool) {
+	for _, layout := range sessionTimeLayouts {
+		if t, err := time.Parse(layout, strings.TrimSpace(s)); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// validateSessionInput checks a write after defaults are applied. Every
+// column is written on update, so a body missing its times used to blank
+// them (and fail on Postgres as a bare 500), and an unknown status was
+// stored and shown in no group on the sessions screen.
+func validateSessionInput(in sessionInput) string {
+	start, okStart := parseSessionTime(in.StartTime)
+	end, okEnd := parseSessionTime(in.EndTime)
+	switch {
+	case !okStart || !okEnd:
+		return "Waktu mulai dan selesai wajib diisi (YYYY-MM-DDTHH:MM)"
+	case !end.After(start):
+		return "Waktu selesai harus setelah waktu mulai"
+	case !sessionStatuses[in.Status]:
+		return "Status sesi tidak valid"
+	case in.SessionNumber < 1 || in.TotalSessions < 1:
+		return "Nomor sesi dan jumlah sesi minimal 1"
+	}
+	for _, name := range []string{in.StudentName, in.InstructorName, in.CourseName} {
+		if utf8.RuneCountInString(name) > 128 {
+			return "Nama terlalu panjang (maksimal 128 karakter)"
+		}
+	}
+	return ""
+}
+
 var sessionWriteColumns = []string{
 	"student_id", "student_name", "instructor_id", "instructor_name",
 	"course_id", "course_name", "start_time", "end_time", "status",
@@ -185,6 +229,10 @@ func CreateSession(c *gin.Context) {
 		return
 	}
 	in.applyDefaults()
+	if msg := validateSessionInput(in); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
 	row := models.Session{
 		StudentID:      in.StudentID,
 		StudentName:    in.StudentName,
@@ -225,6 +273,10 @@ func UpdateSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Session not found"})
 		return
 	}
+	if msg := validateSessionInput(in); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
 	// Update only the non-AI columns — the ai_* columns are owned by the
 	// Python /analyze endpoint and must be preserved.
 	updates := map[string]interface{}{
@@ -259,8 +311,13 @@ func DeleteSession(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
 		return
 	}
-	if err := database.DB.Delete(&models.Session{}, id).Error; err != nil {
+	res := database.DB.Delete(&models.Session{}, id)
+	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete session"})
+		return
+	}
+	if res.RowsAffected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Session not found"})
 		return
 	}
 	c.Status(http.StatusNoContent)

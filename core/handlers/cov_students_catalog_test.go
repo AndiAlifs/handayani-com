@@ -213,8 +213,12 @@ func TestStuSessionsCRUD(t *testing.T) {
 	if first.Status != "cancelled" || first.RawNotes == nil || *first.RawNotes != "catatan" || first.AINextFocus == nil || *first.AINextFocus != "tanjakan" {
 		t.Fatalf("after update: %+v", first)
 	}
-	if w := put("1", `{"rawNotes":"baru"}`); w.Code != http.StatusOK {
-		t.Fatalf("notes update: %d", w.Code)
+	// A body without its times is refused rather than blanking them.
+	if w := put("1", `{"rawNotes":"baru"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("notes-only update: %d", w.Code)
+	}
+	if w := put("1", `{"rawNotes":"baru","startTime":"2026-12-01T09:00","endTime":"2026-12-01T10:00"}`); w.Code != http.StatusOK {
+		t.Fatalf("notes update: %d %s", w.Code, w.Body.String())
 	}
 	var again models.Session
 	db.First(&again, 1)
@@ -237,6 +241,7 @@ func TestStuSessionsCRUD(t *testing.T) {
 		t.Fatalf("%d sessions after delete", left)
 	}
 
+	const validSession = `{"startTime":"2026-12-03T09:00:00","endTime":"2026-12-03T10:00:00"}`
 	for name, tc := range map[string]struct {
 		op string
 		do func() *httptest.ResponseRecorder
@@ -245,9 +250,9 @@ func TestStuSessionsCRUD(t *testing.T) {
 			return stuCall(t, ListSessions, http.MethodGet, "/sessions", "/sessions", "")
 		}},
 		"create": {"create", func() *httptest.ResponseRecorder {
-			return stuCall(t, CreateSession, http.MethodPost, "/sessions", "/sessions", `{}`)
+			return stuCall(t, CreateSession, http.MethodPost, "/sessions", "/sessions", validSession)
 		}},
-		"update": {"update", func() *httptest.ResponseRecorder { return put("1", `{}`) }},
+		"update": {"update", func() *httptest.ResponseRecorder { return put("1", validSession) }},
 		"delete": {"delete", func() *httptest.ResponseRecorder { return del("1") }},
 	} {
 		t.Run(name, func(t *testing.T) {

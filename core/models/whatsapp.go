@@ -180,7 +180,11 @@ type NotificationSchedule struct {
 	LeadTimeMinutes  int       `json:"leadTimeMinutes"`
 	CronExpression   *string   `gorm:"size:32" json:"cronExpression"`
 	TemplateText     string    `gorm:"type:text" json:"templateText"`
-	UpdatedAt        time.Time `json:"updatedAt"`
+	// LastSentDate is the local date ("2006-01-02") a once-a-day kind last
+	// went out. The daily schedule claims the day with it, so a missed minute
+	// can be caught up without sending twice. Written only by the dispatcher.
+	LastSentDate *string   `gorm:"size:10" json:"-"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 // WhatsAppConfig is the single-row, DB-backed override of the WAHA_* environment

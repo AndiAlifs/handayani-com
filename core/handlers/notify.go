@@ -354,6 +354,10 @@ func planStartTime(plan models.LearningPlan, loc *time.Location) (time.Time, err
 	return time.Date(d.Year(), d.Month(), d.Day(), t.Hour(), t.Minute(), 0, 0, loc), nil
 }
 
+// dailyScheduleCatchUp is how long after its configured minute the daily
+// schedule is still sent if that minute was missed.
+const dailyScheduleCatchUp = 60
+
 // sendDailySchedules gives each instructor their day, once, at the configured
 // minute past midnight.
 func sendDailySchedules(now time.Time) {
@@ -361,9 +365,12 @@ func sendDailySchedules(now time.Time) {
 	if !ok || !s.Enabled {
 		return
 	}
-	// LeadTimeMinutes is minutes past midnight for this kind. Fire in the
-	// single minute that matches, since the dispatcher ticks every minute.
-	if now.Hour()*60+now.Minute() != s.LeadTimeMinutes {
+	// LeadTimeMinutes is minutes past midnight for this kind. Due from that
+	// minute for dailyScheduleCatchUp more, not in that minute alone: a
+	// restart, a worker-lock handover or a slow tick over that one minute
+	// used to skip the instructors' day entirely.
+	mins := now.Hour()*60 + now.Minute()
+	if mins < s.LeadTimeMinutes || mins >= s.LeadTimeMinutes+dailyScheduleCatchUp {
 		return
 	}
 
@@ -374,6 +381,15 @@ func sendDailySchedules(now time.Time) {
 			"planned", today, today.AddDate(0, 0, 1)).
 		Order("start_time ASC").Find(&plans).Error; err != nil {
 		return
+	}
+
+	// Claim the day, once, after the plans have been read: a pass that could
+	// not read them leaves the day for the next tick.
+	day := now.Format("2006-01-02")
+	if database.DB.Model(&models.NotificationSchedule{}).
+		Where("notification_type = ? AND (last_sent_date IS NULL OR last_sent_date <> ?)", NotifyDailySchedule, day).
+		Update("last_sent_date", day).RowsAffected == 0 {
+		return // already sent today
 	}
 
 	byInstructor := map[uint][]models.LearningPlan{}

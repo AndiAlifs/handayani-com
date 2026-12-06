@@ -386,9 +386,10 @@ func TestMsgSendDailySchedules(t *testing.T) {
 
 	sendDailySchedules(at) // disabled
 	msgEnable(t, db, NotifyDailySchedule, 6*60, "{instruktur} {tanggal} {jumlah_murid}\n{jadwal}")
-	sendDailySchedules(at.Add(time.Minute)) // wrong minute
+	sendDailySchedules(at.Add(-time.Minute))                       // not yet due
+	sendDailySchedules(at.Add(dailyScheduleCatchUp * time.Minute)) // past the catch-up window
 	if rows := msgLogs(t, db); len(rows) != 0 {
-		t.Fatalf("sent %d outside the configured minute or while disabled", len(rows))
+		t.Fatalf("sent %d outside the configured window or while disabled", len(rows))
 	}
 
 	sendDailySchedules(at)
@@ -397,6 +398,34 @@ func TestMsgSendDailySchedules(t *testing.T) {
 	if len(rows) != 1 || rows[0].Content != want || rows[0].Context != NotifyDailySchedule ||
 		*rows[0].ContextRefID != fx.instructor.ID || rows[0].ChatID != "6281299990000@c.us" {
 		t.Fatalf("rows = %+v", rows)
+	}
+
+	// Later ticks the same day do not send it again.
+	sendDailySchedules(at.Add(time.Minute))
+	sendDailySchedules(at.Add(30 * time.Minute))
+	if rows := msgLogs(t, db); len(rows) != 1 {
+		t.Fatalf("%d schedules sent in one day", len(rows))
+	}
+}
+
+// A missed minute (a restart, a worker handover) is caught up later within
+// the window, instead of the instructors getting nothing that day.
+func TestPass8DailyScheduleCatchesUpAMissedMinute(t *testing.T) {
+	db, fx := msgNotifySetup(t)
+	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.Local)
+	msgPlan(t, db, fx, day, "09:00", "planned", false)
+	msgEnable(t, db, NotifyDailySchedule, 6*60, "")
+
+	sendDailySchedules(day.Add(6*time.Hour + 7*time.Minute)) // 06:00 was missed
+	if rows := msgLogs(t, db); len(rows) != 1 {
+		t.Fatalf("%d schedules after a missed minute, want 1", len(rows))
+	}
+	// The next day is sent again.
+	next := day.AddDate(0, 0, 1)
+	msgPlan(t, db, fx, next, "09:00", "planned", false)
+	sendDailySchedules(next.Add(6 * time.Hour))
+	if rows := msgLogs(t, db); len(rows) != 2 {
+		t.Fatalf("%d schedules over two days, want 2", len(rows))
 	}
 }
 

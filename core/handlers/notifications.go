@@ -383,7 +383,29 @@ func UpdateNotification(c *gin.Context) {
 		row.TemplateText = text
 	}
 
-	if err := database.DB.Save(&row).Error; err != nil {
+	// Only the fields this request sent. A full-row Save wrote back every
+	// column as read above: two managers editing one kind at once (one
+	// switching it on, one fixing the wording) lost one change, and the
+	// dispatcher's last_sent_date could be rewound, re-sending the day.
+	var err error
+	if row.ID == 0 {
+		err = database.DB.Omit("last_sent_date").Create(&row).Error
+	} else {
+		updates := map[string]interface{}{}
+		if in.Enabled != nil {
+			updates["enabled"] = row.Enabled
+		}
+		if in.LeadTimeMinutes != nil {
+			updates["lead_time_minutes"] = row.LeadTimeMinutes
+		}
+		if in.TemplateText != nil {
+			updates["template_text"] = row.TemplateText
+		}
+		if len(updates) > 0 {
+			err = database.DB.Model(&models.NotificationSchedule{}).Where("id = ?", row.ID).Updates(updates).Error
+		}
+	}
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan notifikasi"})
 		return
 	}

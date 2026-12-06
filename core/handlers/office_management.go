@@ -160,8 +160,10 @@ func UpdateOffice(c *gin.Context) {
 		}
 	}
 
+	// A deleted office is not editable: it has no managers left, and a super
+	// admin's edit used to answer 200 for something no list shows.
 	var office models.OfficeLocation
-	if err := database.DB.First(&office, officeID).Error; err != nil {
+	if err := database.DB.Where("is_active = ?", true).First(&office, officeID).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan"})
 		return
 	}
@@ -206,8 +208,24 @@ func UpdateOffice(c *gin.Context) {
 		return
 	}
 
-	if err := database.DB.Save(&office).Error; err != nil {
+	// The editable columns only, and only while the office is still active. A
+	// full-row Save wrote back is_active as read above, so an edit landing
+	// just after a delete brought the deleted office back, with no manager
+	// assigned to it.
+	res := database.DB.Model(&models.OfficeLocation{}).
+		Where("id = ? AND is_active = ?", office.ID, true).
+		Select("name", "address", "latitude", "longitude", "allowed_radius_meters", "clock_in_time").
+		Updates(map[string]interface{}{
+			"name": office.Name, "address": office.Address,
+			"latitude": office.Latitude, "longitude": office.Longitude,
+			"allowed_radius_meters": office.AllowedRadiusMeters, "clock_in_time": office.ClockInTime,
+		})
+	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengupdate kantor"})
+		return
+	}
+	if res.RowsAffected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan"})
 		return
 	}
 
@@ -251,9 +269,11 @@ func AssignOfficeToManager(c *gin.Context) {
 		return
 	}
 
-	// Check office exists
+	// Check office exists and has not been deleted. A deleted office is
+	// filtered out of every list, but an assignment to it still counted
+	// toward the four-office limit the manager could not see.
 	var office models.OfficeLocation
-	if err := database.DB.First(&office, input.OfficeID).Error; err != nil {
+	if err := database.DB.Where("is_active = ?", true).First(&office, input.OfficeID).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan"})
 		return
 	}
@@ -406,9 +426,11 @@ func DeleteOffice(c *gin.Context) {
 		return
 	}
 
-	// Soft delete: set is_active to false
+	// Soft delete: set is_active to false. The flag alone, so an edit saved
+	// meanwhile is not written back over.
 	office.IsActive = false
-	if err := database.DB.Save(&office).Error; err != nil {
+	if err := database.DB.Model(&models.OfficeLocation{}).Where("id = ?", office.ID).
+		Update("is_active", false).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus kantor"})
 		return
 	}
