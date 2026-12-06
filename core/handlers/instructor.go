@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -609,11 +610,38 @@ func UpdateLearningPlan(c *gin.Context) {
 		}
 		updates["status"] = input.Status
 	}
+	// The material must be one of the student's own course's active
+	// materials. Any id used to be stored: another course's material (whose
+	// title then went into the student's reminder and onto the session the
+	// lesson opens), or one that does not exist. 0 clears it.
 	if input.MaterialID != nil {
-		updates["material_id"] = *input.MaterialID
+		if *input.MaterialID == 0 {
+			updates["material_id"] = nil
+		} else {
+			var student models.Student
+			database.DB.Select("id, course_id").Where("id = ?", plan.StudentID).Limit(1).Find(&student)
+			inCurriculum := false
+			for _, m := range studentCurriculum(student) {
+				if m.ID == *input.MaterialID {
+					inCurriculum = true
+					break
+				}
+			}
+			if !inCurriculum {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Materi tidak termasuk kurikulum kursus murid ini"})
+				return
+			}
+			updates["material_id"] = *input.MaterialID
+		}
 	}
+	// material_note is varchar(500): longer failed on Postgres as a bare 500.
 	if input.MaterialNote != nil {
-		updates["material_note"] = *input.MaterialNote
+		note := strings.TrimSpace(*input.MaterialNote)
+		if utf8.RuneCountInString(note) > 500 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Catatan materi terlalu panjang (maksimal 500 karakter)"})
+			return
+		}
+		updates["material_note"] = note
 	}
 	if len(updates) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Tidak ada perubahan yang dikirim"})

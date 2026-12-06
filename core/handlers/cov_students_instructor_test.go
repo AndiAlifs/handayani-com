@@ -554,6 +554,9 @@ func TestStuInstructorUpdateLearningPlan(t *testing.T) {
 	ins := seedInstructor(t, db, "ins")
 	other := seedInstructor(t, db, "other")
 	s := seedStudent(t, db, "Ani", ins.ID, 10)
+	course := stuSeedCourse(t, db, "Mengemudi", "hours")
+	db.Model(&models.Student{}).Where("id = ?", s.ID).Update("course_id", course.ID)
+	materials := stuSeedCurriculum(t, db, course.ID, "Dasar", "Parkir")
 	p := stuSeedPlan(t, db, s.ID, ins.ID, 1, "09:00", "10:00", "planned")
 	put := func(as uint, id uint, body string) *httptest.ResponseRecorder {
 		return callHandler(t, UpdateLearningPlan, http.MethodPut, "/plans/:id", fmt.Sprintf("/plans/%d", id), body, stuAs(as))
@@ -571,10 +574,10 @@ func TestStuInstructorUpdateLearningPlan(t *testing.T) {
 		t.Fatalf("empty edit: %d %s", w.Code, w.Body.String())
 	}
 	// Material only: the lesson stays planned.
-	if w := put(ins.ID, p.ID, `{"material_id":4,"material_note":"parkir paralel"}`); w.Code != http.StatusOK {
+	if w := put(ins.ID, p.ID, fmt.Sprintf(`{"material_id":%d,"material_note":"parkir paralel"}`, materials[1].ID)); w.Code != http.StatusOK {
 		t.Fatalf("material: %d %s", w.Code, w.Body.String())
 	}
-	if got := stuPlan(t, db, p.ID); got.Status != "planned" || got.MaterialID == nil || *got.MaterialID != 4 || got.MaterialNote != "parkir paralel" {
+	if got := stuPlan(t, db, p.ID); got.Status != "planned" || got.MaterialID == nil || *got.MaterialID != materials[1].ID || got.MaterialNote != "parkir paralel" {
 		t.Fatalf("after planning material: %+v", got)
 	}
 	if w := put(ins.ID, p.ID, `{"status":"cancelled"}`); w.Code != http.StatusOK {
