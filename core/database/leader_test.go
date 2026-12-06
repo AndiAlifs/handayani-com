@@ -29,7 +29,7 @@ func pplSqliteDB(t *testing.T) {
 func TestStartWorkersOffPostgresStartsAtOnce(t *testing.T) {
 	pplSqliteDB(t)
 	started := false
-	StartWorkers(context.Background(), func() { started = true })
+	StartWorkers(context.Background(), func(context.Context) <-chan struct{} { started = true; return nil })
 	if !started {
 		t.Fatal("workers did not start")
 	}
@@ -68,12 +68,17 @@ func TestWorkerLockHandsOverOnRealPostgres(t *testing.T) {
 
 	var first, second atomic.Bool
 	ctx1, stop1 := context.WithCancel(context.Background())
-	StartWorkers(ctx1, func() { first.Store(true) })
+	stopped1 := make(chan struct{})
+	StartWorkers(ctx1, func(ctx context.Context) <-chan struct{} {
+		first.Store(true)
+		go func() { <-ctx.Done(); close(stopped1) }()
+		return stopped1
+	})
 	waitFor(t, "the first pod to start its workers", first.Load)
 
 	ctx2, stop2 := context.WithCancel(context.Background())
 	defer stop2()
-	StartWorkers(ctx2, func() { second.Store(true) })
+	StartWorkers(ctx2, func(context.Context) <-chan struct{} { second.Store(true); return make(chan struct{}) })
 	time.Sleep(500 * time.Millisecond)
 	if second.Load() {
 		t.Fatal("the second pod started its workers while the first held the lock")

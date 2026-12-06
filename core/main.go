@@ -85,17 +85,15 @@ func main() {
 
 	// The background workers run in one pod at a time, the one holding the
 	// worker lock (database/leader.go); the others serve requests only.
-	database.StartWorkers(ctx, func() {
-		// Time-driven notifications (session reminders, the instructors'
-		// daily schedule). Every kind is off until a manager enables it, so
-		// this is silent on a fresh install.
-		handlers.StartNotificationDispatcher()
-		// Outbound queue drainer. Every WhatsApp message is enqueued rather
-		// than sent inline, so this goroutine is what actually delivers them —
-		// under the rate limits, jitter and quiet hours that keep an
-		// unofficial WhatsApp account from being banned for looking automated.
-		handlers.StartWhatsAppSender()
-	})
+	//
+	// Time-driven notifications (session reminders, the instructors' daily
+	// schedule): every kind is off until a manager enables it, so this is
+	// silent on a fresh install. And the outbound queue drainer: every
+	// WhatsApp message is enqueued rather than sent inline, so it is what
+	// actually delivers them, under the rate limits, jitter and quiet hours
+	// that keep an unofficial WhatsApp account from being banned for looking
+	// automated. Both stop when ctx ends, before the lock is handed on.
+	database.StartWorkers(ctx, handlers.StartBackgroundWorkers)
 
 	srv := &http.Server{
 		Addr:              ":" + listenPort(),
@@ -126,8 +124,10 @@ func main() {
 		log.Printf("Tracing shutdown: %v", err)
 	}
 	traceCancel()
-	// ctx is done, so StartWorkers is releasing the worker lock for the next
-	// pod; give it a moment before the connections close under it.
+	// ctx is done, so the workers have stopped (or are stopping) and
+	// StartWorkers releases the worker lock for the next pod; give it a
+	// moment before the connections close under it. Closing them releases
+	// the lock in any case.
 	time.Sleep(500 * time.Millisecond)
 	if sqlDB, err := database.DB.DB(); err == nil {
 		_ = sqlDB.Close()

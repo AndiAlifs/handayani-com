@@ -29,24 +29,29 @@ const workerLockKey = 7_311_043
 var (
 	leaderRetry = 10 * time.Second
 	leaderCheck = 10 * time.Second
+	// workerStopWait caps how long shutdown waits for the workers to stop
+	// before handing the lock on anyway: a send stuck on a dead WAHA must not
+	// keep every other pod from ever taking over.
+	workerStopWait = 15 * time.Second
 	leaderLost  = func(err error) {
 		log.Fatalf("Workers: lost the worker lock (%v); exiting so a fresh pod can take over", err)
 	}
 )
 
 // StartWorkers calls start once this process holds the worker lock, and keeps
-// holding it until ctx is cancelled, when the lock is released for the next
-// pod. It returns immediately; the waiting happens in the background.
+// holding it until ctx is cancelled. start's workers must stop when its ctx
+// ends and close the channel it returns once they have; only then is the lock
+// released for the next pod, so two pods never run them at once. It returns
+// immediately; the waiting happens in the background.
 //
-// If the lock's connection fails while held, the process exits: start's
-// workers cannot be stopped, and another pod may already be taking the lock,
-// so carrying on would run them twice.
+// If the lock's connection fails while held, the process exits: another pod
+// may already be taking the lock, so carrying on would run the workers twice.
 //
 // Off Postgres (the sqlite tests) there is nothing to coordinate and start
 // runs at once.
-func StartWorkers(ctx context.Context, start func()) {
+func StartWorkers(ctx context.Context, start func(ctx context.Context) <-chan struct{}) {
 	if !isPostgres(DB) {
-		start()
+		start(ctx)
 		return
 	}
 	sqlDB, err := DB.DB()
@@ -60,8 +65,8 @@ func StartWorkers(ctx context.Context, start func()) {
 			return // ctx was cancelled while waiting
 		}
 		log.Println("Workers: this pod holds the worker lock; starting the WhatsApp sender and notification dispatcher")
-		start()
-		holdWorkerLock(ctx, conn)
+		stopped := start(ctx)
+		holdWorkerLock(ctx, conn, stopped)
 	}()
 }
 
@@ -93,13 +98,22 @@ func acquireWorkerLock(ctx context.Context, sqlDB *sql.DB) *sql.Conn {
 }
 
 // holdWorkerLock keeps the lock's connection alive until ctx ends, then
-// releases the lock. A failed check means the lock may already be gone.
-func holdWorkerLock(ctx context.Context, conn *sql.Conn) {
+// waits for the workers to stop and releases the lock. A failed check means
+// the lock may already be gone.
+//
+// The lock used to be released the moment ctx ended, while the workers ran
+// on through the request drain, and the next pod took it over meanwhile.
+func holdWorkerLock(ctx context.Context, conn *sql.Conn, stopped <-chan struct{}) {
 	tick := time.NewTicker(leaderCheck)
 	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			select {
+			case <-stopped:
+			case <-time.After(workerStopWait):
+				log.Printf("Workers: still running after %s; releasing the worker lock anyway", workerStopWait)
+			}
 			release, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if _, err := conn.ExecContext(release, "SELECT pg_advisory_unlock($1)", workerLockKey); err != nil {

@@ -13,9 +13,11 @@ package handlers
 // counts, sleeps and sends.
 
 import (
+	"context"
 	"encoding/base64"
 	"log"
 	"math/rand"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -201,25 +203,57 @@ func contactSendCountToday(chatID string, now time.Time) int {
 
 // ==================== WORKER ====================
 
-// StartWhatsAppSender runs the queue drainer.
+// StartBackgroundWorkers starts the notification dispatcher and the queue
+// drainer, and returns a channel that is closed once both have stopped after
+// ctx ends.
+//
+// They must stop before the worker lock is handed on (database.StartWorkers).
+// They used to run until the process exited, while the lock was released the
+// moment shutdown began, so for the whole request drain the next pod ran its
+// own pair alongside: two drainers doubling the send rate, and two
+// dispatchers sending the same daily schedule in the same minute.
+func StartBackgroundWorkers(ctx context.Context) <-chan struct{} {
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		runNotificationDispatcher(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		runWhatsAppSender(ctx)
+	}()
+	stopped := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(stopped)
+	}()
+	return stopped
+}
+
+// runWhatsAppSender is the queue drainer, until ctx ends.
 //
 // One goroutine, so the per-send spacing is a property of the system rather
 // than of each caller: two concurrent senders would each honour the gap and
 // still double the rate.
-func StartWhatsAppSender() {
-	go func() {
-		for {
-			senderStep(time.Now(), time.After)
-		}
-	}()
+func runWhatsAppSender(ctx context.Context) {
+	for ctx.Err() == nil {
+		senderStepCtx(ctx, time.Now(), time.After)
+	}
 }
 
 // senderStep is one turn of the worker: a drain pass, then a wait for either a
 // wake-up signal or the pass's own deadline. Split out of the loop so a test can
 // drive single turns with a fake clock instead of starting the goroutine.
 func senderStep(now time.Time, after func(time.Duration) <-chan time.Time) {
+	senderStepCtx(context.Background(), now, after)
+}
+
+// senderStepCtx is senderStep that also returns as soon as ctx ends.
+func senderStepCtx(ctx context.Context, now time.Time, after func(time.Duration) <-chan time.Time) {
 	wait := drainOnce(now)
 	select {
+	case <-ctx.Done():
 	case <-sendSignal:
 	case <-after(wait):
 	}

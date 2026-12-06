@@ -11,6 +11,7 @@ package handlers
 // silent until a manager turns each one on deliberately.
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"strings"
@@ -415,22 +416,33 @@ func sendDailySchedules(now time.Time) {
 	}
 }
 
-// StartNotificationDispatcher runs the time-driven notifications.
+// runNotificationDispatcher runs the time-driven notifications until ctx ends.
 //
 // A one-minute tick rather than a cron library: the two schedule kinds are
 // "within N minutes of a lesson" and "at one time of day", both of which a
 // minute tick expresses directly, and it adds no dependency. Idempotency lives
 // in the senders (reminder_sent, the exact-minute match), not here, so a
 // restart mid-day neither repeats nor skips.
-func StartNotificationDispatcher() {
-	go func() {
-		// Align to the next minute so the daily send lands on its configured
-		// minute rather than drifting by however long boot took.
-		time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
-		tick := time.NewTicker(time.Minute)
-		defer tick.Stop()
-		dispatchTicks(tick.C)
-	}()
+func runNotificationDispatcher(ctx context.Context) {
+	// Align to the next minute so the daily send lands on its configured
+	// minute rather than drifting by however long boot took.
+	align := time.NewTimer(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
+	defer align.Stop()
+	select {
+	case <-ctx.Done():
+		return
+	case <-align.C:
+	}
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick.C:
+			runDispatch(now)
+		}
+	}
 }
 
 // dispatchTicks runs one dispatch pass per tick until ticks is closed. Split out
