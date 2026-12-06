@@ -24,6 +24,9 @@
   @if (loadError()) {
     <p class="form-error">{{ loadError() }}</p>
   }
+  @if (studentsError()) {
+    <p class="form-error">{{ studentsError() }}</p>
+  }
 
   @if (showLoad()) {
     <!-- Workload before the roster: it is what a manager checks before
@@ -102,7 +105,7 @@
               </td>
             </tr>
           }
-          @if (!loading() && !students().length) {
+          @if (!loading() && !students().length && !studentsError()) {
             <tr><td colspan="7" class="table-empty">Belum ada murid. Klik "Tambah Murid" untuk membuat.</td></tr>
           }
         </tbody>

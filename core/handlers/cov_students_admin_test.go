@@ -54,7 +54,7 @@ func TestStuAdminCreateStudentRejectsBadInput(t *testing.T) {
 	db.Create(&manager)
 	day := stuDate(3)
 	base := func(extra string) string {
-		return fmt.Sprintf(`{"name":"Ani","instructor_id":%d,"total_quota_hours":2,"whatsapp":"0812","gender":"male"%s}`, ins.ID, extra)
+		return fmt.Sprintf(`{"name":"Ani","instructor_id":%d,"total_quota_hours":2,"whatsapp":"081234567890","gender":"male"%s}`, ins.ID, extra)
 	}
 	cases := []struct {
 		name, body string
@@ -63,7 +63,7 @@ func TestStuAdminCreateStudentRejectsBadInput(t *testing.T) {
 	}{
 		{"missing fields", `{"name":"Ani"}`, http.StatusBadRequest, "required"},
 		{"unknown gender", strings.Replace(base(""), `"male"`, `"other"`, 1), http.StatusBadRequest, "Gender harus"},
-		{"not an instructor", fmt.Sprintf(`{"name":"Ani","instructor_id":%d,"total_quota_hours":2,"whatsapp":"0812","gender":"male"}`, manager.ID),
+		{"not an instructor", fmt.Sprintf(`{"name":"Ani","instructor_id":%d,"total_quota_hours":2,"whatsapp":"081234567890","gender":"male"}`, manager.ID),
 			http.StatusBadRequest, "Instruktur tidak ditemukan"},
 		{"date not YYYY-MM-DD", base(`,"initial_schedule_date":"03/12/2026","initial_start_time":"09:00","initial_end_time":"10:00"`),
 			http.StatusBadRequest, "initial_schedule_date"},
@@ -140,12 +140,12 @@ func TestStuAdminCreateStudentCostsFirstLessonInMeetings(t *testing.T) {
 	db := newTestDB(t)
 	ins := seedInstructor(t, db, "ins")
 	course := stuSeedCourse(t, db, "Menjahit", models.QuotaUnitMeetings)
-	body := fmt.Sprintf(`{"name":"Budi","instructor_id":%d,"total_quota_hours":1,"whatsapp":"62811","gender":"male",
+	body := fmt.Sprintf(`{"name":"Budi","instructor_id":%d,"total_quota_hours":1,"whatsapp":"6281100000001","gender":"male",
 		"course_id":%d,"initial_schedule_date":%q,"initial_start_time":"09:00","initial_end_time":"12:00"}`, ins.ID, course.ID, stuDate(2))
 	if w := stuAdmin(t, AdminCreateStudent, http.MethodPost, "/students", "/students", body); w.Code != http.StatusCreated {
 		t.Fatalf("a three-hour lesson for a one-meeting student: %d %s", w.Code, w.Body.String())
 	}
-	noLesson := fmt.Sprintf(`{"name":"Citra","instructor_id":%d,"total_quota_hours":4,"whatsapp":"62822","gender":"female"}`, ins.ID)
+	noLesson := fmt.Sprintf(`{"name":"Citra","instructor_id":%d,"total_quota_hours":4,"whatsapp":"6282200000002","gender":"female"}`, ins.ID)
 	w := stuAdmin(t, AdminCreateStudent, http.MethodPost, "/students", "/students", noLesson)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create without a lesson: %d %s", w.Code, w.Body.String())
@@ -166,7 +166,7 @@ func TestStuAdminCreateStudentRefusesClashingFirstLesson(t *testing.T) {
 	ins := seedInstructor(t, db, "ins")
 	other := seedStudent(t, db, "Dewi", ins.ID, 10)
 	stuSeedPlan(t, db, other.ID, ins.ID, 4, "09:00", "10:00", "planned")
-	body := fmt.Sprintf(`{"name":"Eko","instructor_id":%d,"total_quota_hours":5,"whatsapp":"62833","gender":"male",
+	body := fmt.Sprintf(`{"name":"Eko","instructor_id":%d,"total_quota_hours":5,"whatsapp":"6283300000003","gender":"male",
 		"initial_schedule_date":%q,"initial_start_time":"09:30","initial_end_time":"10:30"}`, ins.ID, stuDate(4))
 	w := stuAdmin(t, AdminCreateStudent, http.MethodPost, "/students", "/students", body)
 	if w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "Instruktur sudah mengajar Dewi") {
@@ -179,7 +179,7 @@ func TestStuAdminCreateStudentRefusesClashingFirstLesson(t *testing.T) {
 
 func TestStuAdminCreateStudentFailures(t *testing.T) {
 	body := func(insID uint) string {
-		return fmt.Sprintf(`{"name":"Fajar","instructor_id":%d,"total_quota_hours":5,"whatsapp":"62844","gender":"male",
+		return fmt.Sprintf(`{"name":"Fajar","instructor_id":%d,"total_quota_hours":5,"whatsapp":"6284400000004","gender":"male",
 			"initial_schedule_date":%q,"initial_start_time":"09:00","initial_end_time":"10:00"}`, insID, stuDate(6))
 	}
 	t.Run("no entropy for the tokens", func(t *testing.T) {
@@ -306,12 +306,12 @@ func TestStuAdminUpdateStudentProfile(t *testing.T) {
 	stuMeanwhile(t, db, stuOnTable("students"), func() {
 		stuDB().Exec("UPDATE students SET remaining_quota_hours = 7.5, instructor_id = ? WHERE id = ?", other.ID, s.ID)
 	})
-	w := put(id, `{"name":"Ani Baru","whatsapp":"0812 999","gender":"female","meeting_point":"Terminal"}`)
+	w := put(id, `{"name":"Ani Baru","whatsapp":"0812 9999 0000","gender":"female","meeting_point":"Terminal"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("profile save: %d %s", w.Code, w.Body.String())
 	}
 	got := stuReload(t, db, s.ID)
-	if got.Name != "Ani Baru" || got.WhatsApp != "62812999" || got.Gender != "female" || got.MeetingPoint != "Terminal" {
+	if got.Name != "Ani Baru" || got.WhatsApp != "6281299990000" || got.Gender != "female" || got.MeetingPoint != "Terminal" {
 		t.Fatalf("profile not saved: %+v", got)
 	}
 	if got.RemainingQuotaHours != 7.5 || got.InstructorID != other.ID {

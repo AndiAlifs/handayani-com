@@ -89,6 +89,9 @@ export class MuridComponent implements OnInit {
   /** A failed course or category load. Separate from loadError, which the
    *  instructor load sets and clears on its own and so used to wipe this. */
   catalogError = signal('');
+  /** A failed student list. Its own signal: loadError belongs to the
+   *  instructor load, which sets and clears it independently. */
+  studentsError = signal('');
 
   /** null while adding; the row being edited otherwise. */
   editing: StudentRow | null = null;
@@ -201,9 +204,15 @@ export class MuridComponent implements OnInit {
     this.api.getStudents().subscribe({
       next: (r: any) => {
         this.students.set(r?.data ?? []);
+        this.studentsError.set('');
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      // Without this a failed read showed "Belum ada murid", and a manager
+      // could set about re-entering students who were all still there.
+      error: (e) => {
+        this.loading.set(false);
+        this.studentsError.set(e?.error?.error || 'Gagal memuat daftar murid. Muat ulang halaman untuk mencoba lagi.');
+      },
     });
   }
 

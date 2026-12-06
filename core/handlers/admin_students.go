@@ -90,6 +90,19 @@ func AdminCreateStudent(c *gin.Context) {
 		return
 	}
 
+	phone, ok := studentPhone(input.WhatsApp)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": studentPhoneInvalidText})
+		return
+	}
+	// 0 is "no course", the same as on update; stored as NULL.
+	if input.CourseID != nil && *input.CourseID == 0 {
+		input.CourseID = nil
+	}
+	if input.CourseID != nil && !respondIfCourseMissing(c, *input.CourseID) {
+		return
+	}
+
 	var instructor models.User
 	if err := database.DB.Where("id = ? AND role = ?", input.InstructorID, "instructor").First(&instructor).Error; err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan"})
@@ -101,7 +114,7 @@ func AdminCreateStudent(c *gin.Context) {
 		InstructorID:        input.InstructorID,
 		TotalQuotaHours:     roundTo2(input.TotalQuotaHours),
 		RemainingQuotaHours: roundTo2(input.TotalQuotaHours),
-		WhatsApp:            normalizeWhatsApp(input.WhatsApp),
+		WhatsApp:            phone,
 		Gender:              input.Gender,
 		MeetingPoint:        input.MeetingPoint,
 		CourseID:            input.CourseID,
@@ -241,7 +254,15 @@ func AdminUpdateStudent(c *gin.Context) {
 		student.Name = input.Name
 	}
 	if input.WhatsApp != "" {
-		student.WhatsApp = normalizeWhatsApp(input.WhatsApp)
+		// Checked only when it changes, so a student saved before this rule
+		// can still have their name or pick-up point edited.
+		if phone := normalizeWhatsApp(input.WhatsApp); phone != student.WhatsApp {
+			if _, ok := studentPhone(input.WhatsApp); !ok {
+				c.JSON(http.StatusBadRequest, gin.H{"error": studentPhoneInvalidText})
+				return
+			}
+			student.WhatsApp = phone
+		}
 	}
 	if input.Gender == "male" || input.Gender == "female" {
 		student.Gender = input.Gender
@@ -275,6 +296,10 @@ func AdminUpdateStudent(c *gin.Context) {
 	// is indistinguishable from the field being absent.
 	if input.CourseID != nil {
 		before := QuotaUnitFor(student)
+		changed := student.CourseID == nil || *student.CourseID != *input.CourseID
+		if *input.CourseID != 0 && changed && !respondIfCourseMissing(c, *input.CourseID) {
+			return
+		}
 		if *input.CourseID == 0 {
 			student.CourseID = nil
 		} else {
@@ -331,6 +356,34 @@ func AdminUpdateStudent(c *gin.Context) {
 
 	database.DB.Preload("Instructor").First(&student, student.ID)
 	c.JSON(http.StatusOK, gin.H{"message": "Data murid berhasil diperbarui", "data": student})
+}
+
+// studentPhoneInvalidText is the refusal for a number no one can reach.
+const studentPhoneInvalidText = "Nomor WhatsApp tidak valid. Gunakan nomor HP Indonesia, misalnya 0812 3456 7890."
+
+// studentPhone normalizes a student's WhatsApp number and reports whether it
+// is an Indonesian mobile number, the rule the landing sign-up form applies.
+// The number is the student's login and the last four digits unlock their
+// page, so one that is not a phone number locks them out for good.
+func studentPhone(raw string) (string, bool) {
+	phone := normalizeWhatsApp(raw)
+	return phone, leadPhonePattern.MatchString(phone)
+}
+
+// respondIfCourseMissing answers 400 and returns false when no course has id.
+// course_id is a soft reference with no database constraint, so an id the
+// form held while the course was deleted would otherwise be stored as is.
+func respondIfCourseMissing(c *gin.Context, id uint) bool {
+	var n int64
+	if err := database.DB.Model(&models.Course{}).Where("id = ?", id).Count(&n).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa kursus"})
+		return false
+	}
+	if n == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan"})
+		return false
+	}
+	return true
 }
 
 // boolCount is how many of bs are true.

@@ -181,6 +181,24 @@ describe('MuridComponent', () => {
       expect(c.students()).toEqual([]);
     });
 
+    it('says the student list failed instead of showing an empty roster', () => {
+      att.getStudents.and.returnValue(fail());
+      init();
+      fixture.detectChanges();
+      expect(text()).toContain('Gagal memuat daftar murid. Muat ulang halaman untuk mencoba lagi.');
+      expect(text()).not.toContain('Belum ada murid');
+
+      att.getStudents.and.returnValue(fail('Gagal mengambil data murid'));
+      (c as any).loadStudents();
+      expect(c.studentsError()).toBe('Gagal mengambil data murid');
+
+      att.getStudents.and.returnValue(of({ data: [] }));
+      (c as any).loadStudents();
+      fixture.detectChanges();
+      expect(c.studentsError()).toBe('');
+      expect(text()).toContain('Belum ada murid');
+    });
+
     it('says when the instructor list fails to load', () => {
       att.getAdminInstructors.and.returnValue(fail());
       init();
