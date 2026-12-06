@@ -11,13 +11,17 @@ from tests.fakes import FakeConnection, bearer, make_token
 
 
 def test_chat_route_returns_reply(monkeypatch):
-    app.dependency_overrides[get_db] = lambda: None
     app.dependency_overrides[require_auth] = lambda: None
+    conn = FakeConnection()
+    monkeypatch.setattr(database, "get_connection", lambda: conn)
     monkeypatch.setattr(wa_router, "_build_kb", lambda db: ("KB MARKDOWN", []))
     seen = {}
 
     def fake_chat_reply(message, kb, cfg, conversation_id=None):
-        seen.update(message=message, kb=kb, cfg=cfg, conversation_id=conversation_id)
+        # The model is asked only after the connection is back: it used to stay
+        # open, mid-transaction, for the whole call.
+        seen.update(message=message, kb=kb, cfg=cfg, conversation_id=conversation_id,
+                    closed_before_model=conn.closed, commits=conn.commits)
         return ChatReply(reply="Halo! Biaya SIM A ...", citations=["kursus-3"])
 
     monkeypatch.setattr(wa_router, "chat_reply", fake_chat_reply)
@@ -30,7 +34,9 @@ def test_chat_route_returns_reply(monkeypatch):
         assert body["citations"] == ["kursus-3"]
         assert seen["message"] == "berapa harga SIM A?"
         assert seen["kb"] == "KB MARKDOWN"
-        # No usable DB handle: the settings fall back to the environment.
+        assert seen["closed_before_model"] is True
+        assert seen["commits"] == 1
+        # No stored settings row: the settings fall back to the environment.
         assert seen["cfg"].contact == DEFAULT_CONTACT
         assert seen["cfg"].chat_enabled is False
     finally:

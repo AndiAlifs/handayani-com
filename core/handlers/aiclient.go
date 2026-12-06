@@ -29,8 +29,15 @@ type chatRequest struct {
 	ConversationID string `json:"conversationId,omitempty"`
 }
 
+// aiChatTimeout covers what the AI service may spend on one reply: the
+// instructor fetch for the knowledge base (10 s), then the model call (25 s),
+// retried once without JSON mode when a provider rejects it (25 s more). At
+// 30 s the gateway gave up on replies that were still being written, sent
+// the customer the "cannot answer" fallback, and the model was billed anyway.
+const aiChatTimeout = 65 * time.Second
+
 var aiHTTPClient = &http.Client{
-	Timeout:   30 * time.Second,
+	Timeout:   aiChatTimeout,
 	Transport: otelhttp.NewTransport(http.DefaultTransport),
 }
 

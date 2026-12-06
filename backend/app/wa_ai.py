@@ -6,6 +6,8 @@ otherwise falls back to a deterministic defer-to-human reply, so the bot stays
 safe with zero configuration (graceful degradation, as elsewhere in this app).
 The reply text is customer-facing and carries NO source markers; cited source
 ids are returned separately for audit only."""
+import re
+
 from .ai_config import AIConfig, from_env
 from .ai_metrics import fallback_reason, record_citations, record_llm, record_outcome, set_kb_size
 from .ai_trace import ai_trace
@@ -59,14 +61,43 @@ PERTANYAAN PELANGGAN:
 \"\"\"{message}\"\"\""""
 
 
+# A source marker as the knowledge base writes it, `[#kursus-3]`, with the
+# backticks the KB header shows it in. The KB tells the model to name its
+# sources and puts a marker beside every fact, so models copy them into the
+# reply however firmly the prompt says not to; the customer would read them.
+_SOURCE_MARKER = re.compile(r"[ \t]*`?\[#([\w.-]+)\]`?")
+
+# The longest customer message put into a prompt. WhatsApp allows 65,536
+# characters, and every one of them is billed as input tokens.
+MAX_MESSAGE_CHARS = 2000
+
+
+def _prompt_message(message: str) -> str:
+    """The customer's text as it goes into the prompt: capped, and unable to
+    close the triple-quoted block it sits in and write its own rules after it."""
+    text = message.strip()
+    if len(text) > MAX_MESSAGE_CHARS:
+        text = text[:MAX_MESSAGE_CHARS] + "…"
+    return text.replace('"""', "'''")
+
+
 def _parse_reply(data: dict, contact: str) -> ChatReply:
-    reply = str(data.get("reply", "")).strip()
+    raw = data.get("reply")
+    # Only text is a reply. {"reply": null} used to reach the customer as the
+    # word "None", and an object as its Python repr.
+    if not isinstance(raw, str):
+        return _fallback(contact)
+    inline = _SOURCE_MARKER.findall(raw)
+    reply = _SOURCE_MARKER.sub("", raw).strip()
     if not reply:
         return _fallback(contact)
     citations = data.get("citations")
     if not isinstance(citations, list):
         citations = []
-    return ChatReply(reply=reply, citations=[str(c) for c in citations])
+    cited = [str(c) for c in citations]
+    # A marker the model wrote inline is still a citation, kept for the audit.
+    cited += [c for c in dict.fromkeys(inline) if c not in cited]
+    return ChatReply(reply=reply, citations=cited)
 
 
 def chat_reply(
@@ -93,7 +124,8 @@ def chat_reply(
             trace.finish(fb.model_dump(), outcome="fallback", reason="empty_message")
             return fb
         prompt = _PROMPT.format(
-            persona=cfg.persona, contact=cfg.contact, kb=kb_markdown, message=message
+            persona=cfg.persona, contact=cfg.contact, kb=kb_markdown,
+            message=_prompt_message(message),
         )
         res = None
         try:

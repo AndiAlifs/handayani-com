@@ -10,7 +10,7 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from prometheus_client import REGISTRY
 
-from app import ai_trace, llm
+from app import ai_trace, database, llm
 from app.database import get_db
 from app.main import app as main_app
 from app.routers import rag, sessions, whatsapp_ai
@@ -142,7 +142,9 @@ def test_spans_carry_no_customer_text_and_keep_one_trace_with_langfuse(monkeypat
     monkeypatch.setattr(llm, "_client", _REAL_CLIENT_FACTORY)
 
     test_app = _fresh_app()
-    test_app.dependency_overrides[get_db] = lambda: _chat_db(f"http://127.0.0.1:{port}/v1")
+    # /api/wa/chat opens its own short-lived connection (it is released before
+    # the model call), so the fake goes in where connections are made.
+    monkeypatch.setattr(database, "get_connection", lambda: _chat_db(f"http://127.0.0.1:{port}/v1"))
     exporter = InMemorySpanExporter()
     try:
         setup_telemetry(test_app, span_exporter=exporter)
@@ -259,7 +261,7 @@ def test_unreachable_endpoint_does_not_fail_requests(monkeypatch):
     install_fake_llm(monkeypatch, chat_completion('{"reply": "Tetap 200", "citations": []}'))
 
     test_app = _fresh_app()
-    test_app.dependency_overrides[get_db] = _chat_db
+    monkeypatch.setattr(database, "get_connection", _chat_db)
     try:
         setup_telemetry(test_app)
         client = TestClient(test_app)
