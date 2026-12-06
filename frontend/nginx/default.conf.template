@@ -33,7 +33,10 @@ server {
         proxy_read_timeout 1h;
     }
 
-    location /api/ {
+    # ^~ so the regex for static assets below is never consulted for /api: a
+    # regex location beats a plain prefix, which sent the student page's
+    # /api/public/students/<token>/qr.png to try_files and a 404.
+    location ^~ /api/ {
         proxy_pass ${API_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -41,6 +44,13 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         # /analyze waits on the AI provider.
         proxy_read_timeout 120s;
+    }
+
+    # The student page: the path IS the student's link, so it stays out of the
+    # access log, which is shipped to Loki. Otherwise served like any SPA route.
+    location /s/ {
+        access_log off;
+        try_files $uri $uri/ /index.html;
     }
 
     # SPA: route everything not matching a real file back to index.html.

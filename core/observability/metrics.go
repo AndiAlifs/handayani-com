@@ -111,6 +111,19 @@ func StartMetricsServer(ctx context.Context, addr string) (*http.Server, net.Lis
 
 type metricsEnteredCtxKey struct{}
 
+// metricMethod keeps the method label to the methods HTTP defines. The
+// method is whatever token the client sent, and an unmatched route still
+// reaches this middleware, so "FOO1", "FOO2", ... each minted a new series
+// for as long as somebody cared to send them.
+func metricMethod(m string) string {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return m
+	}
+	return "OTHER"
+}
+
 // GinMiddleware records HTTP request count and duration using Gin's route
 // template (never raw path values like student tokens). Re-entry guarded via
 // c.Request.Context() (which survives r.HandleContext's c.reset()) so prefix
@@ -131,7 +144,7 @@ func GinMiddleware() gin.HandlerFunc {
 			route = "unmatched"
 		}
 		status := strconv.Itoa(c.Writer.Status())
-		method := c.Request.Method
+		method := metricMethod(c.Request.Method)
 		httpRequestsTotal.WithLabelValues(method, route, status).Inc()
 		httpRequestDurationSeconds.WithLabelValues(method, route).Observe(time.Since(started).Seconds())
 	}

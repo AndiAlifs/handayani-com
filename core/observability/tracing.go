@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -162,6 +163,17 @@ func OtelGinMiddleware(serviceName string) gin.HandlerFunc {
 
 type loggerEnteredCtxKey struct{}
 
+// studentTokenPath matches the student page token in a public API path.
+var studentTokenPath = regexp.MustCompile(`^(/api/public/students/)[^/?]+`)
+
+// redactLogPath hides the student page token in an access-log line. The
+// token is the student's link, and these lines are shipped to Loki, where
+// anyone who can read logs could open every student's page and need only
+// the last four digits of their number to unlock it.
+func redactLogPath(path string) string {
+	return studentTokenPath.ReplaceAllString(path, "${1}:token")
+}
+
 // GinAccessLogger formats HTTP access logs with trace_id=<hex> when tracing is
 // active, and skips inner re-entries triggered by r.HandleContext prefix aliases.
 func GinAccessLogger() gin.HandlerFunc {
@@ -178,7 +190,7 @@ func GinAccessLogger() gin.HandlerFunc {
 			p.Latency,
 			p.ClientIP,
 			p.Method,
-			p.Path,
+			redactLogPath(p.Path),
 			tid,
 		)
 	})

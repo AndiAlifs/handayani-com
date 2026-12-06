@@ -272,3 +272,22 @@ def test_unreachable_endpoint_does_not_fail_requests(monkeypatch):
         assert resp.json()["reply"] == "Tetap 200"
     finally:
         teardown_telemetry(test_app)
+
+
+def test_http_metrics_bound_the_method_label():
+    # The method is whatever token the client sends; each made-up one used to
+    # mint its own series.
+    client = TestClient(main_app)
+    before = _sample("http_requests_total", {"method": "OTHER", "route": "unmatched", "status": "405"}) + _sample(
+        "http_requests_total", {"method": "OTHER", "route": "unmatched", "status": "404"}
+    )
+    for i in range(3):
+        client.request(f"FOO{i}", "/nope")
+    after = _sample("http_requests_total", {"method": "OTHER", "route": "unmatched", "status": "405"}) + _sample(
+        "http_requests_total", {"method": "OTHER", "route": "unmatched", "status": "404"}
+    )
+    assert after - before == 3.0
+    for family in REGISTRY.collect():
+        if family.name.startswith("http_"):
+            for sample in family.samples:
+                assert not str(sample.labels.get("method", "")).startswith("FOO")

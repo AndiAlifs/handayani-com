@@ -139,6 +139,18 @@ def start_metrics_server() -> None:
         logger.warning("Could not bind Prometheus metrics server on :%d: %s", port, exc)
 
 
+# The methods HTTP defines. Anything else a client sends is labelled OTHER,
+# so made-up methods cannot mint a new series each.
+_KNOWN_METHODS = frozenset(
+    {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"}
+)
+
+
+def _metric_method(method: str) -> str:
+    method = (method or "").upper()
+    return method if method in _KNOWN_METHODS else "OTHER"
+
+
 def _install_http_metrics(app: FastAPI) -> None:
     if getattr(app.state, "_obs_http_metrics", False):
         return
@@ -156,7 +168,7 @@ def _install_http_metrics(app: FastAPI) -> None:
             elapsed = max(0.0, time.perf_counter() - started)
             route_obj = request.scope.get("route")
             route = getattr(route_obj, "path", None) or "unmatched"
-            method = request.method.upper()
+            method = _metric_method(request.method)
             HTTP_REQUESTS_TOTAL.labels(method=method, route=route, status=str(status_code)).inc()
             HTTP_REQUEST_DURATION_SECONDS.labels(method=method, route=route).observe(elapsed)
 
