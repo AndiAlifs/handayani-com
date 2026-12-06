@@ -21,6 +21,7 @@ import (
 	"handayani-core/models"
 
 	qrcode "github.com/skip2/go-qrcode"
+	"gorm.io/gorm"
 )
 
 // notifyVars are the substitutions available to a template. Every field maps
@@ -299,6 +300,7 @@ func sendSessionReminders(now time.Time) {
 	if err := database.DB.Preload("Student").
 		Where("status = ? AND reminder_sent = ? AND scheduled_date >= ? AND scheduled_date < ?",
 			"planned", false, today, lastDay.AddDate(0, 0, 1)).
+		Where("student_id IN (?)", activeStudentIDs()).
 		Find(&plans).Error; err != nil {
 		return
 	}
@@ -329,6 +331,16 @@ func sendSessionReminders(now time.Time) {
 		}
 		notify(NotifySessionReminder, plan.Student.WhatsApp, &plan.ID, vars)
 	}
+}
+
+// activeStudentIDs is the subquery of students who can still take a lesson.
+//
+// Archiving (by hand, or when the quota runs out) leaves the student's
+// planned lessons in place, and an archived student cannot open a session.
+// Without this, someone who had quit kept getting "your lesson starts soon",
+// and their instructor's morning schedule still sent them out to teach them.
+func activeStudentIDs() *gorm.DB {
+	return database.DB.Model(&models.Student{}).Select("id").Where("is_active = ?", true)
 }
 
 // planMaterialText renders what a scheduled lesson will teach.
@@ -380,6 +392,7 @@ func sendDailySchedules(now time.Time) {
 	if err := database.DB.Preload("Student").
 		Where("status = ? AND scheduled_date >= ? AND scheduled_date < ?",
 			"planned", today, today.AddDate(0, 0, 1)).
+		Where("student_id IN (?)", activeStudentIDs()).
 		Order("start_time ASC").Find(&plans).Error; err != nil {
 		return
 	}

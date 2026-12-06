@@ -36,7 +36,7 @@ Verification:
   1. A rolling update starts the new pod, which polls for the lock every 10 s.
   2. The new pod takes the lock while the old pod is still draining and starts its own pair.
   3. For the overlap, two drainers each keep the per-send spacing, which doubles the send rate. That is the pattern the lock comment names as the one that gets an unofficial WhatsApp account banned.
-  4. Two dispatchers both send any instructor's daily schedule set for that minute, so each instructor gets it twice.
+  4. ~~Two dispatchers both send any instructor's daily schedule set for that minute, so each instructor gets it twice.~~ **Corrected in pass 20:** both dispatcher sends are claimed in the database (`reminder_sent` per lesson, `last_sent_date` per day), so a second dispatcher repeats nothing. The real harm in the overlap was the doubled send rate.
 - **Fix:**
   - The workers take a context:
     - the drainer checks it between passes and while waiting;

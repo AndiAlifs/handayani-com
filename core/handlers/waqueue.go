@@ -210,8 +210,9 @@ func contactSendCountToday(chatID string, now time.Time) int {
 // They must stop before the worker lock is handed on (database.StartWorkers).
 // They used to run until the process exited, while the lock was released the
 // moment shutdown began, so for the whole request drain the next pod ran its
-// own pair alongside: two drainers doubling the send rate, and two
-// dispatchers sending the same daily schedule in the same minute.
+// own pair alongside, and two drainers each keeping the per-send gap double
+// the send rate. (The dispatcher's sends are claimed in the database, so a
+// second dispatcher repeats nothing; it is stopped too, for the same rule.)
 func StartBackgroundWorkers(ctx context.Context) <-chan struct{} {
 	var wg sync.WaitGroup
 	wg.Add(2)
