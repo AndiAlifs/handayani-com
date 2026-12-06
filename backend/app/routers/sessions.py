@@ -21,6 +21,11 @@ from ..models import AiAnalysis, AnalyzeRequest, Session
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
+# Notes go into the model prompt whole, so their size is spend. Far above
+# what an instructor types after a lesson; the dashboard's textarea has the
+# same limit.
+NOTES_MAX = 5000
+
 # The camelCase aliases are double-quoted: Postgres folds an unquoted alias to
 # lower case, and _row_to_session reads them by their exact names.
 _SELECT = (
@@ -88,6 +93,17 @@ def _fetch_one(db: Connection, session_id: int) -> Optional[dict]:
 
 @router.post("/{session_id}/analyze", response_model=Session)
 def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depends(get_db), user: TokenUser = Depends(require_roles("manager", "instructor"))):
+    # Checked before anything is read or spent. Blank notes used to replace the
+    # stored ones with nothing, mark the session completed and still call the
+    # model; the messages are Indonesian because the dashboard shows them.
+    notes = body.rawNotes.strip()
+    if not notes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Catatan sesi wajib diisi.")
+    if len(notes) > NOTES_MAX:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Catatan sesi paling banyak {NOTES_MAX} karakter.",
+        )
     row = _fetch_one(db, session_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
@@ -97,8 +113,15 @@ def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depe
     # colleague's session from the shared list.
     if user.role == "instructor" and row["instructorId"] != user.userId:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your session")
+    # Analyzing marks the session completed, which turned a cancelled lesson
+    # into a taught one. A manager reopens it in the gateway first.
+    if row["status"] == "cancelled":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Sesi ini dibatalkan. Ubah statusnya dulu sebelum menambah catatan.",
+        )
     current = _row_to_session(row)
-    analysis = analyze_session_notes(current, body.rawNotes, load_ai_config(db))
+    analysis = analyze_session_notes(current, notes, load_ai_config(db))
     with db.cursor() as cur:
         cur.execute(
             "UPDATE sessions SET raw_notes=%(notes)s, status='completed', "
@@ -106,7 +129,7 @@ def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depe
             "ai_recommended_next_focus=%(focus)s, ai_upsell_recommendation=%(upsell)s "
             "WHERE id=%(id)s",
             {
-                "notes": body.rawNotes,
+                "notes": notes,
                 "strengths": json.dumps(analysis.strengths),
                 "weaknesses": json.dumps(analysis.weaknesses),
                 "focus": analysis.recommendedNextFocus,
@@ -114,7 +137,7 @@ def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depe
                 "id": session_id,
             },
         )
-    current.rawNotes = body.rawNotes
+    current.rawNotes = notes
     current.status = "completed"
     current.aiAnalysis = analysis
     return current

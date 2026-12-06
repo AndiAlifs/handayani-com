@@ -295,3 +295,48 @@ def test_analyze_validates_path_and_body(db):
     headers = bearer(make_token())
     assert client.post("/api/sessions/abc/analyze", json={"rawNotes": "x"}, headers=headers).status_code == 422
     assert client.post("/api/sessions/5/analyze", json={}, headers=headers).status_code == 422
+
+
+# ── Review pass 12 (2026-12-07) ──────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "notes,detail",
+    [
+        ("", "Catatan sesi wajib diisi."),
+        ("   \n\t", "Catatan sesi wajib diisi."),
+        pytest.param(
+            "x" * (sessions.NOTES_MAX + 1),
+            f"Catatan sesi paling banyak {sessions.NOTES_MAX} karakter.",
+            id="too-long",
+        ),
+    ],
+)
+def test_analyze_refuses_blank_or_oversized_notes_before_reading_or_spending(db, monkeypatch, notes, detail):
+    # Blank notes used to erase the stored ones and mark the session completed;
+    # oversized ones went into the model prompt whole.
+    def no_model(*_args, **_kwargs):
+        raise AssertionError("the model must not be called")
+
+    monkeypatch.setattr(sessions, "analyze_session_notes", no_model)
+    r = _analyze(notes=notes)
+    assert (r.status_code, r.json()) == (400, {"detail": detail})
+    assert db.executed == []
+
+
+def test_analyze_trims_the_notes_it_stores(db):
+    r = _analyze(notes="  Masih ragu parkir.\n")
+    assert r.json()["rawNotes"] == "Masih ragu parkir."
+    [(_, params)] = db.sql_matching("UPDATE sessions")
+    assert params["notes"] == "Masih ragu parkir."
+
+
+def test_analyze_refuses_a_cancelled_session(db, monkeypatch):
+    # Analyzing marks the session completed: a cancelled lesson became a
+    # taught one.
+    db.results[0] = ("FROM sessions", [_row(status="cancelled")])
+    monkeypatch.setattr(sessions, "analyze_session_notes", lambda *a: AiAnalysis())
+    r = _analyze()
+    assert r.status_code == 409
+    assert "dibatalkan" in r.json()["detail"]
+    assert db.sql_matching("UPDATE") == []
