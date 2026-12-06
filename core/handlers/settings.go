@@ -196,7 +196,7 @@ func GetMinimumWorkHours(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "User tidak ditemukan")
 		return
 	}
 
@@ -227,7 +227,7 @@ func UpdateMinimumWorkHours(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "User tidak ditemukan")
 		return
 	}
 

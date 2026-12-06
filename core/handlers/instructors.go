@@ -396,7 +396,7 @@ func scopedInstructor(c *gin.Context, id uint) (models.User, bool) {
 	managerID := c.MustGet("userID").(uint)
 	var manager models.User
 	if err := database.DB.First(&manager, managerID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return user, false
 	}
 	if !managerScopesUser(managerID, manager, user) {

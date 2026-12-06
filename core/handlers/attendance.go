@@ -34,7 +34,7 @@ func ClockIn(c *gin.Context) {
 	// Verify user exists
 	var user models.User
 	if result := database.DB.Preload("Office").First(&user, userID); result.Error != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User tidak ditemukan. Silakan login ulang."})
+		answerCurrentUserReadError(c, result.Error, "User tidak ditemukan. Silakan login ulang.")
 		return
 	}
 

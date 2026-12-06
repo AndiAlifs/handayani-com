@@ -18,7 +18,7 @@ func GetAllRecords(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -33,9 +33,12 @@ func GetAllRecords(c *gin.Context) {
 	} else {
 		// Regular manager: only see attendance from employees in their assigned offices
 		var officeIDs []uint
-		database.DB.Model(&models.ManagerOffice{}).
+		if err := database.DB.Model(&models.ManagerOffice{}).
 			Where("manager_id = ?", userID).
-			Pluck("office_id", &officeIDs)
+			Pluck("office_id", &officeIDs).Error; err != nil {
+			answerManagerScopeReadError(c, err)
+			return
+		}
 
 		if len(officeIDs) == 0 {
 			c.JSON(http.StatusOK, gin.H{"data": []models.Attendance{}})
@@ -44,9 +47,12 @@ func GetAllRecords(c *gin.Context) {
 
 		// Get user IDs from assigned offices
 		var userIDs []uint
-		database.DB.Model(&models.User{}).
+		if err := database.DB.Model(&models.User{}).
 			Where("office_id IN ?", officeIDs).
-			Pluck("id", &userIDs)
+			Pluck("id", &userIDs).Error; err != nil {
+			answerManagerScopeReadError(c, err)
+			return
+		}
 
 		if len(userIDs) == 0 {
 			c.JSON(http.StatusOK, gin.H{"data": []models.Attendance{}})
@@ -68,7 +74,7 @@ func GetAllLeaveRequests(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -83,9 +89,12 @@ func GetAllLeaveRequests(c *gin.Context) {
 	} else {
 		// Regular manager: only see leave requests from employees in their assigned offices
 		var officeIDs []uint
-		database.DB.Model(&models.ManagerOffice{}).
+		if err := database.DB.Model(&models.ManagerOffice{}).
 			Where("manager_id = ?", userID).
-			Pluck("office_id", &officeIDs)
+			Pluck("office_id", &officeIDs).Error; err != nil {
+			answerManagerScopeReadError(c, err)
+			return
+		}
 
 		if len(officeIDs) == 0 {
 			c.JSON(http.StatusOK, gin.H{"data": []models.LeaveRequest{}})
@@ -94,9 +103,12 @@ func GetAllLeaveRequests(c *gin.Context) {
 
 		// Get user IDs from assigned offices
 		var userIDs []uint
-		database.DB.Model(&models.User{}).
+		if err := database.DB.Model(&models.User{}).
 			Where("office_id IN ?", officeIDs).
-			Pluck("id", &userIDs)
+			Pluck("id", &userIDs).Error; err != nil {
+			answerManagerScopeReadError(c, err)
+			return
+		}
 
 		if len(userIDs) == 0 {
 			c.JSON(http.StatusOK, gin.H{"data": []models.LeaveRequest{}})
@@ -165,7 +177,7 @@ func UpdateLeaveStatus(c *gin.Context) {
 
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -221,7 +233,7 @@ func GetAllEmployees(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -236,9 +248,12 @@ func GetAllEmployees(c *gin.Context) {
 	} else {
 		// Regular manager: only see employees from their assigned offices
 		var officeIDs []uint
-		database.DB.Model(&models.ManagerOffice{}).
+		if err := database.DB.Model(&models.ManagerOffice{}).
 			Where("manager_id = ?", userID).
-			Pluck("office_id", &officeIDs)
+			Pluck("office_id", &officeIDs).Error; err != nil {
+			answerManagerScopeReadError(c, err)
+			return
+		}
 
 		if len(officeIDs) == 0 {
 			// No offices assigned, return empty list
@@ -282,7 +297,7 @@ func CreateEmployee(c *gin.Context) {
 	// Get the manager to check their offices
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -373,7 +388,7 @@ func UpdateEmployee(c *gin.Context) {
 	// Get the manager to check permissions
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -499,7 +514,7 @@ func DeleteEmployee(c *gin.Context) {
 
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -651,7 +666,7 @@ func GetDailyAttendanceDashboard(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -666,9 +681,12 @@ func GetDailyAttendanceDashboard(c *gin.Context) {
 	} else {
 		// Regular manager: only see employees from their assigned offices
 		var officeIDs []uint
-		database.DB.Model(&models.ManagerOffice{}).
+		if err := database.DB.Model(&models.ManagerOffice{}).
 			Where("manager_id = ?", userID).
-			Pluck("office_id", &officeIDs)
+			Pluck("office_id", &officeIDs).Error; err != nil {
+			answerManagerScopeReadError(c, err)
+			return
+		}
 
 		if len(officeIDs) == 0 {
 			// No offices assigned, return empty dashboard
@@ -783,7 +801,7 @@ func GetPendingClockIns(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
@@ -798,9 +816,12 @@ func GetPendingClockIns(c *gin.Context) {
 	} else {
 		// Regular manager: only see pending clock-ins from employees in their assigned offices
 		var officeIDs []uint
-		database.DB.Model(&models.ManagerOffice{}).
+		if err := database.DB.Model(&models.ManagerOffice{}).
 			Where("manager_id = ?", userID).
-			Pluck("office_id", &officeIDs)
+			Pluck("office_id", &officeIDs).Error; err != nil {
+			answerManagerScopeReadError(c, err)
+			return
+		}
 
 		if len(officeIDs) == 0 {
 			c.JSON(http.StatusOK, gin.H{"data": []models.Attendance{}})
@@ -809,9 +830,12 @@ func GetPendingClockIns(c *gin.Context) {
 
 		// Get user IDs from assigned offices
 		var userIDs []uint
-		database.DB.Model(&models.User{}).
+		if err := database.DB.Model(&models.User{}).
 			Where("office_id IN ?", officeIDs).
-			Pluck("id", &userIDs)
+			Pluck("id", &userIDs).Error; err != nil {
+			answerManagerScopeReadError(c, err)
+			return
+		}
 
 		if len(userIDs) == 0 {
 			c.JSON(http.StatusOK, gin.H{"data": []models.Attendance{}})
@@ -846,7 +870,7 @@ func UpdateClockInStatus(c *gin.Context) {
 
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Manager tidak ditemukan"})
+		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
 		return
 	}
 
