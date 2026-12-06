@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { Subject } from 'rxjs';
+import { Subject, throwError } from 'rxjs';
 import { LoginComponent } from './login.component';
 import { AuthService } from '../../core/services/auth.service';
 
@@ -80,6 +80,21 @@ describe('LoginComponent', () => {
     fixture.detectChanges();
     expect(cmp.isLoading()).toBeFalse();
     expect(cmp.errorMessage()).toBe('Username atau password salah. Silakan coba lagi.');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('tells a locked-out user to wait, and an unreachable server apart from a wrong password', () => {
+    create();
+    cmp.username = 'manager1';
+    cmp.password = 'secret';
+    auth.login.and.returnValue(throwError(() => ({ status: 429, error: { error: 'Terlalu banyak percobaan masuk, coba lagi dalam 15 menit' } })));
+    cmp.onLogin();
+    expect(cmp.isLoading()).toBeFalse();
+    expect(cmp.errorMessage()).toBe('Terlalu banyak percobaan masuk, coba lagi dalam 15 menit');
+
+    auth.login.and.returnValue(throwError(() => ({ status: 0 })));
+    cmp.onLogin();
+    expect(cmp.errorMessage()).toContain('Tidak dapat terhubung ke server');
     expect(router.navigate).not.toHaveBeenCalled();
   });
 

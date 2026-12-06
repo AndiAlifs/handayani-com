@@ -36,13 +36,24 @@ export class LoginComponent {
 
     this.isLoading.set(true);
     this.errorMessage.set('');
-    this.authService.login(this.username, this.password).subscribe((success) => {
-      this.isLoading.set(false);
-      if (success) {
-        this.router.navigate(['/dashboard']);
-      } else {
-        this.errorMessage.set('Username atau password salah. Silakan coba lagi.');
-      }
+    this.authService.login(this.username, this.password).subscribe({
+      next: (success) => {
+        this.isLoading.set(false);
+        if (success) {
+          this.router.navigate(['/dashboard']);
+        } else {
+          this.errorMessage.set('Username atau password salah. Silakan coba lagi.');
+        }
+      },
+      // Not a wrong password: the gateway's lockout (429, with its own
+      // message) or a server that could not be reached. Saying "salah" here
+      // sent a locked-out user back to retry and extend the lockout.
+      error: (e) => {
+        this.isLoading.set(false);
+        this.errorMessage.set(e?.status === 429
+          ? (e?.error?.error || 'Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.')
+          : 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.');
+      },
     });
   }
 

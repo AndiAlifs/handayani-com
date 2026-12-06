@@ -2,6 +2,16 @@ import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AttendanceService } from '../../core/services/attendance.service';
 
+/**
+ * What the employee is told after clocking in. The gateway's message says why
+ * a clock-in needs approval ("Masuk diluar radius kantor", "Terlambat 12
+ * menit"); showing only the bare status left a pending employee guessing.
+ */
+export function clockInNotice(r: { message?: string; status?: string }): string {
+  if (!r?.message) return `Status: ${r?.status}`;
+  return r.status === 'pending' ? `${r.message} — menunggu persetujuan manager.` : r.message;
+}
+
 @Component({
   selector: 'app-absensi',
   standalone: true,
@@ -26,7 +36,10 @@ export class AbsensiComponent implements OnInit {
   }
 
   private withPosition(action: (lat: number, lng: number) => void) {
+    // Both notices reset, so a failed attempt never shows beside the last
+    // attempt's success.
     this.error.set('');
+    this.message.set('');
     if (!navigator.geolocation) { this.error.set('Geolokasi tidak didukung browser ini.'); return; }
     this.loading.set(true);
     navigator.geolocation.getCurrentPosition(
@@ -39,7 +52,7 @@ export class AbsensiComponent implements OnInit {
   clockIn() {
     this.withPosition((latitude, longitude) => {
       this.api.clockIn({ latitude, longitude }).subscribe({
-        next: (r) => { this.loading.set(false); this.message.set(`Status: ${r.status}`); this.refresh(); },
+        next: (r) => { this.loading.set(false); this.message.set(clockInNotice(r)); this.refresh(); },
         error: (e) => { this.loading.set(false); this.error.set(e?.error?.error ?? 'Gagal clock-in.'); },
       });
     });

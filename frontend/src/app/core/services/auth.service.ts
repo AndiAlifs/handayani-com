@@ -1,7 +1,7 @@
 import { Injectable, signal, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 
@@ -33,6 +33,12 @@ export class AuthService {
     }
   }
 
+  /**
+   * Emits true on success and false for rejected credentials (a 401, or a
+   * response without a token). Any other HTTP failure is passed on as an
+   * error: the gateway's 429 lockout and an unreachable server used to read
+   * as "wrong password", so a locked-out user kept retrying.
+   */
   login(username: string, password: string): Observable<boolean> {
     return this.http.post<any>(`${environment.apiBaseUrl}/api/auth/login`, { username, password }).pipe(
       map((res) => {
@@ -52,7 +58,8 @@ export class AuthService {
         this._currentUser.set(user);
         return true;
       }),
-      catchError(() => of(false)),
+      catchError(err =>
+        err instanceof HttpErrorResponse && err.status !== 401 ? throwError(() => err) : of(false)),
     );
   }
 

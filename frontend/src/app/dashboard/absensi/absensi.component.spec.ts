@@ -119,6 +119,20 @@ describe('AbsensiComponent', () => {
         expect(el().querySelector('.notice.is-ok')!.textContent).toContain('Status: approved');
       });
 
+      it("explains a pending clock-in with the gateway's reason", () => {
+        stubGeolocation('ok');
+        component.clockIn();
+        http.expectOne(url('/clock-in')).flush({ status: 'pending', message: 'Berhasil melakukan clock-in - Masuk diluar radius kantor' });
+        expect(component.message()).toBe('Berhasil melakukan clock-in - Masuk diluar radius kantor — menunggu persetujuan manager.');
+        http.expectOne(url('/my-attendance/today')).flush({ status: 'pending' });
+
+        // A later failure does not sit beside that success.
+        component.clockIn();
+        http.expectOne(url('/clock-in')).flush({ error: 'Sudah clock-in hari ini' }, { status: 409, statusText: 'Conflict' });
+        expect(component.message()).toBe('');
+        expect(component.error()).toBe('Sudah clock-in hari ini');
+      });
+
       it('shows the gateway error, or a default', () => {
         stubGeolocation('ok');
         component.clockIn();

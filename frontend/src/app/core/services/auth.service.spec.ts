@@ -217,6 +217,20 @@ describe('AuthService (session restore, roles, logout)', () => {
     http.expectOne('http://localhost:8080/api/auth/login').flush({ error: 'bad' }, { status: 401, statusText: 'Unauthorized' });
   });
 
+  it('passes a lockout or a server failure on as an error, not as a wrong password', () => {
+    const s = make();
+    for (const status of [429, 500, 0]) {
+      let ok: boolean | undefined;
+      let err: any;
+      s.login('x', 'y').subscribe({ next: v => (ok = v), error: e => (err = e) });
+      http.expectOne('http://localhost:8080/api/auth/login')
+        .flush({ error: 'Terlalu banyak' }, { status, statusText: 'x' });
+      expect(ok).toBeUndefined();
+      expect(err?.status).toBe(status);
+      expect(s.currentUser()).toBeNull();
+    }
+  });
+
   it('logout clears the session and goes to /login', () => {
     localStorage.setItem('token', jwt(3600));
     localStorage.setItem('handayani_auth_user', JSON.stringify({ id: 1, username: 'u', name: 'U', role: 'employee', isSuperAdmin: false }));
