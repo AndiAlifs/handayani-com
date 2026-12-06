@@ -91,6 +91,20 @@ def _fetch_one(db: Connection, session_id: int) -> Optional[dict]:
         return cur.fetchone()
 
 
+def _refuse_changed_session(db: Connection, session_id: int) -> None:
+    """Raises the error for a session that changed while it was analyzed,
+    so the write found nothing it was still allowed to update."""
+    row = _fetch_one(db, session_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    if row["status"] == "cancelled":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Sesi ini dibatalkan. Ubah statusnya dulu sebelum menambah catatan.",
+        )
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your session")
+
+
 @router.post("/{session_id}/analyze", response_model=Session)
 def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depends(get_db), user: TokenUser = Depends(require_roles("manager", "instructor"))):
     # Checked before anything is read or spent. Blank notes used to replace the
@@ -122,21 +136,35 @@ def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depe
         )
     current = _row_to_session(row)
     analysis = analyze_session_notes(current, notes, load_ai_config(db))
+    # The model call takes seconds (up to two 25 s attempts), and the checks
+    # above were made on the row as it was before it. The write repeats them,
+    # so a manager who cancels the lesson, or hands it to another instructor,
+    # while the analysis runs is not overruled by it: the session used to come
+    # back completed with the first instructor's notes.
+    params = {
+        "notes": notes,
+        "strengths": json.dumps(analysis.strengths),
+        "weaknesses": json.dumps(analysis.weaknesses),
+        "focus": analysis.recommendedNextFocus,
+        "upsell": analysis.upsellRecommendation,
+        "id": session_id,
+    }
+    where = "WHERE id=%(id)s AND status <> 'cancelled'"
+    if user.role == "instructor":
+        where += " AND instructor_id=%(instructor)s"
+        params["instructor"] = user.userId
     with db.cursor() as cur:
         cur.execute(
             "UPDATE sessions SET raw_notes=%(notes)s, status='completed', "
             "ai_strengths=%(strengths)s, ai_weaknesses=%(weaknesses)s, "
             "ai_recommended_next_focus=%(focus)s, ai_upsell_recommendation=%(upsell)s "
-            "WHERE id=%(id)s",
-            {
-                "notes": notes,
-                "strengths": json.dumps(analysis.strengths),
-                "weaknesses": json.dumps(analysis.weaknesses),
-                "focus": analysis.recommendedNextFocus,
-                "upsell": analysis.upsellRecommendation,
-                "id": session_id,
-            },
+            + where
+            + " RETURNING id",
+            params,
         )
+        written = cur.fetchone()
+    if written is None:
+        _refuse_changed_session(db, session_id)
     current.rawNotes = notes
     current.status = "completed"
     current.aiAnalysis = analysis

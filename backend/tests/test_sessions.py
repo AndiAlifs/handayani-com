@@ -134,7 +134,9 @@ def test_fetch_one_queries_by_id():
 @pytest.fixture
 def db(monkeypatch):
     """The real get_db over a fake connection, so commit/rollback is observable."""
-    conn = FakeConnection([("FROM sessions", [_row(sessionNumber=9)]), ("FROM ai_configs", [])])
+    conn = FakeConnection(
+        [("FROM sessions", [_row(sessionNumber=9)]), ("FROM ai_configs", []), ("UPDATE sessions", [{"id": 5}])]
+    )
     monkeypatch.setattr(database, "get_connection", lambda: conn)
     return conn
 
@@ -173,7 +175,7 @@ def test_analyze_persists_stub_analysis_and_returns_completed_session(db):
         "UPDATE sessions SET raw_notes=%(notes)s, status='completed', "
         "ai_strengths=%(strengths)s, ai_weaknesses=%(weaknesses)s, "
         "ai_recommended_next_focus=%(focus)s, ai_upsell_recommendation=%(upsell)s "
-        "WHERE id=%(id)s"
+        "WHERE id=%(id)s AND status <> 'cancelled' AND instructor_id=%(instructor)s RETURNING id"
     )
     assert params == {
         "notes": "Masih ragu parkir.",
@@ -182,6 +184,7 @@ def test_analyze_persists_stub_analysis_and_returns_completed_session(db):
         "focus": STUB_FOCUS,
         "upsell": body["aiAnalysis"]["upsellRecommendation"],
         "id": 5,
+        "instructor": 2,
     }
     update_sql % params  # every named placeholder has a value
     assert (db.commits, db.rollbacks, db.closed) == (1, 0, True)
@@ -340,3 +343,47 @@ def test_analyze_refuses_a_cancelled_session(db, monkeypatch):
     assert r.status_code == 409
     assert "dibatalkan" in r.json()["detail"]
     assert db.sql_matching("UPDATE") == []
+
+
+# ── Review pass 23 (2026-12-07) ──────────────────────────────────────────────
+
+
+def _changed_while_analyzing(db, monkeypatch, row_after):
+    """The model call is where the session changes: the row read afterwards
+    is row_after, and the conditional write finds nothing to update."""
+
+    def analyze_then_change(*_args):
+        db.results[0] = ("FROM sessions", [row_after] if row_after else [])
+        db.results[2] = ("UPDATE sessions", [])
+        return AiAnalysis(strengths=["Rem halus"])
+
+    monkeypatch.setattr(sessions, "analyze_session_notes", analyze_then_change)
+
+
+@pytest.mark.parametrize(
+    "row_after,code,detail",
+    [
+        (_row(status="cancelled"), 409, "Sesi ini dibatalkan. Ubah statusnya dulu sebelum menambah catatan."),
+        (_row(instructorId=3), 403, "Not your session"),
+        (None, 404, "Session not found"),
+    ],
+    ids=["cancelled", "reassigned", "deleted"],
+)
+def test_analyze_does_not_overrule_a_change_made_while_it_ran(db, monkeypatch, row_after, code, detail):
+    # A manager cancelled the lesson, gave it to another instructor, or
+    # deleted it during the model call. The write used to mark it completed
+    # with the first instructor's notes regardless.
+    _changed_while_analyzing(db, monkeypatch, row_after)
+    r = _analyze()
+    assert (r.status_code, r.json()) == (code, {"detail": detail})
+    [(update_sql, params)] = db.sql_matching("UPDATE sessions")
+    assert "status <> 'cancelled'" in update_sql and "instructor_id=%(instructor)s" in update_sql
+    assert params["instructor"] == 2
+    assert (db.commits, db.rollbacks) == (0, 1)
+
+
+def test_analyze_by_a_manager_is_not_tied_to_the_instructor(db):
+    assert _analyze(token=make_token(role="manager", user_id=7)).status_code == 200
+    [(update_sql, params)] = db.sql_matching("UPDATE sessions")
+    assert "instructor_id" not in update_sql and "instructor" not in params
+    assert "status <> 'cancelled'" in update_sql

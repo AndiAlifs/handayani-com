@@ -210,7 +210,7 @@ def test_http_metrics_use_route_template():
                     }
                 ],
             ),
-            ("UPDATE sessions", []),
+            ("UPDATE sessions", [{"id": 7}]),
         ]
     )
     main_app.dependency_overrides[get_db] = lambda: conn
