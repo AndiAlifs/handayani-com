@@ -60,7 +60,11 @@ func GetSendPolicy(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": sendPolicyReadFailedText})
 		return
 	}
-	w := globalSendWindow(now)
+	w, err := globalSendWindow(now)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": sendPolicyReadFailedText})
+		return
+	}
 
 	st := sendPolicyStatus{
 		WhatsAppSendPolicy: p,

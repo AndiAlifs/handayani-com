@@ -186,40 +186,54 @@ var sentStatuses = []string{statusSent, "delivered", "read"}
 // Counts on sent_at, not created_at: with a queue those differ, and counting
 // enqueue times would let a backlog written in one second burst out at that
 // same rate — measuring the wrong clock in the one place it matters.
-func globalSendWindow(now time.Time) sendWindow {
+//
+// A failed count is returned, never read as zero: zero means "nothing sent",
+// which lifts every cap — the ban protection failing open exactly while the
+// database is in trouble.
+func globalSendWindow(now time.Time) (sendWindow, error) {
 	var w sendWindow
 
-	count := func(since time.Time) int {
+	count := func(since time.Time) (int, error) {
 		var n int64
-		database.DB.Model(&models.WhatsAppMessageLog{}).
+		err := database.DB.Model(&models.WhatsAppMessageLog{}).
 			Where("direction = ? AND status IN ? AND sent_at >= ?", "outbound", sentStatuses, since).
-			Count(&n)
-		return int(n)
+			Count(&n).Error
+		return int(n), err
 	}
-	w.Minute = count(now.Add(-time.Minute))
-	w.Hour = count(now.Add(-time.Hour))
-	w.Day = count(startOfDay(now))
+	var err error
+	if w.Minute, err = count(now.Add(-time.Minute)); err != nil {
+		return w, err
+	}
+	if w.Hour, err = count(now.Add(-time.Hour)); err != nil {
+		return w, err
+	}
+	if w.Day, err = count(startOfDay(now)); err != nil {
+		return w, err
+	}
 
 	// Limit(1).Find, not First: an empty table is the normal state on a fresh
 	// install, and First logs it as ErrRecordNotFound on every single pass.
 	var last []models.WhatsAppMessageLog
-	database.DB.Select("sent_at").
+	if err := database.DB.Select("sent_at").
 		Where("direction = ? AND sent_at IS NOT NULL", "outbound").
-		Order("sent_at DESC").Limit(1).Find(&last)
+		Order("sent_at DESC").Limit(1).Find(&last).Error; err != nil {
+		// Unknown is not "never": a zero LastSentAt skips the pacing gap.
+		return w, err
+	}
 	if len(last) == 1 && last[0].SentAt != nil {
 		w.LastSentAt = *last[0].SentAt
 	}
-	return w
+	return w, nil
 }
 
 // contactSendCountToday counts today's messages to one chat.
-func contactSendCountToday(chatID string, now time.Time) int {
+func contactSendCountToday(chatID string, now time.Time) (int, error) {
 	var n int64
-	database.DB.Model(&models.WhatsAppMessageLog{}).
+	err := database.DB.Model(&models.WhatsAppMessageLog{}).
 		Where("direction = ? AND chat_id = ? AND status IN ? AND sent_at >= ?",
 			"outbound", chatID, sentStatuses, startOfDay(now)).
-		Count(&n)
-	return int(n)
+		Count(&n).Error
+	return int(n), err
 }
 
 // ==================== WORKER ====================
@@ -323,7 +337,11 @@ func drainOnce(now time.Time) (wait time.Duration) {
 		return idleWait
 	}
 
-	w := globalSendWindow(now)
+	w, err := globalSendWindow(now)
+	if err != nil {
+		log.Printf("[wa-queue] counting recent sends: %v", err)
+		return idleWait
+	}
 
 	for i := range rows {
 		rec := rows[i]
@@ -343,7 +361,10 @@ func drainOnce(now time.Time) (wait time.Duration) {
 				continue
 			}
 		}
-		w.ContactDay = contactSendCountToday(rec.ChatID, now)
+		if w.ContactDay, err = contactSendCountToday(rec.ChatID, now); err != nil {
+			log.Printf("[wa-queue] counting today's sends to one contact: %v", err)
+			return idleWait
+		}
 
 		v := evaluateSendPolicy(p, w, now, gap)
 		switch {
