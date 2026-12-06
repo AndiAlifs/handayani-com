@@ -342,7 +342,7 @@ func TestMsgWebhookOptInKeywordClearsOptOut(t *testing.T) {
 	if rows[0].Content != optInAckText {
 		t.Fatalf("ack = %q", rows[0].Content)
 	}
-	if isOptedOut("6281200003@c.us") {
+	if out, _ := readOptOut("6281200003@c.us"); out {
 		t.Fatal("still opted out after MULAI")
 	}
 }

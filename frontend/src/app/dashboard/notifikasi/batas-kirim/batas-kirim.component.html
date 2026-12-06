@@ -183,6 +183,9 @@
                 [disabled]="saving() || !newOptOutPhone.trim()">Tambah</button>
       </div>
 
+      @if (optOutsError()) {
+        <p class="form-error" role="alert">{{ optOutsError() }}</p>
+      }
       @if (optOuts().length) {
         <div class="data-table-container">
           <table class="data-table">
@@ -212,7 +215,7 @@
             </tbody>
           </table>
         </div>
-      } @else {
+      } @else if (!optOutsError()) {
         <p class="text-muted">Belum ada nomor yang berhenti berlangganan.</p>
       }
     </div>

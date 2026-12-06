@@ -269,11 +269,11 @@ func TestOptInClearsOptOut(t *testing.T) {
 	if _, err := recordOptOut("62812345", "keyword", "STOP"); err != nil {
 		t.Fatal(err)
 	}
-	if !isOptedOut("62812345@c.us") {
+	if out, _ := readOptOut("62812345@c.us"); !out {
 		t.Fatal("opt-out not recorded")
 	}
 	clearOptOut("62812345@c.us")
-	if isOptedOut("62812345@c.us") {
+	if out, _ := readOptOut("62812345@c.us"); out {
 		t.Fatal("still opted out after opting back in")
 	}
 }

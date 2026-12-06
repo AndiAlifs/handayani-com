@@ -338,7 +338,7 @@ func TestMsgResolveContact(t *testing.T) {
 func TestMsgIsOptedOutIgnoresNonPhoneID(t *testing.T) {
 	db := msgDB(t)
 	db.Create(&models.WhatsAppOptOut{PhoneNumber: "62"})
-	if isOptedOut("1@lid") {
+	if out, _ := readOptOut("1@lid"); out {
 		t.Fatal("an @lid id was matched against the opt-out list")
 	}
 }

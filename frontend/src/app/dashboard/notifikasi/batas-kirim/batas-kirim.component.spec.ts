@@ -68,6 +68,7 @@ describe('BatasKirimComponent', () => {
       'getSendPolicy', 'updateSendPolicy', 'listOptOuts', 'createOptOut', 'deleteOptOut',
     ]);
     api.getSendPolicy.and.returnValue(of({ data: policy() }));
+    spyOn(window, 'confirm').and.returnValue(true);
     api.listOptOuts.and.returnValue(of({ data: [optOut(1), optOut(2, { contactName: '', contactType: 'unknown', source: 'admin' })] }));
 
     TestBed.configureTestingModule({
@@ -160,7 +161,7 @@ describe('BatasKirimComponent', () => {
       expect(text()).toContain('Gagal memuat batas pengiriman.');
     });
 
-    it('opt-out list: a null body becomes empty, and a failure is ignored', () => {
+    it('opt-out list: a null body becomes empty, and a failure keeps the rows and says so', () => {
       api.listOptOuts.and.returnValue(of({}));
       create();
       expect(c.optOuts()).toEqual([]);
@@ -171,6 +172,18 @@ describe('BatasKirimComponent', () => {
       c.loadOptOuts();
       expect(c.optOuts().length).toBe(1);
       expect(c.error()).toBe('');
+      expect(c.optOutsError()).toBe('Gagal memuat daftar berhenti berlangganan.');
+    });
+
+    it('a failed first load does not claim that nobody has unsubscribed', () => {
+      api.listOptOuts.and.returnValue(throwError(() => ({ status: 500 })));
+      create();
+      expect(text()).toContain('Gagal memuat daftar berhenti berlangganan.');
+      expect(text()).not.toContain('Belum ada nomor yang berhenti berlangganan.');
+
+      api.listOptOuts.and.returnValue(of({ data: [optOut(1)] }));
+      c.loadOptOuts();
+      expect(c.optOutsError()).toBe('');
     });
   });
 
@@ -541,6 +554,15 @@ describe('BatasKirimComponent', () => {
       api.createOptOut.and.returnValue(throwError(() => undefined));
       c.addOptOut();
       expect(c.error()).toBe('Gagal menambah nomor.');
+    });
+
+    it('"Aktifkan lagi" asks first: the number asked not to be messaged', () => {
+      create();
+      (window.confirm as jasmine.Spy).and.returnValue(false);
+      c.removeOptOut(c.optOuts()[0]);
+      expect(window.confirm).toHaveBeenCalledWith(jasmine.stringMatching('Murid 1'));
+      expect(api.deleteOptOut).not.toHaveBeenCalled();
+      expect(c.optOuts().length).toBe(2);
     });
 
     it('"Aktifkan lagi" removes the number and refreshes the counters', () => {

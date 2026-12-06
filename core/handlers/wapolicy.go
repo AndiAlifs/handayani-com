@@ -9,9 +9,11 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"handayani-core/database"
 	"handayani-core/models"
@@ -190,11 +192,26 @@ func UpdateSendPolicy(c *gin.Context) {
 // ==================== OPT-OUT LIST ====================
 
 // ListOptOuts returns every unsubscribed number, newest first.
+//
+// A failed read is a 500: answered as an empty list, the screen told the
+// manager that nobody had unsubscribed.
 func ListOptOuts(c *gin.Context) {
 	var rows []models.WhatsAppOptOut
-	database.DB.Order("created_at DESC").Limit(500).Find(&rows)
+	if err := database.DB.Order("created_at DESC").Limit(500).Find(&rows).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": optOutListReadFailedText})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"data": rows})
 }
+
+const optOutListReadFailedText = "Gagal memuat daftar berhenti berlangganan"
+
+// maxOptOutDigits is E.164's limit, which also keeps a number inside the
+// 24-wide phone_number column; maxOptOutNoteRunes is the note column's width.
+const (
+	maxOptOutDigits    = 15
+	maxOptOutNoteRunes = 255
+)
 
 type optOutInput struct {
 	Phone string `json:"phone"`
@@ -211,11 +228,17 @@ func CreateOptOut(c *gin.Context) {
 	}
 	// Judged on what was typed: the normalised form always carries "62", so
 	// checking it would accept input with no digits at all.
-	if digitsOnly(in.Phone) == "" {
+	phone := waha.NormalizePhone(in.Phone)
+	if digitsOnly(in.Phone) == "" || len(digitsOnly(phone)) > maxOptOutDigits {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp tidak valid"})
 		return
 	}
-	rec, err := recordOptOut(waha.NormalizePhone(in.Phone), "manual", strings.TrimSpace(in.Note))
+	note := strings.TrimSpace(in.Note)
+	if utf8.RuneCountInString(note) > maxOptOutNoteRunes {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Catatan paling banyak %d karakter", maxOptOutNoteRunes)})
+		return
+	}
+	rec, err := recordOptOut(phone, "manual", note)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan"})
 		return

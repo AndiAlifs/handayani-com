@@ -331,9 +331,17 @@ func drainOnce(now time.Time) (wait time.Duration) {
 		// the queue for hours (quiet hours, a retry backoff, a per-contact
 		// cap), and someone who replies STOP in that window must not still
 		// receive it the next morning.
-		if honoursOptOut(rec.Context) && isOptedOut(rec.ChatID) {
-			markBlocked(&rec)
-			continue
+		if honoursOptOut(rec.Context) {
+			out, err := readOptOut(rec.ChatID)
+			if err != nil {
+				// Not knowing is not consent: hold the pass rather than send.
+				log.Printf("[wa-queue] reading the opt-out list: %v", err)
+				return idleWait
+			}
+			if out {
+				markBlocked(&rec)
+				continue
+			}
 		}
 		w.ContactDay = contactSendCountToday(rec.ChatID, now)
 

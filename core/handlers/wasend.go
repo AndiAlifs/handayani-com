@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"log"
 	"strings"
 	"time"
 
@@ -198,16 +199,21 @@ func honoursOptOut(context string) bool {
 	return true
 }
 
-// isOptedOut reports whether a chat id belongs to an unsubscribed number.
-func isOptedOut(chatID string) bool {
+// readOptOut reports whether a chat id belongs to an unsubscribed number.
+//
+// The error is the caller's to act on, and never means "not opted out": the
+// check used to discard it, so a failed read let a message through to
+// someone who had replied STOP. The worker holds on it; enqueue queues the
+// message and leaves the decision to the worker's check before sending.
+func readOptOut(chatID string) (bool, error) {
 	digits := digitsOnly(chatID)
 	if digits == "" {
-		return false
+		return false, nil
 	}
 	var n int64
-	database.DB.Model(&models.WhatsAppOptOut{}).
-		Where("phone_number IN ?", whatsAppLookupVariants(digits)).Count(&n)
-	return n > 0
+	err := database.DB.Model(&models.WhatsAppOptOut{}).
+		Where("phone_number IN ?", whatsAppLookupVariants(digits)).Count(&n).Error
+	return n > 0, err
 }
 
 // enqueue writes the row and wakes the worker, or records it as blocked.
@@ -222,7 +228,14 @@ func enqueue(rec *models.WhatsAppMessageLog) (models.WhatsAppMessageLog, error) 
 
 func enqueueCtx(ctx context.Context, rec *models.WhatsAppMessageLog) (models.WhatsAppMessageLog, error) {
 	db := database.DB.WithContext(ctx)
-	if honoursOptOut(rec.Context) && isOptedOut(rec.ChatID) {
+	optedOut := false
+	if honoursOptOut(rec.Context) {
+		var err error
+		if optedOut, err = readOptOut(rec.ChatID); err != nil {
+			log.Printf("[wa-queue] opt-out check deferred to send time: %v", err)
+		}
+	}
+	if optedOut {
 		detail := truncateErrorDetail(ErrOptedOut.Error())
 		rec.Status, rec.ErrorDetail, rec.ScheduledAt = statusBlocked, &detail, nil
 		db.Create(rec)

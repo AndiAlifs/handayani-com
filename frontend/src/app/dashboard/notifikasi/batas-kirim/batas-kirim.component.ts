@@ -65,6 +65,9 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
 
   status = signal<SendPolicyStatus | null>(null);
   optOuts = signal<OptOut[]>([]);
+  /** Kept apart from `error`: a failed list read must not read as "nobody
+   *  has unsubscribed", and must not hide a save error either. */
+  optOutsError = signal('');
   loading = signal(true);
   saving = signal(false);
   saved = signal(false);
@@ -141,8 +144,11 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
 
   loadOptOuts() {
     this.api.listOptOuts().subscribe({
-      next: (r: any) => this.optOuts.set(r?.data ?? []),
-      error: () => {},
+      next: (r: any) => {
+        this.optOuts.set(r?.data ?? []);
+        this.optOutsError.set('');
+      },
+      error: () => this.optOutsError.set('Gagal memuat daftar berhenti berlangganan.'),
     });
   }
 
@@ -313,7 +319,13 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Asked first: the number asked not to be messaged, and one misclick
+   *  would put it back on every automated send. */
   removeOptOut(o: OptOut) {
+    if (!confirm(`Aktifkan lagi notifikasi ke ${this.contactLabel(o)} (${o.phoneNumber})?
+
+` +
+      'Nomor ini pernah meminta berhenti menerima pesan.')) return;
     this.api.deleteOptOut(o.id).subscribe({
       next: () => {
         this.optOuts.set(this.optOuts().filter(x => x.id !== o.id));
