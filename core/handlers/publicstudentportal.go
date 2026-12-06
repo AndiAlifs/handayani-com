@@ -12,6 +12,7 @@ package handlers
 // the page payload, to keep either file readable.
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -30,11 +32,17 @@ import (
 // curriculum — the personalized courses (driving, the children's class), where
 // the instructor's per-lesson note is the material instead.
 func studentCurriculum(student models.Student) []models.CourseMaterial {
+	return studentCurriculumIn(database.DB, student)
+}
+
+// studentCurriculumIn is studentCurriculum read through db, for a caller
+// holding a transaction (withStudentLock).
+func studentCurriculumIn(db *gorm.DB, student models.Student) []models.CourseMaterial {
 	if student.CourseID == nil {
 		return nil
 	}
 	var materials []models.CourseMaterial
-	database.DB.Preload("Files").
+	db.Preload("Files").
 		Where("course_id = ? AND is_active = ?", *student.CourseID, true).
 		Order("sort_order ASC").Find(&materials)
 	return materials
@@ -135,35 +143,53 @@ func PublicStudentStartSession(c *gin.Context) {
 		return
 	}
 
-	var openCount int64
-	database.DB.Model(&models.StudentSession{}).
-		Where("student_id = ? AND check_out_time IS NULL", student.ID).
-		Count(&openCount)
-	if err := CanStudentOpenSession(student.IsActive, student.RemainingQuotaHours, openCount > 0); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	// Checked and inserted under the student's row lock, on a fresh read. The
+	// open-session check used to be a plain read before the insert, and the
+	// only unique index is per instructor: a student tapping "Mulai sesi"
+	// while a substitute scanned them both found nothing open and both
+	// inserted, under two instructors. Both sessions were later closed and the
+	// lesson was deducted twice. The fresh read also stops an archive or a
+	// reassignment made since the page loaded from being ignored.
+	var session models.StudentSession
+	err := withStudentLock(student.ID, func(tx *gorm.DB, fresh models.Student) error {
+		student = fresh
+		var openCount int64
+		if err := tx.Model(&models.StudentSession{}).
+			Where("student_id = ? AND check_out_time IS NULL", fresh.ID).
+			Count(&openCount).Error; err != nil {
+			return err
+		}
+		if err := CanStudentOpenSession(fresh.IsActive, fresh.RemainingQuotaHours, openCount > 0); err != nil {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return errBookingRefused
+		}
+
+		var closedCount int64
+		if err := tx.Model(&models.StudentSession{}).
+			Where("student_id = ? AND check_out_time IS NOT NULL", fresh.ID).
+			Count(&closedCount).Error; err != nil {
+			return err
+		}
+		meeting := NextMeetingNumber(int(closedCount))
+
+		session = models.StudentSession{
+			StudentID: fresh.ID,
+			// Attributed to the assigned instructor: they are who is expected
+			// to turn up. If a substitute actually teaches, EndStudentSession's
+			// claim path rewrites this to whoever closes it.
+			InstructorID:         fresh.InstructorID,
+			AssignedInstructorID: &fresh.InstructorID,
+			CheckInTime:          time.Now(),
+			MeetingNumber:        meeting,
+			Source:               "student",
+		}
+		applyPlannedMaterial(tx, &session, fresh, meeting)
+		return tx.Create(&session).Error
+	})
+	if errors.Is(err, errBookingRefused) {
 		return
 	}
-
-	var closedCount int64
-	database.DB.Model(&models.StudentSession{}).
-		Where("student_id = ? AND check_out_time IS NOT NULL", student.ID).
-		Count(&closedCount)
-	meeting := NextMeetingNumber(int(closedCount))
-
-	session := models.StudentSession{
-		StudentID: student.ID,
-		// Attributed to the assigned instructor: they are who is expected to
-		// turn up. If a substitute actually teaches, EndStudentSession's claim
-		// path rewrites this to whoever closes it.
-		InstructorID:         student.InstructorID,
-		AssignedInstructorID: &student.InstructorID,
-		CheckInTime:          time.Now(),
-		MeetingNumber:        meeting,
-		Source:               "student",
-	}
-	applyPlannedMaterial(&session, student, meeting)
-
-	if err := database.DB.Create(&session).Error; err != nil {
+	if err != nil {
 		// The assigned instructor is already teaching someone else. That is a
 		// real, explainable state, not a server fault — say so in words the
 		// student can act on.
@@ -188,12 +214,12 @@ func PublicStudentStartSession(c *gin.Context) {
 //
 // Shared by the student-opened and instructor-opened paths so the two cannot
 // disagree about which material a meeting carried.
-func applyPlannedMaterial(session *models.StudentSession, student models.Student, meeting int) {
+func applyPlannedMaterial(db *gorm.DB, session *models.StudentSession, student models.Student, meeting int) {
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
 	var plan models.LearningPlan
-	if err := database.DB.Where(
+	if err := db.Where(
 		"student_id = ? AND scheduled_date >= ? AND scheduled_date < ? AND status = ?",
 		student.ID, today, today.AddDate(0, 0, 1), "planned").
 		Order("start_time ASC").First(&plan).Error; err == nil {
@@ -205,10 +231,31 @@ func applyPlannedMaterial(session *models.StudentSession, student models.Student
 	// Leaves both empty for a personalized course with no note, which is a
 	// legitimate state, not an error.
 	if session.MaterialID == nil {
-		if m := SelectMaterialForMeeting(studentCurriculum(student), meeting); m != nil {
+		if m := SelectMaterialForMeeting(studentCurriculumIn(db, student), meeting); m != nil {
 			session.MaterialID = &m.ID
 		}
 	}
+}
+
+// withStudentLock runs fn in a transaction that holds the student's row lock
+// (FOR UPDATE on Postgres), passing the student as read under it.
+//
+// Every path that opens a session for a student goes through here, and so does
+// moveStudentTx's read: that is what makes "no open session" still true when
+// the insert lands, as nothing else stops two open sessions for one student.
+// fn must use tx for every query; database.DB would wait on the transaction.
+func withStudentLock(studentID uint, fn func(tx *gorm.DB, fresh models.Student) error) error {
+	return database.DB.Transaction(func(tx *gorm.DB) error {
+		q := tx
+		if tx.Dialector.Name() == "postgres" {
+			q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		var fresh models.Student
+		if err := q.First(&fresh, studentID).Error; err != nil {
+			return err
+		}
+		return fn(tx, fresh)
+	})
 }
 
 // ==================== FEEDBACK ====================

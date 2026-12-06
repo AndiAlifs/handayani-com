@@ -153,81 +153,104 @@ func StartStudentSession(c *gin.Context) {
 		return
 	}
 
-	// Cross-instructor starts are allowed — a substitute must be able to teach
-	// — but only with explicit confirmation, so the warning the UI shows cannot
-	// be bypassed. This covers the picker path too: student_id must not become
-	// a way around the confirmation.
-	if student.InstructorID != instructorID && !input.ConfirmSubstitute {
-		c.JSON(http.StatusConflict, gin.H{
-			"error":                  "Murid ini terdaftar pada instruktur lain",
-			"requires_confirmation":  true,
-			"assigned_instructor_id": student.InstructorID,
-		})
+	// Everything from here to the insert is decided on the student as read
+	// under their row lock (withStudentLock). The open-session check was a
+	// plain read before the insert, and the only unique index is per
+	// instructor: a substitute scanning a student while the student opened
+	// the lesson from their own page both found nothing open, both inserted,
+	// and the lesson was later deducted twice. The fresh read also means a
+	// reassignment or an archive made since the scan is not ignored.
+	var session models.StudentSession
+	var adopt *models.StudentSession
+	err := withStudentLock(student.ID, func(tx *gorm.DB, fresh models.Student) error {
+		student = fresh
+
+		// Cross-instructor starts are allowed — a substitute must be able to
+		// teach — but only with explicit confirmation, so the warning the UI
+		// shows cannot be bypassed. This covers the picker path too:
+		// student_id must not become a way around the confirmation.
+		if fresh.InstructorID != instructorID && !input.ConfirmSubstitute {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":                  "Murid ini terdaftar pada instruktur lain",
+				"requires_confirmation":  true,
+				"assigned_instructor_id": fresh.InstructorID,
+			})
+			return errBookingRefused
+		}
+
+		if !fresh.IsActive {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Murid sudah tidak aktif"})
+			return errBookingRefused
+		}
+
+		if fresh.RemainingQuotaHours <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Kuota murid sudah habis"})
+			return errBookingRefused
+		}
+
+		// A friendly pre-check for the common case. It is NOT the guarantee:
+		// two rapid requests from one instructor both counted zero and both
+		// inserted, leaving an orphaned open session. The
+		// uniq_open_session_per_instructor index is the authority; the
+		// duplicate-key path below is what actually enforces it.
+		var activeCount int64
+		if err := tx.Model(&models.StudentSession{}).
+			Where("instructor_id = ? AND check_out_time IS NULL", instructorID).
+			Count(&activeCount).Error; err != nil {
+			return err
+		}
+		if activeCount > 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Masih ada sesi aktif, selesaikan terlebih dahulu"})
+			return errBookingRefused
+		}
+
+		// The student may already be in a lesson. A student-opened session is
+		// taken over instead — the same adoption EndStudentSession's claim
+		// path makes — and any other open session refuses the start. The
+		// adoption runs after the lock is released: it is a conditional
+		// update of its own.
+		var studentOpen models.StudentSession
+		if err := tx.Where("student_id = ? AND check_out_time IS NULL", fresh.ID).
+			Order("check_in_time DESC").Limit(1).Find(&studentOpen).Error; err != nil {
+			return err
+		}
+		if studentOpen.ID != 0 {
+			adopt = &studentOpen
+			return nil
+		}
+
+		// Meeting number is assigned here and persisted, so what the student
+		// sees as "Pertemuan ke-N" never renumbers when an old session is
+		// later corrected. Counted over closed sessions only — an open one is
+		// this one.
+		var closedCount int64
+		if err := tx.Model(&models.StudentSession{}).
+			Where("student_id = ? AND check_out_time IS NOT NULL", fresh.ID).
+			Count(&closedCount).Error; err != nil {
+			return err
+		}
+		meeting := NextMeetingNumber(int(closedCount))
+
+		session = models.StudentSession{
+			StudentID:            fresh.ID,
+			InstructorID:         instructorID,
+			AssignedInstructorID: &fresh.InstructorID,
+			CheckInTime:          time.Now(),
+			Latitude:             input.Latitude,
+			Longitude:            input.Longitude,
+			MeetingNumber:        meeting,
+			Source:               "instructor",
+		}
+		// Copies what the plan (or the curriculum position) says is being
+		// taught, so the session records the material the student already
+		// pre-read.
+		applyPlannedMaterial(tx, &session, fresh, meeting)
+		return tx.Create(&session).Error
+	})
+	if errors.Is(err, errBookingRefused) {
 		return
 	}
-
-	if !student.IsActive {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Murid sudah tidak aktif"})
-		return
-	}
-
-	if student.RemainingQuotaHours <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Kuota murid sudah habis"})
-		return
-	}
-
-	// A friendly pre-check for the common case. It is NOT the guarantee: this
-	// used to be Count-then-Create, and two rapid requests both counted zero
-	// and both inserted, leaving an orphaned open session that blocked the
-	// instructor indefinitely. The uniq_open_session_per_instructor index is
-	// the authority; the duplicate-key path below is what actually enforces it.
-	var activeCount int64
-	database.DB.Model(&models.StudentSession{}).
-		Where("instructor_id = ? AND check_out_time IS NULL", instructorID).
-		Count(&activeCount)
-	if activeCount > 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Masih ada sesi aktif, selesaikan terlebih dahulu"})
-		return
-	}
-
-	// The student may already be in a lesson. The unique index is per
-	// instructor, so nothing else stopped a second open session for them: a
-	// substitute scanning a student who had opened the lesson from their own
-	// page got a parallel session, both later closed, and one lesson was
-	// deducted twice. A student-opened session is taken over instead — the
-	// same adoption EndStudentSession's claim path makes — and any other open
-	// session refuses the start.
-	var studentOpen models.StudentSession
-	if database.DB.Where("student_id = ? AND check_out_time IS NULL", student.ID).
-		Order("check_in_time DESC").Limit(1).Find(&studentOpen).Error == nil && studentOpen.ID != 0 {
-		adoptStudentOpenedSession(c, instructorID, studentOpen)
-		return
-	}
-
-	// Meeting number is assigned here and persisted, so what the student sees
-	// as "Pertemuan ke-N" never renumbers when an old session is later
-	// corrected. Counted over closed sessions only — an open one is this one.
-	var closedCount int64
-	database.DB.Model(&models.StudentSession{}).
-		Where("student_id = ? AND check_out_time IS NOT NULL", student.ID).
-		Count(&closedCount)
-	meeting := NextMeetingNumber(int(closedCount))
-
-	session := models.StudentSession{
-		StudentID:            student.ID,
-		InstructorID:         instructorID,
-		AssignedInstructorID: &student.InstructorID,
-		CheckInTime:          time.Now(),
-		Latitude:             input.Latitude,
-		Longitude:            input.Longitude,
-		MeetingNumber:        meeting,
-		Source:               "instructor",
-	}
-	// Copies what the plan (or the curriculum position) says is being taught,
-	// so the session records the material the student already pre-read.
-	applyPlannedMaterial(&session, student, meeting)
-
-	if err := database.DB.Create(&session).Error; err != nil {
+	if err != nil {
 		// The unique index rejected a concurrent second open session. Report
 		// the same message as the pre-check so the two paths agree.
 		if isDuplicateKey(err, "uniq_open_session_per_instructor") {
@@ -235,6 +258,10 @@ func StartStudentSession(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memulai sesi murid"})
+		return
+	}
+	if adopt != nil {
+		adoptStudentOpenedSession(c, instructorID, *adopt)
 		return
 	}
 
