@@ -58,6 +58,12 @@ func GenerateToken(userID uint, role string, durationHours int) (string, error) 
 	return token.SignedString(secret())
 }
 
+// TokenExpiresAtKey is the context key under which AuthMiddleware stores the
+// token's expiry (a time.Time), when it has one. A request is over long before
+// its token expires; a stream is not, so a streaming handler must end itself
+// there (see handlers.WhatsAppEvents).
+const TokenExpiresAtKey = "tokenExpiresAt"
+
 // AuthMiddleware protects routes
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -86,6 +92,9 @@ func AuthMiddleware() gin.HandlerFunc {
 
 		c.Set("userID", claims.UserID)
 		c.Set("role", claims.Role)
+		if claims.ExpiresAt != nil {
+			c.Set(TokenExpiresAtKey, claims.ExpiresAt.Time)
+		}
 		c.Next()
 	}
 }

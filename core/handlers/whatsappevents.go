@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"handayani-core/auth"
 	"handayani-core/database"
 	"handayani-core/models"
 	"handayani-core/observability"
@@ -125,8 +126,26 @@ func WhatsAppEvents(c *gin.Context) {
 	ping := time.NewTicker(waPingInterval)
 	defer ping.Stop()
 
+	// The stream ends when the token that opened it expires. Every other
+	// request is checked against the token as it arrives; this one used to
+	// run for as long as the tab stayed open, so a manager signed out by
+	// expiry (or removed, which takes effect at expiry) went on receiving
+	// every student's and lead's messages, numbers and all. The screen does
+	// not reconnect on its own: it shows the stream as not live, and its next
+	// request with the expired token signs it out.
+	var expired <-chan time.Time
+	if exp, ok := c.Get(auth.TokenExpiresAtKey); ok {
+		if at, ok := exp.(time.Time); ok {
+			timer := time.NewTimer(time.Until(at))
+			defer timer.Stop()
+			expired = timer.C
+		}
+	}
+
 	c.Stream(func(w io.Writer) bool {
 		select {
+		case <-expired:
+			return false
 		case ev := <-ch:
 			c.SSEvent(ev.Name, string(ev.Data))
 			return true
