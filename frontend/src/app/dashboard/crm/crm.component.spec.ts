@@ -211,9 +211,20 @@ describe('CrmComponent', () => {
     c.formData.status = 'active';
     c.formData.id = 99;
     c.save();
-    expect(api.updateStudentCrm).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 1, status: 'active' }));
+    // The changed field alone: the rest of the card as loaded would erase a
+    // note a repeat website sign-up appended since.
+    expect(api.updateStudentCrm).toHaveBeenCalledOnceWith({ id: 1, status: 'active' });
     expect(api.createStudentCrm).not.toHaveBeenCalled();
     expect(c.isModalOpen).toBeFalse();
+  });
+
+  it('a follow-up with no changes sends nothing and closes', () => {
+    create();
+    c.openFollowUp(STUDENTS[0]);
+    c.save();
+    expect(api.updateStudentCrm).not.toHaveBeenCalled();
+    expect(c.isModalOpen).toBeFalse();
+    expect(c.saving()).toBeFalse();
   });
 
   it('ignores a second save while one is in flight', () => {
@@ -231,6 +242,7 @@ describe('CrmComponent', () => {
     create();
     api.updateStudentCrm.and.returnValue(httpErr('Nomor sudah terdaftar'));
     c.openFollowUp(STUDENTS[1]);
+    c.formData.notes = 'Sudah ditelepon';
     c.save();
     expect(c.saving()).toBeFalse();
     expect(c.isModalOpen).toBeTrue();

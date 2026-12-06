@@ -4,6 +4,7 @@ package handlers
 // Migrated from the FastAPI service. Bare JSON bodies.
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -102,35 +103,70 @@ func UpdateStudentCrm(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
 		return
 	}
-	var student models.StudentCrm
-	if err := c.ShouldBindJSON(&student); err != nil {
+	raw, err := c.GetRawData()
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+	var student models.StudentCrm
+	if err := json.Unmarshal(raw, &student); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	var sent map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &sent)
+
+	var current models.StudentCrm
+	if err := database.DB.Model(&models.StudentCrm{}).
+		Select("id, name, phone, course_id, course_name, status, progress_score, notes, source").
+		Where("id = ?", id).Limit(1).Find(&current).Error; err != nil || current.ID == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Student not found"})
+		return
+	}
+
+	// Only the columns the request names are written; the rest keep what is
+	// stored. A follow-up that sent the whole card as the board had loaded it
+	// erased the line a repeat website sign-up had appended to the notes in
+	// the meantime, and the course it had filled in.
+	columns := []struct {
+		key, column string
+		keep        func()
+		value       func() interface{}
+	}{
+		{"name", "name", func() { student.Name = current.Name }, func() interface{} { return student.Name }},
+		{"phone", "phone", func() { student.Phone = current.Phone }, func() interface{} { return student.Phone }},
+		{"courseId", "course_id", func() { student.CourseID = current.CourseID }, func() interface{} { return student.CourseID }},
+		{"courseName", "course_name", func() { student.CourseName = current.CourseName }, func() interface{} { return student.CourseName }},
+		{"status", "status", func() { student.Status = current.Status }, func() interface{} { return student.Status }},
+		{"progressScore", "progress_score", func() { student.ProgressScore = current.ProgressScore }, func() interface{} { return student.ProgressScore }},
+		{"notes", "notes", func() { student.Notes = current.Notes }, func() interface{} { return student.Notes }},
+	}
+	for _, col := range columns {
+		if _, ok := sent[col.key]; !ok {
+			col.keep()
+		}
 	}
 	if msg := cleanCrmInput(&student); msg != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
 	student.ID = id
-	var count int64
-	database.DB.Model(&models.StudentCrm{}).Where("id = ?", id).Count(&count)
-	if count == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Student not found"})
-		return
-	}
-	// Update the 7 writable columns; never touch created_at or source. A blank
-	// status leaves the card in its column rather than storing an empty one.
-	updates := map[string]interface{}{
-		"name":           student.Name,
-		"phone":          student.Phone,
-		"course_id":      student.CourseID,
-		"course_name":    student.CourseName,
-		"status":         student.Status,
-		"progress_score": student.ProgressScore,
-		"notes":          student.Notes,
+	student.Source = current.Source
+	// Never created_at or source. A blank status leaves the card in its
+	// column rather than storing an empty one.
+	updates := map[string]interface{}{}
+	for _, col := range columns {
+		if _, ok := sent[col.key]; ok {
+			updates[col.column] = col.value()
+		}
 	}
 	if student.Status == "" {
 		delete(updates, "status")
+		student.Status = current.Status
+	}
+	if len(updates) == 0 {
+		c.JSON(http.StatusOK, student)
+		return
 	}
 	if err := database.DB.Model(&models.StudentCrm{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update student"})

@@ -34,6 +34,8 @@ export class CrmComponent implements OnInit {
 
   isModalOpen = false;
   editing: StudentCrm | null = null;
+  /** The card as the follow-up opened it, to send only what was changed. */
+  private opened: Partial<StudentCrm> = {};
   formData: Partial<StudentCrm> = {};
 
   /** Session history panel, opened by "Detail Sesi". */
@@ -100,6 +102,7 @@ export class CrmComponent implements OnInit {
     this.editing = student;
     this.error.set('');
     this.formData = { ...student };
+    this.opened = { ...student };
     this.isModalOpen = true;
   }
 
@@ -139,7 +142,20 @@ export class CrmComponent implements OnInit {
     };
 
     if (this.editing) {
-      this.api.updateStudentCrm({ ...payload, id: this.editing.id } as StudentCrm).subscribe(done);
+      // Only the fields changed here. The whole card as the board loaded it
+      // would erase what a repeat website sign-up appended to the notes, or
+      // the course it filled in, since the board was read.
+      const changes: Partial<StudentCrm> = {};
+      const fields = ['name', 'phone', 'courseId', 'courseName', 'status', 'progressScore', 'notes'] as const;
+      for (const f of fields) {
+        if (payload[f] !== this.opened[f]) (changes as any)[f] = payload[f];
+      }
+      if (!Object.keys(changes).length) {
+        this.saving.set(false);
+        this.isModalOpen = false;
+        return;
+      }
+      this.api.updateStudentCrm({ ...changes, id: this.editing.id }).subscribe(done);
     } else {
       this.api.createStudentCrm(payload).subscribe(done);
     }

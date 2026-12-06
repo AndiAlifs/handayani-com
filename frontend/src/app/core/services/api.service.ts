@@ -245,7 +245,8 @@ export class ApiService {
     return this.http.post<StudentCrm>(`${this.baseUrl}/api/crm/students`, student);
   }
 
-  updateStudentCrm(student: StudentCrm): Observable<StudentCrm> {
+  /** Fields left out of `student` keep their stored value. */
+  updateStudentCrm(student: Partial<StudentCrm> & { id: number }): Observable<StudentCrm> {
     return this.http.put<StudentCrm>(`${this.baseUrl}/api/crm/students/${student.id}`, student);
   }
 
