@@ -30,7 +30,7 @@ export class LanguageService {
   /** Called once from AppComponent. */
   init(): void {
     this.translate.addLangs([...SUPPORTED_LANGS]);
-    this.translate.setDefaultLang(DEFAULT_LANG);
+    this.translate.setFallbackLang(DEFAULT_LANG);
     this.use(this.stored() ?? DEFAULT_LANG);
   }
 

@@ -43,6 +43,14 @@ describe('app routes', () => {
     }
   });
 
+  // Overview is not in an employee's sidebar; roleGuard sends them to their
+  // own attendance (AuthService.homeRoute) instead.
+  it('gates the overview to managers and instructors', () => {
+    const r = find('', dashboard());
+    expect(r.canActivate).toEqual([roleGuard]);
+    expect(r.data?.['roles']).toEqual(['manager', 'instructor']);
+  });
+
   it('lets instructors reach both session screens', () => {
     expect(find('sesi', dashboard()).data?.['roles']).toEqual(['manager', 'instructor']);
     expect(find('sesi-murid', dashboard()).data?.['roles']).toEqual(['instructor', 'manager']);
@@ -50,7 +58,7 @@ describe('app routes', () => {
 
   // Every signed-in role, employees included, needs these four.
   it('leaves the self-service screens open to every signed-in role', () => {
-    for (const path of ['', 'absensi', 'riwayat-absensi', 'cuti', 'riwayat-cuti']) {
+    for (const path of ['absensi', 'riwayat-absensi', 'cuti', 'riwayat-cuti']) {
       expect(find(path, dashboard()).canActivate).withContext(path).toBeUndefined();
     }
   });

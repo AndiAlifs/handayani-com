@@ -15,7 +15,11 @@ export const routes: Routes = [
     loadComponent: () => import('./dashboard/dashboard-layout/dashboard-layout.component').then(m => m.DashboardLayoutComponent),
     children: [
       {
+        // Not in an employee's sidebar: roleGuard sends them to
+        // AuthService.homeRoute() (their own attendance) instead.
         path: '',
+        canActivate: [roleGuard],
+        data: { roles: ['manager', 'instructor'] },
         loadComponent: () => import('./dashboard/overview/overview.component').then(m => m.OverviewComponent)
       },
       {

@@ -5,6 +5,7 @@ import { TranslateModule } from '@ngx-translate/core';
 
 interface ChatMessage {
   text: string;
+  translationKey?: string;
   sender: 'user' | 'bot';
   time: string;
 }
@@ -21,18 +22,19 @@ export class ChatBotComponent {
   messageText = '';
   messages: ChatMessage[] = [
     {
-      text: 'Halo! 👋 Saya asisten virtual YPA Handayani. Ada yang bisa saya bantu tentang program kursus kami?',
+      text: '',
+      translationKey: 'CHAT.GREETING',
       sender: 'bot',
       time: this.getCurrentTime()
     }
   ];
 
-  private botResponses = [
-    'Terima kasih atas pertanyaannya! Untuk informasi lebih lanjut, silakan hubungi kami di WhatsApp 082191927620.',
-    'Kami menawarkan kursus mengemudi, menjahit, komputer, dan bahasa. Anda tertarik program yang mana?',
-    'Jadwal kursus mengemudi tersedia Senin - Sabtu, pukul 09.00 - 17.00. Ingin tahu detail lebih lanjut?',
-    'Biaya kursus bervariasi tergantung program yang dipilih. Silakan lihat bagian "Program Kursus" di atas.',
-    'Tim kami siap membantu Anda! Untuk pendaftaran langsung, klik tombol WhatsApp di halaman ini.'
+  private botResponseKeys = [
+    'CHAT.REPLY_1',
+    'CHAT.REPLY_2',
+    'CHAT.REPLY_3',
+    'CHAT.REPLY_4',
+    'CHAT.REPLY_5'
   ];
 
   toggleChat(): void {
@@ -48,13 +50,13 @@ export class ChatBotComponent {
       time: this.getCurrentTime()
     });
 
-    const userMsg = this.messageText;
     this.messageText = '';
 
     setTimeout(() => {
-      const response = this.botResponses[Math.floor(Math.random() * this.botResponses.length)];
+      const key = this.botResponseKeys[Math.floor(Math.random() * this.botResponseKeys.length)];
       this.messages.push({
-        text: response,
+        text: '',
+        translationKey: key,
         sender: 'bot',
         time: this.getCurrentTime()
       });

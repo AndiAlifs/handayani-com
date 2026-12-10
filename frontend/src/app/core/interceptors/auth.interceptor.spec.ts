@@ -53,6 +53,13 @@ describe('authInterceptor', () => {
     req.flush({});
   });
 
+  it('never attaches the staff token to non-API asset requests', () => {
+    http.get('/i18n/id.json').subscribe();
+    const req = ctrl.expectOne('/i18n/id.json');
+    expect(req.request.headers.has('Authorization')).toBeFalse();
+    req.flush({});
+  });
+
   it('on a 401 clears the token and cached user, redirects to /login and still rethrows', () => {
     localStorage.setItem('handayani_auth_user', JSON.stringify({ id: 1, role: 'manager' }));
     let status = 0;

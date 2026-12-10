@@ -29,7 +29,7 @@
       @for (msg of messages; track msg) {
         <div class="message" [class.message-user]="msg.sender === 'user'" [class.message-bot]="msg.sender === 'bot'">
           <div class="message-bubble">
-            {{ msg.text }}
+            {{ msg.translationKey ? (msg.translationKey | translate) : msg.text }}
           </div>
           <span class="message-time">{{ msg.time }}</span>
         </div>

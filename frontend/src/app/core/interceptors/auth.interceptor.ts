@@ -6,11 +6,11 @@ import { catchError, throwError } from 'rxjs';
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
 
-  // The public student page is exempt entirely, for two reasons: a staff member
-  // opening a student's link must not send their JWT to an unauthenticated
-  // endpoint, and the unlock endpoint answers a wrong last-4 with 401 — which
-  // the handler below would turn into a redirect to the staff login page.
-  if (req.url.includes('/api/public/')) {
+  // Only attach staff JWTs to authenticated /api/ calls. Static assets (such
+  // as /i18n/*.json) and the public student page must never receive a staff
+  // token, and a wrong last-4 (401) on /api/public/ must reach the student
+  // page rather than redirecting to the staff login.
+  if (!req.url.includes('/api/') || req.url.includes('/api/public/')) {
     return next(req);
   }
 

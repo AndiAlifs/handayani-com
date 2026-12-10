@@ -1,4 +1,4 @@
-import { Component, signal, inject, HostListener } from '@angular/core';
+import { Component, ElementRef, signal, inject, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, RouterLink, RouterLinkActive } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -39,6 +39,7 @@ export class DashboardLayoutComponent {
   public authService = inject(AuthService);
   public translateService = inject(TranslateService);
   private language = inject(LanguageService);
+  private host = inject(ElementRef<HTMLElement>);
   readonly langs = SUPPORTED_LANGS;
   isLangMenuOpen = false;
   isSidebarOpen = signal(true);
@@ -97,17 +98,47 @@ export class DashboardLayoutComponent {
     return groups;
   }
 
-  @HostListener('window:resize', ['$event'])
+  /**
+   * Only crossing the 1024px breakpoint changes the sidebar. Phones and
+   * tablets fire resize for rotation, split-screen and toolbar changes, which
+   * used to slam an open drawer shut. Going back to desktop reopens it: the
+   * top-bar toggle is hidden at that width, so a sidebar left closed there
+   * could not be brought back without a reload.
+   */
+  @HostListener('window:resize')
   onResize() {
-    this.isMobile.set(window.innerWidth < 1024);
-    if (this.isMobile()) {
-      this.isSidebarOpen.set(false);
-    }
+    const mobile = window.innerWidth < 1024;
+    if (mobile === this.isMobile()) return;
+    this.isMobile.set(mobile);
+    this.isSidebarOpen.set(!mobile);
   }
 
   ngOnInit() {
     this.isMobile.set(window.innerWidth < 1024);
     this.isSidebarOpen.set(window.innerWidth >= 1024);
+  }
+
+  /** A click anywhere outside the language switcher closes its menu. */
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event) {
+    if (!this.isLangMenuOpen) return;
+    const container = (this.host.nativeElement as HTMLElement).querySelector('.lang-dropdown-container');
+    if (!container?.contains(event.target as Node)) this.isLangMenuOpen = false;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape() {
+    this.isLangMenuOpen = false;
+    if (this.isMobile()) this.isSidebarOpen.set(false);
+  }
+
+  /** Translation key for the role badge in the sidebar footer. */
+  roleLabelKey(): string {
+    switch (this.authService.currentUser()?.role) {
+      case 'manager': return 'DASHBOARD.ROLE_MANAGER';
+      case 'instructor': return 'DASHBOARD.ROLE_INSTRUCTOR';
+      default: return 'DASHBOARD.ROLE_EMPLOYEE';
+    }
   }
 
   toggleSidebar() {

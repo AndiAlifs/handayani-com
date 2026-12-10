@@ -12,7 +12,7 @@
 .nav-inner {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: clamp(0.75rem, 1.2vw, 1.25rem);
   padding: 0.5rem 0.5rem 0.5rem 1.1rem;
   border-radius: var(--radius-full);
   transition: background var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
@@ -45,9 +45,10 @@
 
 .nav-links {
   flex: 1;
+  min-width: 0;
   display: flex;
   justify-content: center;
-  gap: 1.6rem;
+  gap: clamp(0.85rem, 1.4vw, 1.5rem);
 }
 
 .nav-link {
@@ -63,6 +64,7 @@
 .nav-actions {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 0.4rem;
   margin-left: auto;
 }
@@ -81,6 +83,7 @@
   color: #ffffff;
   font-size: 0.85rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .pill-btn {
@@ -138,6 +141,7 @@
   color: #0c223f;
   font-weight: 700;
   font-size: 0.95rem;
+  white-space: nowrap;
   transition: transform var(--transition-fast), filter var(--transition-fast);
 }
 
@@ -226,7 +230,8 @@
   from { opacity: 0; transform: translateY(-6px); }
 }
 
-@media (max-width: 1120px) {
+/* Keep in step with MOBILE_NAV_MAX_WIDTH in navbar.component.ts. */
+@media (max-width: 1160px) {
   .nav-links,
   .nav-desktop-only { display: none; }
   .nav-mobile-toggle { display: inline-flex; }
@@ -240,4 +245,10 @@
   .brand-text { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; }
   .nav-actions { gap: 0.3rem; }
   .nav-cta { padding: 0 1rem; margin-left: 0; }
+}
+
+/* Belt and braces for the resize handler: the mobile menu never shows at
+   desktop width, where its toggle is hidden. */
+@media (min-width: 1161px) {
+  .mobile-menu { display: none; }
 }

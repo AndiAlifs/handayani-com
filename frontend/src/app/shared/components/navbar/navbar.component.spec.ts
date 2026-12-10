@@ -46,6 +46,34 @@ describe('NavbarComponent', () => {
     expect(cmp.isScrolled()).toBeFalse();
   });
 
+  // Above the breakpoint the hamburger is hidden, so an open menu must go.
+  it('closes the mobile menu when the window widens past the breakpoint', () => {
+    const width = spyOnProperty(window, 'innerWidth', 'get');
+    cmp.toggleMobileMenu();
+    width.and.returnValue(1000);
+    window.dispatchEvent(new Event('resize'));
+    expect(cmp.isMobileMenuOpen).toBeTrue();
+    width.and.returnValue(1280);
+    window.dispatchEvent(new Event('resize'));
+    expect(cmp.isMobileMenuOpen).toBeFalse();
+  });
+
+  it('closes the language and login popups on a click outside them', () => {
+    el().querySelector<HTMLButtonElement>('.lang-btn')!.click();
+    fixture.detectChanges();
+    expect(cmp.isLangMenuOpen).toBeTrue();
+    el().querySelector<HTMLElement>('.menu-pop')!.click();
+    expect(cmp.isLangMenuOpen).toBeTrue();
+    document.body.click();
+    expect(cmp.isLangMenuOpen).toBeFalse();
+
+    el().querySelector<HTMLButtonElement>('.login-btn')!.click();
+    expect(cmp.isLoginMenuOpen).toBeTrue();
+    el().querySelector<HTMLElement>('.nav-brand')!.addEventListener('click', e => e.preventDefault());
+    el().querySelector<HTMLElement>('.nav-brand')!.click();
+    expect(cmp.isLoginMenuOpen).toBeFalse();
+  });
+
   it('opens and closes the mobile menu', () => {
     el().querySelector<HTMLButtonElement>('.nav-mobile-toggle')!.click();
     fixture.detectChanges();

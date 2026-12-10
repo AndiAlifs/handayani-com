@@ -11,7 +11,8 @@ describe('roleGuard', () => {
     () => roleGuard({ data } as unknown as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
 
   beforeEach(() => {
-    auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'hasRole']);
+    auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'hasRole', 'homeRoute']);
+    auth.homeRoute.and.returnValue('/dashboard');
     TestBed.configureTestingModule({
       providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
     });
@@ -39,6 +40,16 @@ describe('roleGuard', () => {
     auth.hasRole.and.returnValue(false);
     expect(run({ roles: ['manager'] })).toBeFalse();
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
+  });
+
+  // The overview is role-guarded too, so an employee bounced to '/dashboard'
+  // would be bounced again: they go to their own home screen.
+  it("bounces to the role's own home screen, not always to the overview", () => {
+    auth.isAuthenticated.and.returnValue(true);
+    auth.hasRole.and.returnValue(false);
+    auth.homeRoute.and.returnValue('/dashboard/absensi');
+    expect(run({ roles: ['manager', 'instructor'] })).toBeFalse();
+    expect(router.navigate).toHaveBeenCalledWith(['/dashboard/absensi']);
   });
 
   it('admits any signed-in user when the route lists no roles', () => {

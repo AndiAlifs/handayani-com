@@ -1,11 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ChatBotComponent } from './chat-bot.component';
-
-class FakeLoader implements TranslateLoader {
-  getTranslation() { return of({}); }
-}
+import { BundledTranslateLoader } from '../../core/i18n/bundled-translate.loader';
 
 describe('ChatBotComponent', () => {
   let fixture: ComponentFixture<ChatBotComponent>;
@@ -13,8 +9,9 @@ describe('ChatBotComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [ChatBotComponent, TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: FakeLoader } })],
+      imports: [ChatBotComponent, TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })],
     });
+    TestBed.inject(TranslateService).use('id');
     fixture = TestBed.createComponent(ChatBotComponent);
     cmp = fixture.componentInstance;
     fixture.detectChanges();
@@ -30,11 +27,16 @@ describe('ChatBotComponent', () => {
     expect(el().querySelector('.chat-window')).toBeNull();
   });
 
-  it('opens and closes from the toggle button', () => {
+  it('opens and closes from the toggle button and switches language live', () => {
     el().querySelector<HTMLButtonElement>('#chat-toggle')!.click();
     fixture.detectChanges();
     expect(cmp.isOpen).toBeTrue();
     expect(el().textContent).toContain('asisten virtual');
+
+    TestBed.inject(TranslateService).use('en');
+    fixture.detectChanges();
+    expect(el().textContent).toContain('virtual assistant');
+
     cmp.toggleChat();
     expect(cmp.isOpen).toBeFalse();
   });
@@ -58,8 +60,9 @@ describe('ChatBotComponent', () => {
     tick(799);
     expect(cmp.messages.length).toBe(2);
     tick(1);
+    fixture.detectChanges();
     expect(cmp.messages.length).toBe(3);
     expect(cmp.messages[2].sender).toBe('bot');
-    expect(cmp.messages[2].text).toContain('082191927620');
+    expect(el().textContent).toContain('082191927620');
   }));
 });

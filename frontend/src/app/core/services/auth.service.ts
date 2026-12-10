@@ -26,10 +26,10 @@ export class AuthService {
   readonly currentUser = this._currentUser.asReadonly();
 
   constructor() {
-    const stored = localStorage.getItem(this.USER_KEY);
+    const stored = this.readStorage(this.USER_KEY);
     if (stored) {
       try { this._currentUser.set(JSON.parse(stored)); }
-      catch { localStorage.removeItem(this.USER_KEY); }
+      catch { this.removeStorage(this.USER_KEY); }
     }
   }
 
@@ -53,8 +53,8 @@ export class AuthService {
           officeId: u.office_id ?? null,
         };
         if (!res.token) throw new Error('missing token');
-        localStorage.setItem(this.TOKEN_KEY, res.token);
-        localStorage.setItem(this.USER_KEY, JSON.stringify(user));
+        this.writeStorage(this.TOKEN_KEY, res.token);
+        this.writeStorage(this.USER_KEY, JSON.stringify(user));
         this._currentUser.set(user);
         return true;
       }),
@@ -65,12 +65,12 @@ export class AuthService {
 
   logout(): void {
     this._currentUser.set(null);
-    localStorage.removeItem(this.TOKEN_KEY);
-    localStorage.removeItem(this.USER_KEY);
+    this.removeStorage(this.TOKEN_KEY);
+    this.removeStorage(this.USER_KEY);
     this.router.navigate(['/login']);
   }
 
-  token(): string | null { return localStorage.getItem(this.TOKEN_KEY); }
+  token(): string | null { return this.readStorage(this.TOKEN_KEY); }
   isAuthenticated(): boolean {
     const token = this.token();
     if (!token || this.currentUser() === null) return false;
@@ -96,8 +96,32 @@ export class AuthService {
   isSuperAdmin(): boolean { return this.isManager() && !!this.currentUser()?.isSuperAdmin; }
   /** @deprecated Use isManager() instead. Kept for template compatibility. */
   isAdmin(): boolean { return this.isManager(); }
+  /**
+   * The first dashboard screen for the signed-in role. Overview is a manager /
+   * instructor screen, absent from an employee's sidebar, so employees start
+   * on their own attendance instead.
+   */
+  homeRoute(): string {
+    return this.currentUser()?.role === 'employee' ? '/dashboard/absensi' : '/dashboard';
+  }
+
   hasRole(roles: UserRole[]): boolean {
     const r = this.currentUser()?.role;
     return !!r && roles.includes(r);
+  }
+
+  private readStorage(key: string): string | null {
+    try { return localStorage.getItem(key); }
+    catch { return null; }
+  }
+
+  private writeStorage(key: string, value: string): void {
+    try { localStorage.setItem(key, value); }
+    catch { /* Blocked storage: keep session in memory for this visit. */ }
+  }
+
+  private removeStorage(key: string): void {
+    try { localStorage.removeItem(key); }
+    catch { /* Nothing could have been stored either. */ }
   }
 }

@@ -14,7 +14,10 @@
     "THEME_MODE": "Mode Tampilan",
     "THEME_LIGHT": "Terang",
     "THEME_DARK": "Gelap",
-    "LANGUAGE": "Bahasa"
+    "LANGUAGE": "Bahasa",
+    "MAIN_NAV": "Navigasi utama",
+    "SWITCH_TO_LIGHT": "Beralih ke mode terang",
+    "SWITCH_TO_DARK": "Beralih ke mode gelap"
   },
   "LANGUAGE": {
     "ID": "Bahasa Indonesia",
@@ -269,12 +272,23 @@
     "STATUS": "Siap Membantu",
     "PLACEHOLDER": "Ketik pesan Anda...",
     "SEND": "Kirim pesan",
-    "OPEN": "Buka chat"
+    "OPEN": "Buka chat",
+    "GREETING": "Halo! 👋 Saya asisten virtual YPA Handayani. Ada yang bisa saya bantu tentang program kursus kami?",
+    "REPLY_1": "Terima kasih atas pertanyaannya! Untuk informasi lebih lanjut, silakan hubungi kami di WhatsApp 082191927620.",
+    "REPLY_2": "Kami menawarkan kursus mengemudi, menjahit, komputer, dan bahasa. Anda tertarik program yang mana?",
+    "REPLY_3": "Jadwal kursus mengemudi tersedia Senin - Sabtu, pukul 09.00 - 17.00. Ingin tahu detail lebih lanjut?",
+    "REPLY_4": "Biaya kursus bervariasi tergantung program yang dipilih. Silakan lihat bagian \"Program Kursus\" di atas.",
+    "REPLY_5": "Tim kami siap membantu Anda! Untuk pendaftaran langsung, klik tombol WhatsApp di halaman ini."
   },
   "DASHBOARD": {
     "LANGUAGE": "Bahasa",
     "VIEW_LANDING": "Lihat Landing Page",
     "TOGGLE_SIDEBAR": "Buka/tutup menu",
+    "CLOSE_SIDEBAR": "Tutup menu",
+    "LOGOUT": "Keluar",
+    "ROLE_MANAGER": "Administrator",
+    "ROLE_INSTRUCTOR": "Instruktur",
+    "ROLE_EMPLOYEE": "Karyawan",
     "SECTION_MANAGEMENT": "Manajemen",
     "SECTION_OPERATIONS": "Operasional",
     "SECTION_MY_ATTENDANCE": "Kehadiran Saya",

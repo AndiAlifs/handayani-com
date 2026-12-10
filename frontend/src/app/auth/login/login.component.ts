@@ -24,7 +24,7 @@ export class LoginComponent {
   ) {
     // If already logged in, redirect to dashboard
     if (this.authService.isAuthenticated()) {
-      this.router.navigate(['/dashboard']);
+      this.router.navigate([this.authService.homeRoute()]);
     }
   }
 
@@ -40,7 +40,7 @@ export class LoginComponent {
       next: (success) => {
         this.isLoading.set(false);
         if (success) {
-          this.router.navigate(['/dashboard']);
+          this.router.navigate([this.authService.homeRoute()]);
         } else {
           this.errorMessage.set('Username atau password salah. Silakan coba lagi.');
         }

@@ -50,18 +50,37 @@ server {
     # access log, which is shipped to Loki. Otherwise served like any SPA route.
     location /s/ {
         access_log off;
+        add_header Cache-Control "no-cache";
         try_files $uri $uri/ /index.html;
+    }
+
+    # Translation files (if requested directly) must always revalidate so they
+    # never drift behind a newly deployed bundle.
+    location ^~ /i18n/ {
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
     }
 
     # SPA: route everything not matching a real file back to index.html.
+    # Revalidate index.html on every visit so clients always pick up the latest
+    # hashed JS/CSS chunks after a deployment.
     location / {
+        add_header Cache-Control "no-cache";
         try_files $uri $uri/ /index.html;
     }
 
-    # Long-cache hashed build assets.
-    location ~* \.(?:js|css|png|jpg|jpeg|gif|ico|svg|woff2?)$ {
+    # Long-cache content-hashed build assets and fonts.
+    location ~* \.(?:js|css|woff2?)$ {
         expires 1y;
         add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Unhashed static images from public/ should revalidate periodically so
+    # updated photos or logos propagate without renaming files.
+    location ~* \.(?:png|jpg|jpeg|gif|ico|svg|webp)$ {
+        expires 1h;
+        add_header Cache-Control "public, max-age=3600, must-revalidate";
         try_files $uri =404;
     }
 }

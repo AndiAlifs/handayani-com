@@ -25,7 +25,7 @@
       <li class="step-card" [class.free]="mech.cost === 0" [attr.id]="'mech-' + mech.id" appReveal [revealDelay]="i * 80">
         <p class="step-head">
           <span class="step-num">{{ i + 1 }}</span>
-          <span class="step-cost tnum">{{ formatPrice(mech.cost) }}</span>
+          <span class="step-cost tnum">{{ mech.cost === 0 ? ('SIM.FREE' | translate) : formatPrice(mech.cost) }}</span>
         </p>
         <h3 class="step-name">{{ mech.requirementName }}</h3>
         <p class="step-body">{{ mech.issuingBody }}</p>
@@ -42,7 +42,7 @@
         <p class="total-label">{{ 'SIM.TOTAL_LABEL' | translate }}</p>
         <p class="total-note">{{ 'SIM.TOTAL_NOTE' | translate }}</p>
       </div>
-      <p class="total-value tnum">{{ formatPrice(totalCost) }}</p>
+      <p class="total-value tnum">{{ totalCost === 0 ? ('SIM.FREE' | translate) : formatPrice(totalCost) }}</p>
     </div>
   }
 </div>

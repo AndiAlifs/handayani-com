@@ -23,6 +23,8 @@
   inset: 0;
   background: var(--color-primary);
   transform-origin: left center;
+  --road-from: scaleX(0);
+  animation: road-draw linear both;
 }
 
 .road-car {
@@ -37,6 +39,9 @@
   display: grid;
   place-items: center;
   box-shadow: 0 8px 20px rgba(12, 34, 63, 0.25);
+  --car-from-left: calc(16.66% - 20px);
+  --car-from-top: 0px;
+  animation: car-drive linear both;
 }
 
 .steps {
@@ -72,33 +77,38 @@
 
 .step-desc { font-size: 0.95rem; line-height: 1.6; color: var(--color-text-secondary); }
 
+/*
+ * The animation NAMES must stay in the top-level rules above. Emulated
+ * encapsulation renames these @keyframes per component and rewrites the
+ * matching `animation` declarations, but the build minifies the CSS first, and
+ * the rewrite misses a declaration that opens a nested rule (`{animation:...`).
+ * Nested inside @media/@supports, the name kept pointing at keyframes that no
+ * longer existed and the road never moved. Only the timeline is set below.
+ *
+ * Without a scroll timeline, an `auto` duration is 0s and `both` holds the end,
+ * so old browsers and reduced-motion visitors see the finished road.
+ */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    .road-fill {
-      animation: road-draw linear both;
-      animation-timeline: --how-road;
-      animation-range: entry 60% cover 55%;
-    }
+    .road-fill,
     .road-car {
-      animation: car-drive-x linear both;
       animation-timeline: --how-road;
       animation-range: entry 60% cover 55%;
     }
   }
 }
 
-@keyframes road-draw { from { transform: scaleX(0); } }
-@keyframes car-drive-x { from { left: calc(16.66% - 20px); } }
+/* One pair of keyframes for both layouts; the start points come from the
+   custom properties, which the phone layout overrides. */
+@keyframes road-draw { from { transform: var(--road-from); } }
+@keyframes car-drive { from { left: var(--car-from-left); top: var(--car-from-top); } }
 
 /* Phones: the road runs down the left edge of the stacked steps. */
 @media (max-width: 760px) {
   .road-wrap { padding-top: 0; padding-left: 3.5rem; }
   .road { top: 0.5rem; bottom: 0.5rem; left: 1.15rem; right: auto; width: 6px; height: auto; }
-  .road-fill { transform-origin: center top; }
-  .road-car { left: 0.15rem; top: calc(100% - 40px); }
+  .road-fill { transform-origin: center top; --road-from: scaleY(0); }
+  .road-car { left: 0.15rem; top: calc(100% - 40px); --car-from-left: 0.15rem; --car-from-top: 0px; }
   .steps { grid-template-columns: 1fr; gap: 1rem; }
   .step { padding: 1.25rem; }
-
-  @keyframes road-draw { from { transform: scaleY(0); } }
-  @keyframes car-drive-x { from { top: 0; } }
 }

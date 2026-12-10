@@ -242,6 +242,17 @@ describe('AuthService (session restore, roles, logout)', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
   });
 
+  it('starts each role on a dashboard screen it can open', () => {
+    const s = make();
+    expect(s.homeRoute()).toBe('/dashboard'); // nobody signed in: authGuard decides
+    asUser(s, 'manager', false);
+    expect(s.homeRoute()).toBe('/dashboard');
+    asUser(s, 'instructor');
+    expect(s.homeRoute()).toBe('/dashboard');
+    asUser(s, 'employee');
+    expect(s.homeRoute()).toBe('/dashboard/absensi');
+  });
+
   it('answers role questions for each role', () => {
     const s = make();
     expect(s.hasRole(['manager'])).toBeFalse(); // nobody signed in

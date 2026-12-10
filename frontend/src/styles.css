@@ -239,11 +239,12 @@ img {
   color: var(--color-accent);
 }
 
-/* The hero's accent sits on a dark photograph, so it takes the light accent.
-   Global rather than in hero-section.component.css: the title is rendered from
-   a translation via [innerHTML], and markup inserted that way never carries
-   the component's scoping attribute, so a scoped rule cannot reach it. */
-.hero-title .accent-text {
+/* The hero and sign-up accents sit on dark photographs, so they take the light accent.
+   Global rather than in component CSS: both titles are rendered from translations via
+   [innerHTML], and markup inserted that way never carries the component's scoping
+   attribute, so a scoped rule cannot reach it. */
+.hero-title .accent-text,
+.signup-title .accent-text {
   color: var(--color-accent-light);
   font-style: italic;
 }

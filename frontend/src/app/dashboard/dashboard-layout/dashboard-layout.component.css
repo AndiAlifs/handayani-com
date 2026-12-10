@@ -1,6 +1,9 @@
 .dashboard-shell {
   display: flex;
   height: 100vh;
+  /* Mobile browsers size 100vh with their toolbar hidden, which pushed the
+     bottom of every screen under it; dvh follows the visible viewport. */
+  height: 100dvh;
   overflow: hidden;
   background: var(--color-bg-secondary);
 }

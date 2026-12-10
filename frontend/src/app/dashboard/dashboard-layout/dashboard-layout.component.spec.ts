@@ -75,7 +75,7 @@ describe('DashboardLayoutComponent', () => {
       expect(qa('.nav-section').map(s => s.textContent!.trim())).toEqual([
         'DASHBOARD.SECTION_MANAGEMENT', 'DASHBOARD.SECTION_OPERATIONS', 'DASHBOARD.SECTION_MY_ATTENDANCE',
       ]);
-      expect(el().querySelector('.user-role')!.textContent).toContain('Administrator');
+      expect(el().querySelector('.user-role')!.textContent).toContain('DASHBOARD.ROLE_MANAGER');
       expect(el().querySelector('.user-name')!.textContent).toContain('Budi');
       expect(el().querySelector('.user-avatar')!.textContent!.trim()).toBe('B');
     });
@@ -90,7 +90,7 @@ describe('DashboardLayoutComponent', () => {
       ]);
       // A group whose items are all hidden never renders its heading.
       expect(qa('.nav-section').map(s => s.textContent!.trim())).not.toContain('DASHBOARD.SECTION_MANAGEMENT');
-      expect(el().querySelector('.user-role')!.textContent).toContain('Instruktur');
+      expect(el().querySelector('.user-role')!.textContent).toContain('DASHBOARD.ROLE_INSTRUCTOR');
     });
 
     // Every item used to be gated to manager/instructor, leaving an employee
@@ -101,6 +101,7 @@ describe('DashboardLayoutComponent', () => {
       expect(component.navGroups.length).toBe(1);
       expect(component.navGroups[0].section).toBe('DASHBOARD.SECTION_MY_ATTENDANCE');
       expect(qa('a.nav-item').map(a => a.getAttribute('href'))).toEqual(SELF_SERVICE);
+      expect(el().querySelector('.user-role')!.textContent).toContain('DASHBOARD.ROLE_EMPLOYEE');
     });
 
     it('with nobody signed in only the role-free items remain', () => {
@@ -149,11 +150,50 @@ describe('DashboardLayoutComponent', () => {
       expect(component.isSidebarOpen()).toBeFalse();
     });
 
-    it('widening the window leaves mobile mode without forcing the sidebar', () => {
-      setup('manager', 800);
+    // The top-bar toggle is hidden at desktop width, so a sidebar left closed
+    // there could only come back with a reload.
+    it('widening the window back to desktop reopens it', () => {
+      setup('manager', 1280);
+      width = 800;
+      component.onResize();
+      expect(component.isSidebarOpen()).toBeFalse();
       width = 1440;
       component.onResize();
       expect(component.isMobile()).toBeFalse();
+      expect(component.isSidebarOpen()).toBeTrue();
+      fixture.detectChanges();
+      expect(el().querySelector('.dashboard-shell')!.classList).not.toContain('sidebar-collapsed');
+    });
+
+    it('a mobile resize that stays under the breakpoint leaves it open', () => {
+      setup('manager', 800);
+      component.toggleSidebar();
+      width = 700; // rotation, keyboard, toolbar: still mobile
+      window.dispatchEvent(new Event('resize'));
+      expect(component.isSidebarOpen()).toBeTrue();
+    });
+
+    it('a desktop resize keeps a sidebar the user closed closed', () => {
+      setup('manager', 1280);
+      component.toggleSidebar();
+      width = 1300;
+      component.onResize();
+      expect(component.isSidebarOpen()).toBeFalse();
+    });
+
+    it('is inert while closed, so its links are out of the tab order', () => {
+      setup('manager', 800);
+      const aside = () => el().querySelector('aside.sidebar')!;
+      expect(aside().hasAttribute('inert')).toBeTrue();
+      component.toggleSidebar();
+      fixture.detectChanges();
+      expect(aside().hasAttribute('inert')).toBeFalse();
+    });
+
+    it('Escape closes it on mobile', () => {
+      setup('manager', 800);
+      component.toggleSidebar();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       expect(component.isSidebarOpen()).toBeFalse();
     });
 
@@ -191,6 +231,17 @@ describe('DashboardLayoutComponent', () => {
 
       items[1].click();
       expect(language.use).toHaveBeenCalledWith('en');
+      expect(component.isLangMenuOpen).toBeFalse();
+    });
+
+    it('a click outside the switcher closes the menu, one inside does not', () => {
+      setup('manager');
+      (el().querySelector('.lang-btn') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.isLangMenuOpen).toBeTrue();
+      (el().querySelector('.lang-dropdown-menu') as HTMLElement).click();
+      expect(component.isLangMenuOpen).toBeTrue();
+      (el().querySelector('.main-content') as HTMLElement).click();
       expect(component.isLangMenuOpen).toBeFalse();
     });
 

@@ -146,11 +146,14 @@ export class StudentPageComponent implements OnInit {
    * group. Defaults to hours when the field is absent, which is what a page
    * cached before the unit existed already meant.
    */
-  quotaUnitLabel(): string {
-    const key = this.page()?.quota_unit === 'pertemuan'
+  quotaUnitKey(): string {
+    return this.page()?.quota_unit === 'pertemuan'
       ? 'STUDENT_PAGE.MEETINGS_UNIT'
       : 'STUDENT_PAGE.HOURS';
-    return this.translate.instant(key);
+  }
+
+  quotaUnitLabel(): string {
+    return this.translate.instant(this.quotaUnitKey());
   }
 
   ngOnInit() {

@@ -10,8 +10,9 @@ describe('LoginComponent', () => {
   let fixture: ComponentFixture<LoginComponent>;
   let cmp: LoginComponent;
 
-  function create(alreadySignedIn = false) {
-    auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'login']);
+  function create(alreadySignedIn = false, home = '/dashboard') {
+    auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'login', 'homeRoute']);
+    auth.homeRoute.and.returnValue(home);
     auth.isAuthenticated.and.returnValue(alreadySignedIn);
     TestBed.configureTestingModule({
       imports: [LoginComponent],
@@ -29,6 +30,11 @@ describe('LoginComponent', () => {
   it('sends an already signed-in user straight to the dashboard', () => {
     create(true);
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
+  });
+
+  it("sends an employee to their own home screen, not the overview", () => {
+    create(true, '/dashboard/absensi');
+    expect(router.navigate).toHaveBeenCalledWith(['/dashboard/absensi']);
   });
 
   it('stays on the form for a signed-out visitor', () => {

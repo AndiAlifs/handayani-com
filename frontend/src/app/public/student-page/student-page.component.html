@@ -33,7 +33,7 @@
          "pertemuan keberapa" next to how much quota is left. -->
     <p class="quota">
       <strong>{{ hours(p.remaining_quota_hours) }}</strong>
-      {{ 'STUDENT_PAGE.OF' | translate }} {{ hours(p.total_quota_hours) }} {{ quotaUnitLabel() }}
+      {{ 'STUDENT_PAGE.OF' | translate }} {{ hours(p.total_quota_hours) }} {{ quotaUnitKey() | translate }}
     </p>
     <p class="meeting-badge">
       <strong>{{ 'STUDENT_PAGE.NEXT_MEETING' | translate: { n: p.meeting_number } }}</strong>
@@ -104,7 +104,7 @@
             <span class="meeting-no" *ngIf="s.meeting_number">
               {{ 'STUDENT_PAGE.MEETING' | translate: { n: s.meeting_number } }} ·
             </span>
-            {{ s.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ hours(s.deducted_hours) }} {{ quotaUnitLabel() }}
+            {{ s.check_in_time | date: 'dd/MM/yyyy HH:mm' }} · {{ hours(s.deducted_hours) }} {{ quotaUnitKey() | translate }}
           </span>
 
           <span class="note" *ngIf="s.material">{{ 'STUDENT_PAGE.MATERIAL' | translate }}: {{ s.material.title }}</span>

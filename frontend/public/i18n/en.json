@@ -14,7 +14,10 @@
     "THEME_MODE": "Theme",
     "THEME_LIGHT": "Light",
     "THEME_DARK": "Dark",
-    "LANGUAGE": "Language"
+    "LANGUAGE": "Language",
+    "MAIN_NAV": "Main navigation",
+    "SWITCH_TO_LIGHT": "Switch to light mode",
+    "SWITCH_TO_DARK": "Switch to dark mode"
   },
   "LANGUAGE": {
     "ID": "Bahasa Indonesia",
@@ -269,12 +272,23 @@
     "STATUS": "Ready to help",
     "PLACEHOLDER": "Type your message...",
     "SEND": "Send message",
-    "OPEN": "Open chat"
+    "OPEN": "Open chat",
+    "GREETING": "Hi! 👋 I'm the YPA Handayani virtual assistant. How can I help you with our courses?",
+    "REPLY_1": "Thanks for asking! For more details, message us on WhatsApp at 082191927620.",
+    "REPLY_2": "We offer driving, sewing, computer, and language courses. Which program are you interested in?",
+    "REPLY_3": "Driving classes run Monday to Saturday, 09:00 – 17:00. Would you like to know more?",
+    "REPLY_4": "Course fees depend on the package you pick. Check the Prices section above for the full breakdown.",
+    "REPLY_5": "Our team is ready to help! Tap the WhatsApp button on this page to register directly."
   },
   "DASHBOARD": {
     "LANGUAGE": "Language",
     "VIEW_LANDING": "View landing page",
     "TOGGLE_SIDEBAR": "Toggle menu",
+    "CLOSE_SIDEBAR": "Close menu",
+    "LOGOUT": "Sign out",
+    "ROLE_MANAGER": "Administrator",
+    "ROLE_INSTRUCTOR": "Instructor",
+    "ROLE_EMPLOYEE": "Employee",
     "SECTION_MANAGEMENT": "Management",
     "SECTION_OPERATIONS": "Operations",
     "SECTION_MY_ATTENDANCE": "My attendance",

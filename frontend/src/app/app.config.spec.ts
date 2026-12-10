@@ -28,11 +28,15 @@ describe('appConfig', () => {
     expect(TestBed.inject(Router).config).toEqual(routes);
   });
 
-  it('loads translations from /i18n/<lang>.json', () => {
-    let got: unknown;
-    TestBed.inject(TranslateLoader).getTranslation('en').subscribe(t => (got = t));
-    http.expectOne('/i18n/en.json').flush({ HELLO: 'Hello' });
-    expect(got).toEqual({ HELLO: 'Hello' });
+  it('loads bundled translations synchronously without an HTTP fetch', () => {
+    let en: Record<string, unknown> | undefined;
+    let fallback: Record<string, unknown> | undefined;
+    const loader = TestBed.inject(TranslateLoader);
+    loader.getTranslation('en').subscribe(t => (en = t as Record<string, unknown>));
+    loader.getTranslation('fr').subscribe(t => (fallback = t as Record<string, unknown>));
+    expect(en?.['NAVBAR']).toBeDefined();
+    expect((en?.['NAVBAR'] as Record<string, string>)['PRICES']).toBe('Prices');
+    expect((fallback?.['NAVBAR'] as Record<string, string>)['PRICES']).toBe('Harga');
   });
 
   it('wires authInterceptor into HttpClient', () => {

@@ -67,10 +67,14 @@ export class InstructorScheduleComponent implements OnInit {
    * the third layer — and the one that also renders the label in the visitor's
    * language.
    */
+  getSlotLabelKey(status: string): string {
+    if (status === 'Tersedia') return 'INSTRUCTORS.AVAILABLE';
+    if (status === 'Libur') return 'INSTRUCTORS.HOLIDAY';
+    return 'INSTRUCTORS.BOOKED';
+  }
+
   getSlotLabel(status: string): string {
-    if (status === 'Tersedia') return this.translate.instant('INSTRUCTORS.AVAILABLE');
-    if (status === 'Libur') return this.translate.instant('INSTRUCTORS.HOLIDAY');
-    return this.translate.instant('INSTRUCTORS.BOOKED');
+    return this.translate.instant(this.getSlotLabelKey(status));
   }
 
   /** Day names come from the database as Indonesian, so English visitors get

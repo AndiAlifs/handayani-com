@@ -1,5 +1,5 @@
-/* Category chips: one row that scrolls sideways on small screens, instead of
-   ten tall tabs wrapping onto three lines. */
+/* Category chips: single horizontally scrollable row on mobile; wrapped
+   cleanly on desktop so later categories are never clipped off-screen. */
 .category-tabs {
   display: flex;
   gap: 0.5rem;
@@ -10,6 +10,13 @@
 }
 
 .category-tabs::-webkit-scrollbar { display: none; }
+
+@media (min-width: 768px) {
+  .category-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
 
 .category-tab {
   flex-shrink: 0;
