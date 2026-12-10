@@ -120,12 +120,12 @@ func TestStuStartStudentSessionRefusals(t *testing.T) {
 		want       string
 	}{
 		{"broken JSON", `{"student_id":"x"}`, http.StatusBadRequest, ""},
-		{"both identifiers", fmt.Sprintf(`{"student_id":%d,"qr_code":"X"}`, s.ID), http.StatusBadRequest, "bukan keduanya"},
-		{"neither", `{}`, http.StatusBadRequest, "wajib diisi"},
-		{"unknown code", `{"qr_code":"ZZZZ9999"}`, http.StatusNotFound, "Kode murid tidak ditemukan"},
+		{"both identifiers", fmt.Sprintf(`{"student_id":%d,"qr_code":"X"}`, s.ID), http.StatusBadRequest, "salah satu saja"},
+		{"neither", `{}`, http.StatusBadRequest, "Pindai QR murid"},
+		{"unknown code", `{"qr_code":"ZZZZ9999"}`, http.StatusNotFound, "Kode QR murid tidak dikenali"},
 		{"unknown id", `{"student_id":999}`, http.StatusBadRequest, "Murid tidak ditemukan"},
-		{"archived", fmt.Sprintf(`{"student_id":%d}`, archived.ID), http.StatusBadRequest, "tidak aktif"},
-		{"no quota", fmt.Sprintf(`{"student_id":%d}`, empty.ID), http.StatusBadRequest, "Kuota murid sudah habis"},
+		{"archived", fmt.Sprintf(`{"student_id":%d}`, archived.ID), http.StatusBadRequest, "sudah nonaktif"},
+		{"no quota", fmt.Sprintf(`{"student_id":%d}`, empty.ID), http.StatusBadRequest, "Kuota murid ini sudah habis"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,7 +144,7 @@ func TestStuStartStudentSessionRefusals(t *testing.T) {
 	}
 	// One open session per instructor.
 	stuSeedSession(t, db, empty.ID, ins.ID, time.Now(), nil, 0)
-	if w := start(`{"qr_code":"` + *s.QRCode + `"}`); w.Code != http.StatusBadRequest || !strings.Contains(stuErrorText(t, w), "Masih ada sesi aktif") {
+	if w := start(`{"qr_code":"` + *s.QRCode + `"}`); w.Code != http.StatusBadRequest || !strings.Contains(stuErrorText(t, w), "masih punya sesi yang sedang berjalan") {
 		t.Fatalf("second open session: %d %s", w.Code, w.Body.String())
 	}
 	var n int64
@@ -232,7 +232,7 @@ func TestStuStartStudentSessionInsertFailures(t *testing.T) {
 		db, ins, s := setup(t)
 		stuDuplicateOpenSession(t, db)
 		w := callHandler(t, StartStudentSession, http.MethodPost, "/s", "/s", fmt.Sprintf(`{"student_id":%d}`, s.ID), stuAs(ins.ID))
-		if w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "Masih ada sesi aktif") {
+		if w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "masih punya sesi yang sedang berjalan") {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -240,7 +240,7 @@ func TestStuStartStudentSessionInsertFailures(t *testing.T) {
 		db, ins, s := setup(t)
 		stuFailWhen(t, db, "create", stuOnTable("student_sessions"))
 		w := callHandler(t, StartStudentSession, http.MethodPost, "/s", "/s", fmt.Sprintf(`{"student_id":%d}`, s.ID), stuAs(ins.ID))
-		if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal memulai sesi murid" {
+		if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Sesi belum dimulai. Coba lagi sebentar lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -441,7 +441,7 @@ func TestStuEndStudentSessionFailures(t *testing.T) {
 		db, ins, s, open := setup(t)
 		db.Exec("DELETE FROM students WHERE id = ?", s.ID)
 		if w := stuEnd(t, ins.ID, fmt.Sprintf(`{"session_id":%d}`, open.ID)); w.Code != http.StatusNotFound ||
-			stuErrorText(t, w) != "Murid tidak ditemukan" {
+			stuErrorText(t, w) != "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -451,7 +451,7 @@ func TestStuEndStudentSessionFailures(t *testing.T) {
 			stuDB().Exec("UPDATE student_sessions SET check_out_time = ?, deducted_hours = 1 WHERE id = ?", time.Now(), open.ID)
 		})
 		w := stuEnd(t, ins.ID, fmt.Sprintf(`{"session_id":%d}`, open.ID))
-		if w.Code != http.StatusConflict || stuErrorText(t, w) != "Sesi ini sudah diselesaikan" {
+		if w.Code != http.StatusConflict || stuErrorText(t, w) != "Sesi ini sudah selesai." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 		if st := stuReload(t, db, s.ID); st.RemainingQuotaHours != 10 {
@@ -471,7 +471,7 @@ func TestStuEndStudentSessionFailures(t *testing.T) {
 			db, ins, s, open := setup(t)
 			stuFailWhen(t, db, tc.op, tc.match())
 			w := stuEnd(t, ins.ID, fmt.Sprintf(`{"session_id":%d}`, open.ID))
-			if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal menyelesaikan sesi murid" {
+			if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Sesi belum bisa diselesaikan. Coba lagi sebentar lagi." {
 				t.Fatalf("got %d %s", w.Code, w.Body.String())
 			}
 			var got models.StudentSession
@@ -570,7 +570,7 @@ func TestStuInstructorUpdateLearningPlan(t *testing.T) {
 	if w := put(ins.ID, p.ID, `{"status":"completed"}`); w.Code != http.StatusBadRequest {
 		t.Fatalf("marking taught without a session: %d", w.Code)
 	}
-	if w := put(ins.ID, p.ID, `{}`); w.Code != http.StatusBadRequest || !strings.Contains(stuErrorText(t, w), "Tidak ada perubahan") {
+	if w := put(ins.ID, p.ID, `{}`); w.Code != http.StatusBadRequest || !strings.Contains(stuErrorText(t, w), "Belum ada perubahan") {
 		t.Fatalf("empty edit: %d %s", w.Code, w.Body.String())
 	}
 	// Material only: the lesson stays planned.

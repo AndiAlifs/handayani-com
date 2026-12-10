@@ -210,16 +210,16 @@ describe('StudentPageComponent', () => {
 
     it('labels a meetings-based quota in meetings', () => {
       loaded(page({ quota_unit: 'pertemuan' }));
-      expect(cmp.quotaUnitLabel()).toBe('STUDENT_PAGE.MEETINGS_UNIT');
+      expect(cmp.quotaUnitKey()).toBe('STUDENT_PAGE.MEETINGS_UNIT');
     });
 
     it('reads a page cached before the unit existed as hours', () => {
       loaded(page({ quota_unit: undefined }));
-      expect(cmp.quotaUnitLabel()).toBe('STUDENT_PAGE.HOURS');
+      expect(cmp.quotaUnitKey()).toBe('STUDENT_PAGE.HOURS');
     });
 
     it('labels hours when there is no page at all', () => {
-      expect(cmp.quotaUnitLabel()).toBe('STUDENT_PAGE.HOURS');
+      expect(cmp.quotaUnitKey()).toBe('STUDENT_PAGE.HOURS');
     });
 
     it('formats hours with a point in English', () => {

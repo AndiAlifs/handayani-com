@@ -124,9 +124,9 @@ describe('WhatsappComponent', () => {
       const t = text(fixture);
       expect(t).toContain('🟢 Terhubung');
       expect(t).toContain('6281234567');
-      expect(t).toContain('OFFLINE');
+      expect(t).toContain('Luring');
       expect(t).toContain('Halo kak');
-      expect(t).not.toContain('Muat Lebih Banyak');
+      expect(t).not.toContain('Muat lebih banyak');
     });
 
     it('offers "load more" only when a full page of 50 came back', () => {
@@ -134,7 +134,7 @@ describe('WhatsappComponent', () => {
       create();
 
       expect(c.hasMore).toBeTrue();
-      expect(text(fixture)).toContain('Muat Lebih Banyak');
+      expect(text(fixture)).toContain('Muat lebih banyak');
     });
 
     it('shows the empty-log text, which changes when a filter is active', () => {
@@ -145,8 +145,8 @@ describe('WhatsappComponent', () => {
       c.filter.direction = 'inbound';
       c.onFilterPicked();
       fixture.detectChanges();
-      expect(text(fixture)).toContain('Tidak ada pesan yang cocok.');
-      expect(text(fixture)).toContain('Hapus Filter');
+      expect(text(fixture)).toContain('Tidak ada pesan yang cocok dengan filter ini.');
+      expect(text(fixture)).toContain('Hapus filter');
     });
 
     it('shows an error and leaves the form blank when the settings cannot be loaded', () => {
@@ -155,8 +155,8 @@ describe('WhatsappComponent', () => {
 
       expect(c.config).toBeNull();
       expect(c.form).toEqual({ baseUrl: '', sessionName: '', apiKey: '', hmacKey: '' });
-      expect(c.configError).toBe('Gagal memuat pengaturan koneksi.');
-      expect(text(fixture)).toContain('Gagal memuat pengaturan koneksi.');
+      expect(c.configError).toBe('Pengaturan koneksi tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
+      expect(text(fixture)).toContain('Pengaturan koneksi tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
     });
   });
 
@@ -168,7 +168,7 @@ describe('WhatsappComponent', () => {
 
       expect(c.live).toBeTrue();
       expect(c.status?.status).toBe('STARTING');
-      expect(text(fixture)).toContain('LIVE');
+      expect(text(fixture)).toContain('Daring');
       expect(text(fixture)).toContain('🟡 Memulai…');
     });
 
@@ -221,7 +221,7 @@ describe('WhatsappComponent', () => {
       fixture.detectChanges();
 
       expect(c.live).toBeFalse();
-      expect(text(fixture)).toContain('OFFLINE');
+      expect(text(fixture)).toContain('Luring');
     });
 
     it('goes OFFLINE when the stream completes', () => {
@@ -230,6 +230,61 @@ describe('WhatsappComponent', () => {
       expect(c.live).toBeTrue();
       events.subject.complete();
       expect(c.live).toBeFalse();
+    });
+
+    it('reconnects by itself with backoff, re-reading status and the log', fakeAsync(() => {
+      create();
+      expect(events.stream$).toHaveBeenCalledTimes(1);
+      events.subject.error(new Error('down'));
+      expect(c.live).toBeFalse();
+
+      // A dead Subject would error again at once; the new connection is fresh.
+      events.subject = new Subject<WhatsAppEvent>();
+      tick(999);
+      expect(events.stream$).toHaveBeenCalledTimes(1);
+      tick(1);
+      expect(events.stream$).toHaveBeenCalledTimes(2);
+      expect(api.getWhatsAppStatus).toHaveBeenCalledTimes(2);
+      expect(events.active).toBe(1);
+
+      const logReads = api.getMessageLog.calls.count();
+      events.subject.next({ type: 'status', data: status('WORKING') });
+      expect(c.live).toBeTrue();
+      expect(api.getMessageLog.calls.count()).toBe(logReads + 1);
+    }));
+
+    it('backs off further on each failed attempt, capped at 30 s', fakeAsync(() => {
+      create();
+      // Every attempt fails at once against the errored Subject.
+      events.subject.error(new Error('down'));
+      tick(1000); // attempt 2
+      tick(2000); // attempt 3
+      tick(4000); // attempt 4
+      expect(events.stream$).toHaveBeenCalledTimes(4);
+      tick(7999);
+      expect(events.stream$).toHaveBeenCalledTimes(4);
+      tick(1);
+      expect(events.stream$).toHaveBeenCalledTimes(5);
+      fixture.destroy();
+      tick(60000);
+      expect(events.stream$).toHaveBeenCalledTimes(5);
+    }));
+
+    it('Refresh reconnects at once while the stream is down', fakeAsync(() => {
+      create();
+      events.subject.complete();
+      events.subject = new Subject<WhatsAppEvent>();
+      buttonByText(fixture, 'Muat ulang').click();
+      expect(events.stream$).toHaveBeenCalledTimes(2);
+      tick(30000); // the pending backoff was cancelled
+      expect(events.stream$).toHaveBeenCalledTimes(2);
+    }));
+
+    it('Refresh leaves a live stream alone', () => {
+      create();
+      events.subject.next({ type: 'status', data: status('WORKING') });
+      buttonByText(fixture, 'Muat ulang').click();
+      expect(events.stream$).toHaveBeenCalledTimes(1);
     });
 
     it('re-subscribing drops the previous stream subscription first', () => {
@@ -394,7 +449,7 @@ describe('WhatsappComponent', () => {
       create();
       api.getMessageLog.and.returnValue(of(Array.from({ length: 50 }, (_, i) => msg(150 - i))));
 
-      buttonByText(fixture, 'Muat Lebih Banyak').click();
+      buttonByText(fixture, 'Muat lebih banyak').click();
       expect(c.messages.length).toBe(100);
       expect(c.hasMore).toBeTrue();
     });
@@ -446,7 +501,7 @@ describe('WhatsappComponent', () => {
     it('contactLabel maps known types, passes unknown values through, and blanks empties', () => {
       create(false);
       expect(c.contactLabel('instructor')).toBe('Instruktur');
-      expect(c.contactLabel('lead')).toBe('Prospek');
+      expect(c.contactLabel('lead')).toBe('Calon murid');
       expect(c.contactLabel('robot')).toBe('robot');
       expect(c.contactLabel('')).toBe('');
       expect(c.contactLabel(null)).toBe('');
@@ -458,7 +513,7 @@ describe('WhatsappComponent', () => {
     const cases: [string, keyof ApiSpy, (c: WhatsappComponent) => void][] = [
       ['Start', 'startWhatsApp', x => x.start()],
       ['Stop', 'stopWhatsApp', x => x.stop()],
-      ['Restart', 'restartWhatsApp', x => x.restart()],
+      ['Mulai ulang', 'restartWhatsApp', x => x.restart()],
       ['Logout', 'logoutWhatsApp', x => x.logout()],
     ];
 
@@ -489,8 +544,8 @@ describe('WhatsappComponent', () => {
     it('a log that cannot be read says so instead of "Belum ada pesan"', () => {
       api.getMessageLog.and.returnValue(throwError(() => ({ status: 500 })));
       create();
-      expect(c.logError).toContain('Gagal memuat log pesan');
-      expect(text(fixture)).toContain('Gagal memuat log pesan');
+      expect(c.logError).toContain('Riwayat pesan tidak bisa dimuat');
+      expect(text(fixture)).toContain('Riwayat pesan tidak bisa dimuat');
       expect(text(fixture)).not.toContain('Belum ada pesan');
     });
 
@@ -499,22 +554,39 @@ describe('WhatsappComponent', () => {
       const pending = new Subject<WhatsAppStatus>();
       api.startWhatsApp.and.returnValue(pending.asObservable());
 
-      buttonByText(fixture, 'Start').click();
+      buttonByText(fixture, 'Mulai').click();
       fixture.detectChanges();
       expect(c.busy).toBeTrue();
-      expect(buttonByText(fixture, 'Restart').disabled).toBeTrue();
+      expect(buttonByText(fixture, 'Mulai ulang').disabled).toBeTrue();
 
       pending.next(status('STARTING'));
       fixture.detectChanges();
       expect(c.busy).toBeFalse();
-      expect(buttonByText(fixture, 'Restart').disabled).toBeFalse();
+      expect(buttonByText(fixture, 'Mulai ulang').disabled).toBeFalse();
       expect(text(fixture)).toContain('🟡 Memulai…');
+    });
+
+    // A failed read used to come back as a bundled "STOPPED", which looked
+    // like WAHA's real state and invited a needless Start or Restart.
+    it('a failed status read keeps the last known status and says so', () => {
+      create();
+      expect(c.status?.status).toBe('WORKING');
+      api.getWhatsAppStatus.and.returnValue(throwError(() => ({ status: 502 })));
+      buttonByText(fixture, 'Muat ulang').click();
+      fixture.detectChanges();
+      expect(c.status?.status).toBe('WORKING');
+      expect(text(fixture)).toContain('Status WhatsApp tidak bisa dibaca');
+
+      api.getWhatsAppStatus.and.returnValue(of(status('WORKING')));
+      c.loadStatus();
+      fixture.detectChanges();
+      expect(text(fixture)).not.toContain('Status WhatsApp tidak bisa dibaca');
     });
 
     it('Refresh re-reads the status', () => {
       create();
       api.getWhatsAppStatus.and.returnValue(of(status('FAILED')));
-      buttonByText(fixture, 'Refresh').click();
+      buttonByText(fixture, 'Muat ulang').click();
       fixture.detectChanges();
       expect(api.getWhatsAppStatus).toHaveBeenCalledTimes(2);
       expect(text(fixture)).toContain('🔴 Terputus');
@@ -551,7 +623,7 @@ describe('WhatsappComponent', () => {
       expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
       expect(c.qrUrl).not.toBeNull();
       fixture.detectChanges();
-      expect(text(fixture)).toContain('Scan QR Code');
+      expect(text(fixture)).toContain('Pindai kode QR');
       expect((fixture.nativeElement as HTMLElement).querySelector('img.wa-qr-img')).not.toBeNull();
 
       tick(5000);
@@ -571,7 +643,7 @@ describe('WhatsappComponent', () => {
       tick(15000);
       expect(api.getWhatsAppQR).toHaveBeenCalledTimes(4);
       fixture.detectChanges();
-      expect(text(fixture)).not.toContain('Scan QR Code');
+      expect(text(fixture)).not.toContain('Pindai kode QR');
     }));
 
     it('a QR fetch failure leaves the image hidden and keeps polling', fakeAsync(() => {
@@ -656,7 +728,7 @@ describe('WhatsappComponent', () => {
       c.testPhone = '08111';
       c.testText = 'tes';
       c.sendTest();
-      expect(c.sendNotice).toBe('Gagal mengirim pesan. Coba lagi.');
+      expect(c.sendNotice).toBe('Pesan tidak bisa dikirim. Periksa nomornya, lalu coba lagi.');
       expect(c.testText).toBe('tes');
     });
   });
@@ -703,7 +775,7 @@ describe('WhatsappComponent', () => {
       expect(inputs.map(i => i.placeholder)).toEqual([
         'http://waha:3000',
         'default',
-        'tersimpan di sini — kosongkan untuk tetap',
+        'Tersimpan di sini — biarkan kosong agar tidak berubah',
         'Belum diatur',
       ]);
     });
@@ -711,9 +783,9 @@ describe('WhatsappComponent', () => {
     it('secretPlaceholder distinguishes unset, stored here, and supplied by the environment', () => {
       create(false);
       expect(c.secretPlaceholder(false, 'db')).toBe('Belum diatur');
-      expect(c.secretPlaceholder(true, 'db')).toBe('tersimpan di sini — kosongkan untuk tetap');
-      expect(c.secretPlaceholder(true, 'env')).toBe('dari environment — isi untuk menimpa');
-      expect(c.secretPlaceholder(true)).toBe('dari environment — isi untuk menimpa');
+      expect(c.secretPlaceholder(true, 'db')).toBe('Tersimpan di sini — biarkan kosong agar tidak berubah');
+      expect(c.secretPlaceholder(true, 'env')).toBe('Dari environment — isi untuk menggantinya');
+      expect(c.secretPlaceholder(true)).toBe('Dari environment — isi untuk menggantinya');
     });
 
     describe('testConfig', () => {
@@ -750,7 +822,7 @@ describe('WhatsappComponent', () => {
       it('connected but the session does not exist yet: says so with the server session count', () => {
         runTest(of({ ok: true, sessionExists: false, sessionCount: 3 }));
         expect(c.configNotice).toBe(
-          'Terhubung, tetapi sesi belum ada — tekan Start untuk membuatnya. (3 sesi di server)');
+          'Terhubung, tetapi sesi ini belum ada. Pilih Mulai untuk membuatnya. (3 sesi di server)');
       });
 
       it('an unreachable server reports its reason, or a generic one', () => {
@@ -768,10 +840,10 @@ describe('WhatsappComponent', () => {
         expect(c.configError).toBe('baseUrl tidak valid');
 
         runTest(throwError(() => ({ status: 0, error: null })));
-        expect(c.configError).toBe('Uji koneksi gagal.');
+        expect(c.configError).toBe('Uji koneksi tidak berhasil. Periksa host dan kunci, lalu coba lagi.');
 
         runTest(throwError(() => undefined));
-        expect(c.configError).toBe('Uji koneksi gagal.');
+        expect(c.configError).toBe('Uji koneksi tidak berhasil. Periksa host dan kunci, lalu coba lagi.');
       });
 
       it('disables the settings buttons while testing', () => {
@@ -783,7 +855,7 @@ describe('WhatsappComponent', () => {
         expect(buttonByText(fixture, 'Simpan').disabled).toBeTrue();
         pending.next({ ok: true, sessionExists: true });
         fixture.detectChanges();
-        expect(buttonByText(fixture, 'Tes Koneksi').disabled).toBeFalse();
+        expect(buttonByText(fixture, 'Uji koneksi').disabled).toBeFalse();
       });
     });
 
@@ -821,7 +893,7 @@ describe('WhatsappComponent', () => {
 
         api.saveWhatsAppConfig.and.returnValue(throwError(() => ({ status: 500 })));
         c.saveConfig();
-        expect(c.configError).toBe('Gagal menyimpan pengaturan.');
+        expect(c.configError).toBe('Pengaturan belum tersimpan. Periksa isiannya, lalu coba lagi.');
         expect(api.getWhatsAppStatus).toHaveBeenCalledTimes(1);
       });
 
@@ -853,7 +925,7 @@ describe('WhatsappComponent', () => {
         expect(api.resetWhatsAppConfig).toHaveBeenCalledTimes(1);
         expect(c.savingConfig).toBeFalse();
         expect(c.form).toEqual({ baseUrl: '', sessionName: '', apiKey: '', hmacKey: '' });
-        expect(c.configNotice).toBe('Kembali ke pengaturan environment.');
+        expect(c.configNotice).toBe('Koneksi kembali memakai pengaturan environment.');
         expect(api.getWhatsAppStatus).toHaveBeenCalledTimes(2);
       });
 
@@ -864,9 +936,9 @@ describe('WhatsappComponent', () => {
         c.resetConfig();
         expect(c.savingConfig).toBeFalse();
         expect(c.configNotice).toBe('');
-        expect(c.configError).toBe('Gagal mengatur ulang pengaturan.');
+        expect(c.configError).toBe('Pengaturan belum dikembalikan ke environment. Coba lagi.');
         fixture.detectChanges();
-        expect(text(fixture)).toContain('Gagal mengatur ulang pengaturan.');
+        expect(text(fixture)).toContain('Pengaturan belum dikembalikan ke environment. Coba lagi.');
       });
     });
   });
@@ -874,11 +946,12 @@ describe('WhatsappComponent', () => {
   describe('badge', () => {
     it('maps each session state to a label and class', () => {
       create(false);
-      expect(c.badge()).toEqual({ label: '🔴 Terputus', cls: 'down' });
+      // Not read yet: unknown, not "disconnected".
+      expect(c.badge()).toEqual({ label: '⚪ Status belum diketahui', cls: 'unknown' });
       c.status = status('WORKING');
       expect(c.badge()).toEqual({ label: '🟢 Terhubung', cls: 'ok' });
       c.status = status('SCAN_QR_CODE');
-      expect(c.badge()).toEqual({ label: '🟡 Menunggu Scan QR', cls: 'warn' });
+      expect(c.badge()).toEqual({ label: '🟡 Menunggu pindai QR', cls: 'warn' });
       c.status = status('STARTING');
       expect(c.badge()).toEqual({ label: '🟡 Memulai…', cls: 'warn' });
       c.status = status('STOPPED');
@@ -929,19 +1002,22 @@ describe('WhatsappComponent with the real ApiService (fallback contract)', () =>
     else cfgReq.flush(config());
   }
 
-  it('gateway down: the status falls back; the log and the settings show an error instead of invented values', () => {
+  it('gateway down: the status, the log and the settings show an error instead of invented values', () => {
     flushInitial({ configFails: true });
     fixture.detectChanges();
 
-    expect(c.status?.status).toBe('STOPPED');
+    // No bundled "STOPPED": an unknown status is said to be unknown.
+    expect(c.status).toBeNull();
+    expect(c.statusError).toContain('Status WhatsApp tidak bisa dibaca');
     expect(c.messages).toEqual([]);
     expect(c.config).toBeNull();
-    expect(c.configError).toBe('Gagal memuat pengaturan koneksi.');
+    expect(c.configError).toBe('Pengaturan koneksi tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
     const t = text(fixture);
-    expect(t).toContain('🔴 Terputus');
-    expect(t).toContain('Gagal memuat log pesan.');
+    expect(t).toContain('Status belum diketahui');
+    expect(t).not.toContain('🔴 Terputus');
+    expect(t).toContain('Riwayat pesan tidak bisa dimuat.');
     expect(t).not.toContain('Belum ada pesan.');
-    expect(t).toContain('Gagal memuat pengaturan koneksi.');
+    expect(t).toContain('Pengaturan koneksi tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
   });
 
   it('a failed save surfaces the gateway error rather than echoing the form back as saved', () => {
@@ -973,6 +1049,6 @@ describe('WhatsappComponent with the real ApiService (fallback contract)', () =>
     const reset = http.expectOne(`${base}/config`);
     expect(reset.request.method).toBe('DELETE');
     reset.flush('down', { status: 500, statusText: 'Server Error' });
-    expect(c.configError).toBe('Gagal mengatur ulang pengaturan.');
+    expect(c.configError).toBe('Pengaturan belum dikembalikan ke environment. Coba lagi.');
   });
 });

@@ -2,6 +2,7 @@ import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AttendanceService } from '../../../core/services/attendance.service';
+import { CONTACT_TYPE_LABELS, WhatsAppContactType } from '../../../core/models/whatsapp.model';
 
 export interface SendPolicy {
   paused: boolean;
@@ -100,7 +101,7 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.loading.set(false);
-        this.error.set('Gagal memuat batas pengiriman.');
+        this.error.set('Batas pengiriman tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
       },
     });
   }
@@ -148,7 +149,7 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
         this.optOuts.set(r?.data ?? []);
         this.optOutsError.set('');
       },
-      error: () => this.optOutsError.set('Gagal memuat daftar berhenti berlangganan.'),
+      error: () => this.optOutsError.set('Daftar berhenti berlangganan tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -197,7 +198,7 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
       },
       error: (e) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menyimpan batas pengiriman.');
+        this.error.set(e?.error?.error || 'Batas pengiriman belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
         if (box) box.checked = !this.status()?.paused;
       },
     });
@@ -234,7 +235,7 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
     const avgGap = d.minGapSeconds + d.jitterSeconds / 2;
     const byGap = avgGap > 0 ? 60 / avgGap : Infinity;
     const perMin = Math.min(byGap, d.maxPerMinute);
-    return `${perMin.toFixed(1)} pesan/menit`;
+    return `${perMin.toFixed(1)} pesan per menit`;
   }
 
   /** Plain Indonesian for a hold reason; the raw key would read as an error. */
@@ -298,7 +299,7 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
 
   contactLabel(o: OptOut): string {
     if (o.contactName) return o.contactName;
-    return o.contactType === 'unknown' ? 'Tidak dikenal' : o.contactType;
+    return CONTACT_TYPE_LABELS[o.contactType as WhatsAppContactType] ?? o.contactType;
   }
 
   addOptOut() {
@@ -314,7 +315,7 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
       },
       error: (e) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menambah nomor.');
+        this.error.set(e?.error?.error || 'Nomor belum ditambahkan. Periksa formatnya, lalu coba lagi.');
       },
     });
   }
@@ -329,7 +330,7 @@ export class BatasKirimComponent implements OnInit, OnDestroy {
         this.optOuts.set(this.optOuts().filter(x => x.id !== o.id));
         this.refreshStatus();
       },
-      error: (e) => this.error.set(e?.error?.error || 'Gagal menghapus nomor.'),
+      error: (e) => this.error.set(e?.error?.error || 'Nomor belum diaktifkan lagi. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 }

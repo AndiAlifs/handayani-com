@@ -71,7 +71,7 @@ func RemainingMaterials(materials []models.CourseMaterial, meetingNumber int) []
 }
 
 // ErrInvalidRating rejects a rating outside the 1-5 scale the student is shown.
-var ErrInvalidRating = errors.New("Penilaian harus antara 1 sampai 5")
+var ErrInvalidRating = errors.New("Pilih penilaian dari 1 sampai 5.")
 
 // ValidateRating checks a student's session rating.
 func ValidateRating(rating int) error {
@@ -88,7 +88,7 @@ func ValidateRating(rating int) error {
 const MaxFeedbackCommentRunes = 1000
 
 // ErrFeedbackCommentTooLong rejects a comment past MaxFeedbackCommentRunes.
-var ErrFeedbackCommentTooLong = errors.New("Komentar paling banyak 1000 karakter")
+var ErrFeedbackCommentTooLong = errors.New("Komentar paling banyak 1.000 karakter. Persingkat komentarnya, lalu kirim lagi.")
 
 // ValidateFeedbackComment checks the length of a student's comment.
 func ValidateFeedbackComment(comment string) error {
@@ -109,11 +109,11 @@ func ValidateFeedbackComment(comment string) error {
 func CanStudentOpenSession(isActive bool, remainingQuotaHours float64, hasOpenForStudent bool) error {
 	switch {
 	case !isActive:
-		return errors.New("Akun Anda sudah tidak aktif. Hubungi kantor YPA Handayani")
+		return errors.New("Akun Anda sudah tidak aktif. Hubungi kantor YPA Handayani untuk mengaktifkannya lagi.")
 	case remainingQuotaHours <= 0:
-		return errors.New("Kuota Anda sudah habis. Hubungi kantor YPA Handayani")
+		return errors.New("Kuota Anda sudah habis. Hubungi kantor YPA Handayani untuk menambah kuota.")
 	case hasOpenForStudent:
-		return errors.New("Sesi Anda sedang berlangsung")
+		return errors.New("Sesi Anda sudah berjalan. Anda tidak perlu memulainya lagi.")
 	}
 	return nil
 }

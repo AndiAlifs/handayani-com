@@ -56,7 +56,7 @@ export class InstrukturComponent implements OnInit {
     this.load();
     this.api.getCoursesForAdmin().subscribe({
       next: list => this.courses.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat daftar kursus untuk pemetaan.'),
+      error: () => this.loadError.set('Gagal memuat daftar kursus, jadi kursus yang diajar belum bisa dipilih. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -168,17 +168,17 @@ export class InstrukturComponent implements OnInit {
       },
       error: (e) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menyimpan instruktur. Coba lagi.');
+        this.error.set(e?.error?.error || 'Data instruktur belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
 
   deleteInstructor(instructor: Instructor) {
-    if (!confirm(`Hapus instruktur "${instructor.name}"? Akun loginnya juga dihapus.`)) return;
+    if (!confirm(`Hapus instruktur "${instructor.name}"? Akunnya ikut dihapus, jadi dia tidak bisa masuk lagi.`)) return;
     this.api.deleteInstructor(instructor.id).subscribe({
       next: () => this.load(),
       error: (e) =>
-        this.loadError.set(e?.error?.error || 'Gagal menghapus instruktur.'),
+        this.loadError.set(e?.error?.error || 'Instruktur belum terhapus. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 
@@ -285,7 +285,7 @@ export class InstrukturComponent implements OnInit {
       },
       error: (e) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menyimpan jadwal. Coba lagi.');
+        this.error.set(e?.error?.error || 'Jadwal belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }

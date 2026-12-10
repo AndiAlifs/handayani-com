@@ -1,6 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule, DecimalPipe, DatePipe } from '@angular/common';
 import { AttendanceService } from '../../core/services/attendance.service';
+import { approvalLabel } from '../../core/utils/status-labels';
 
 @Component({
   selector: 'app-kehadiran-tim',
@@ -11,6 +12,7 @@ import { AttendanceService } from '../../core/services/attendance.service';
 })
 export class KehadiranTimComponent implements OnInit {
   private api = inject(AttendanceService);
+  readonly approvalLabel = approvalLabel;
 
   dailyAttendance: any[] = [];
   dailySummary: any = {
@@ -43,7 +45,7 @@ export class KehadiranTimComponent implements OnInit {
       },
       error: () => {
         this.loading = false;
-        this.error = 'Gagal memuat data absensi harian.';
+        this.error = 'Data absensi hari ini tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.';
       },
     });
   }

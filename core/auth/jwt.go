@@ -69,7 +69,7 @@ func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Authorization header required"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Silakan masuk dulu untuk membuka fitur ini."})
 			c.Abort()
 			return
 		}
@@ -85,7 +85,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		})
 
 		if err != nil || !token.Valid {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Waktu masuk Anda sudah habis. Silakan masuk lagi."})
 			c.Abort()
 			return
 		}
@@ -104,7 +104,7 @@ func ManagerMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, exists := c.Get("role")
 		if !exists || role != "manager" {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Manager access required"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "Fitur ini hanya untuk manajer."})
 			c.Abort()
 			return
 		}
@@ -117,7 +117,7 @@ func InstructorMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, exists := c.Get("role")
 		if !exists || role != "instructor" {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Instructor access required"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "Fitur ini hanya untuk instruktur."})
 			c.Abort()
 			return
 		}
@@ -137,7 +137,7 @@ func RolesMiddleware(roles ...string) gin.HandlerFunc {
 				return
 			}
 		}
-		c.JSON(http.StatusForbidden, gin.H{"error": "Access denied for this role"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Akun Anda tidak punya akses ke fitur ini."})
 		c.Abort()
 	}
 }

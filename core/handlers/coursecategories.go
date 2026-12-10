@@ -118,32 +118,32 @@ func DefaultCourseCategories() []models.CourseCategory {
 // validateCourseCategory is pure so the rules are testable without a database.
 func validateCourseCategory(cat models.CourseCategory) string {
 	if strings.TrimSpace(cat.Name) == "" {
-		return "Nama kategori wajib diisi"
+		return "Isi nama kategori."
 	}
 	if len([]rune(cat.Name)) > categoryNameLimit {
-		return "Nama kategori terlalu panjang"
+		return "Nama kategori paling banyak 64 karakter."
 	}
 	if len([]rune(cat.NameEn)) > categoryNameLimit {
-		return "Nama kategori (Inggris) terlalu panjang"
+		return "Nama kategori (Inggris) paling banyak 64 karakter."
 	}
 	if len([]rune(cat.Tagline)) > categoryTaglineLimit ||
 		len([]rune(cat.TaglineEn)) > categoryTaglineLimit {
-		return "Tagline terlalu panjang"
+		return "Tagline paling banyak 160 karakter."
 	}
 	if cat.Icon != "" && !allowedCategoryIcons[cat.Icon] {
-		return "Ikon tidak dikenal"
+		return "Ikon tidak dikenal. Pilih ikon dari daftar."
 	}
 	// Rejected rather than normalized: a typo'd unit silently becoming 'jam'
 	// is how a meetings-based course ends up billing by the clock.
 	if cat.QuotaUnit != models.QuotaUnitHours && cat.QuotaUnit != models.QuotaUnitMeetings {
-		return "Satuan kuota harus 'jam' atau 'pertemuan'"
+		return "Pilih satuan kuota: jam atau pertemuan."
 	}
 	// Only an hours-based category converts meetings into hours. Zero would
 	// sell a course that grants no quota at all; the ceiling catches a typo
 	// such as 60 (minutes) before it hands every new student 60x the hours.
 	if cat.QuotaUnit == models.QuotaUnitHours &&
 		(cat.HoursPerMeeting <= 0 || cat.HoursPerMeeting > maxHoursPerMeeting) {
-		return "Jam per pertemuan harus antara 0 dan 12"
+		return "Jam per pertemuan harus lebih dari 0 dan paling banyak 12."
 	}
 	return ""
 }
@@ -157,7 +157,7 @@ func validateCourseCategory(cat models.CourseCategory) string {
 func ListCourseCategories(c *gin.Context) {
 	cats := make([]models.CourseCategory, 0)
 	if err := database.DB.Order("sort_order, name").Find(&cats).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil kategori"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kategori tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, cats)
@@ -166,7 +166,7 @@ func ListCourseCategories(c *gin.Context) {
 func CreateCourseCategory(c *gin.Context) {
 	var cat models.CourseCategory
 	if err := c.ShouldBindJSON(&cat); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	cat.ID = 0
@@ -189,11 +189,11 @@ func CreateCourseCategory(c *gin.Context) {
 	var existing int64
 	database.DB.Model(&models.CourseCategory{}).Where("name = ?", cat.Name).Count(&existing)
 	if existing > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Kategori dengan nama itu sudah ada"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Kategori dengan nama ini sudah ada. Pakai nama lain."})
 		return
 	}
 	if err := database.DB.Create(&cat).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan kategori"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kategori belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusCreated, cat)
@@ -204,24 +204,24 @@ func CreateCourseCategory(c *gin.Context) {
 func UpdateCourseCategory(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kategori tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	var current models.CourseCategory
 	if err := database.DB.Where("id = ?", id).Limit(1).Find(&current).Error; err != nil || current.ID == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kategori tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kategori tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	raw, err := c.GetRawData()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": requestUnreadableText})
 		return
 	}
 	var input models.CourseCategory
 	if err := json.Unmarshal(raw, &input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	var sent map[string]json.RawMessage
@@ -252,14 +252,14 @@ func UpdateCourseCategory(c *gin.Context) {
 	if input.QuotaUnit != current.QuotaUnit {
 		enrolled, err := activeStudentsInCategory(current.Name)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa murid aktif"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Murid aktif di kategori ini tidak bisa diperiksa saat ini. Coba lagi sebentar lagi."})
 			return
 		}
 		if enrolled > 0 {
 			c.JSON(http.StatusConflict, gin.H{
 				"error": "Satuan kuota tidak bisa diubah selama masih ada murid aktif di kategori ini. " +
-					"Satuan menentukan arti sisa kuota mereka, jadi mengubahnya akan membuat angka " +
-					"sisa kuota salah tanpa bisa dikembalikan.",
+					"Satuan menentukan arti sisa kuota mereka, jadi mengubahnya akan membuat sisa " +
+					"kuota mereka salah dan tidak bisa dikembalikan.",
 			})
 			return
 		}
@@ -270,7 +270,7 @@ func UpdateCourseCategory(c *gin.Context) {
 		database.DB.Model(&models.CourseCategory{}).
 			Where("name = ? AND id <> ?", input.Name, current.ID).Count(&clash)
 		if clash > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": "Kategori dengan nama itu sudah ada"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Kategori dengan nama ini sudah ada. Pakai nama lain."})
 			return
 		}
 	}
@@ -311,7 +311,7 @@ func UpdateCourseCategory(c *gin.Context) {
 		return rerenderCategoryDurations(tx, input.Name, input.QuotaUnit, input.HoursPerMeeting)
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan kategori"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kategori belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -369,30 +369,30 @@ func keepUnsentCategoryFields(input *models.CourseCategory, current models.Cours
 func DeleteCourseCategory(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kategori tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var cat models.CourseCategory
 	if err := database.DB.Where("id = ?", id).Limit(1).Find(&cat).Error; err != nil || cat.ID == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kategori tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kategori tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	var courses int64
 	if err := database.DB.Model(&models.Course{}).Where("category = ?", cat.Name).
 		Count(&courses).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa kursus"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kursus di kategori ini tidak bisa diperiksa saat ini. Coba lagi sebentar lagi."})
 		return
 	}
 	if courses > 0 {
 		c.JSON(http.StatusConflict, gin.H{
-			"error": "Masih ada kursus pada kategori ini. Pindahkan atau hapus kursusnya dulu, " +
-				"atau nonaktifkan kategori agar tidak tampil di landing page.",
+			"error": "Masih ada kursus di kategori ini. Pindahkan atau hapus kursusnya dulu. Agar kategori " +
+				"tidak tampil, hapus centang \"Tampilkan kategori ini di landing page\".",
 		})
 		return
 	}
 	if err := database.DB.Delete(&models.CourseCategory{}, cat.ID).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus kategori"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kategori belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 	c.Status(http.StatusNoContent)

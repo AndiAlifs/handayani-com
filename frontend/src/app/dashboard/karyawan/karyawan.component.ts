@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { BUSINESS_TIME_ZONE } from '../../core/utils/business-time';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -133,7 +134,7 @@ export class KaryawanComponent implements OnInit {
         const hours = Number(r?.setting_value);
         this.loginHours = Number.isFinite(hours) && hours > 0 ? hours : null;
       },
-      error: e => this.loginHoursError.set(e?.error?.error || 'Gagal memuat durasi login.'),
+      error: e => this.loginHoursError.set(e?.error?.error || 'Durasi login tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -142,7 +143,7 @@ export class KaryawanComponent implements OnInit {
     const hours = Number(this.loginHours);
     // The gateway's own bounds (UpdateSessionDuration).
     if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
-      this.loginHoursError.set('Durasi login harus bilangan bulat 1–168 jam.');
+      this.loginHoursError.set('Isi durasi login dengan angka bulat dari 1 sampai 168 jam.');
       return;
     }
     this.savingLoginHours.set(true);
@@ -155,7 +156,7 @@ export class KaryawanComponent implements OnInit {
       },
       error: e => {
         this.savingLoginHours.set(false);
-        this.loginHoursError.set(e?.error?.error || 'Gagal menyimpan durasi login.');
+        this.loginHoursError.set(e?.error?.error || 'Durasi login belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
@@ -169,7 +170,7 @@ export class KaryawanComponent implements OnInit {
       },
       error: e => {
         this.loading.set(false);
-        this.error.set(e?.error?.error || 'Gagal memuat daftar karyawan.');
+        this.error.set(e?.error?.error || 'Daftar karyawan tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
       },
     });
   }
@@ -179,7 +180,7 @@ export class KaryawanComponent implements OnInit {
   loadOffices(): void {
     this.api.getAllOffices().subscribe({
       next: r => this.offices.set(r?.data ?? []),
-      error: e => this.error.set(e?.error?.error || 'Gagal memuat daftar kantor.'),
+      error: e => this.error.set(e?.error?.error || 'Daftar kantor tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.'),
     });
   }
 
@@ -283,7 +284,7 @@ export class KaryawanComponent implements OnInit {
       },
       error: e => {
         this.saving.set(false);
-        this.formError.set(e?.error?.error || 'Gagal menyimpan karyawan.');
+        this.formError.set(e?.error?.error || 'Data karyawan belum tersimpan. Periksa isiannya, lalu coba lagi.');
       },
     });
   }
@@ -306,7 +307,7 @@ export class KaryawanComponent implements OnInit {
     const name = this.displayName(u);
     const message = u.role === 'instructor'
       ? `Hapus instruktur ${name}?\n\nProfil, jadwal, serta riwayat absensi dan cutinya ikut terhapus. ` +
-        `Instruktur yang masih atau pernah memegang murid tidak bisa dihapus.`
+        `Instruktur yang masih atau pernah memegang murid tidak bisa dihapus. Tindakan ini tidak bisa dibatalkan.`
       : `Hapus ${name}?\n\nRiwayat absensi dan cutinya ikut terhapus. Tindakan ini tidak bisa dibatalkan.`;
     if (!confirm(message)) return;
 
@@ -323,7 +324,7 @@ export class KaryawanComponent implements OnInit {
       },
       error: e => {
         this.busyId.set(null);
-        this.error.set(e?.error?.error || 'Gagal menghapus karyawan.');
+        this.error.set(e?.error?.error || 'Akun karyawan belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
@@ -348,7 +349,7 @@ export class KaryawanComponent implements OnInit {
     if (!value) return '—';
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE });
   }
 
   // ── Internals ────────────────────────────────
@@ -395,9 +396,9 @@ export class KaryawanComponent implements OnInit {
     // so clearing it saved nothing and the old name came back.
     if (this.editing() && !f.full_name.trim()) return 'Nama lengkap wajib diisi.';
     if (/\s/.test(f.username.trim())) return 'Username tidak boleh mengandung spasi.';
-    if (!this.editing() && !f.password) return 'Password wajib diisi untuk akun baru.';
+    if (!this.editing() && !f.password) return 'Kata sandi wajib diisi untuk akun baru.';
     if (f.password && f.password.length < MIN_PASSWORD) {
-      return `Password minimal ${MIN_PASSWORD} karakter.`;
+      return `Kata sandi minimal ${MIN_PASSWORD} karakter.`;
     }
     if (!this.roleOptions().includes(f.role)) return 'Pilih peran.';
     return '';

@@ -101,12 +101,12 @@ describe('SesiMuridComponent', () => {
       setup({ active: of({ data: { id: 9, student_id: 7, check_in_time: checkIn, student: { name: 'Budi' } } }) });
       expect(component.view()).toBe('active');
       expect(component.active().id).toBe(9);
-      expect(component.elapsed()).toBe('1j 45m');
+      expect(component.elapsed()).toBe('1 jam 45 menit');
       expect(q('.active h2')!.textContent).toContain('Budi');
-      expect(q('.active .elapsed')!.textContent).toContain('1j 45m');
+      expect(q('.active .elapsed')!.textContent).toContain('1 jam 45 menit');
 
       tick(30 * 60_000);
-      expect(component.elapsed()).toBe('2j 15m');
+      expect(component.elapsed()).toBe('2 jam 15 menit');
 
       fixture.destroy();
       // The interval is cleared on destroy, so nothing is left running.
@@ -388,11 +388,50 @@ describe('SesiMuridComponent', () => {
       });
       expect(component.view()).toBe('active');
       expect(component.active().id).toBe(11);
-      expect(component.elapsed()).toBe('0j 5m');
+      expect(component.elapsed()).toBe('5 menit');
       fixture.detectChanges();
       expect(q('.active h2')!.textContent).toContain('Budi');
       fixture.destroy();
     }));
+
+    // The location lookup can take 8 s; a second tap used to send a second
+    // start, whose 409 then sat over the lesson the first one opened.
+    it('ignores a second tap while the first start is in flight, and clears old errors on success', () => {
+      let answer!: PositionCallback;
+      const geo = spyOn(navigator.geolocation, 'getCurrentPosition').and.callFake((ok: PositionCallback) => { answer = ok; });
+      const start = new Subject<any>();
+      api.insStartSession.and.returnValue(start);
+      component.scan.set(scanPreview());
+      component.scan.set(scanPreview());
+      component.view.set('confirm');
+      component.error.set('stale error');
+
+      component.confirmStart();
+      expect(component.starting()).toBeTrue();
+      expect(component.error()).toBe('');
+      fixture.detectChanges();
+      expect((q('.primary') as HTMLButtonElement).disabled).toBeTrue();
+      component.confirmStart();
+      expect(geo).toHaveBeenCalledTimes(1);
+
+      answer({ coords: { latitude: 1, longitude: 2 } } as GeolocationPosition);
+      component.confirmStart();
+      expect(api.insStartSession).toHaveBeenCalledTimes(1);
+
+      start.next({ data: { id: 11 } });
+      expect(component.starting()).toBeFalse();
+      expect(component.view()).toBe('active');
+      fixture.destroy();
+    });
+
+    it('re-enables Mulai after a failed start', () => {
+      spyOnProperty(navigator, 'geolocation', 'get').and.returnValue(undefined as any);
+      api.insStartSession.and.returnValue(throwError(() => ({ status: 409, error: { error: 'Masih ada sesi aktif' } })));
+      component.scan.set(scanPreview());
+      component.confirmStart();
+      expect(component.starting()).toBeFalse();
+      expect(component.error()).toBe('Masih ada sesi aktif');
+    });
 
     // A denied location prompt must not block the lesson.
     it('falls back to 0/0 when location is denied', () => {

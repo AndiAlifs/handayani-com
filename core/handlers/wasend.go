@@ -32,7 +32,7 @@ import (
 // ErrWANotConfigured is returned when no WAHA client is wired up. Callers that
 // treat delivery as best-effort (student link, welcome) can ignore it; the log
 // row still records the attempt as failed.
-var ErrWANotConfigured = errors.New("WhatsApp (WAHA) belum dikonfigurasi")
+var ErrWANotConfigured = errors.New("WhatsApp (WAHA) belum diatur")
 
 // Message log contexts. Kept as constants so a typo cannot invent a context
 // the UI filter does not offer.
@@ -182,7 +182,7 @@ func newOutboundLog(chatID, content, context string, refID *uint) models.WhatsAp
 // automated messages. Callers treat it like any other send failure; the log row
 // records the suppression so a message that was deliberately NOT sent is as
 // visible as one that was.
-var ErrOptedOut = errors.New("nomor ini telah berhenti berlangganan notifikasi")
+var ErrOptedOut = errors.New("nomor ini sudah berhenti berlangganan notifikasi")
 
 // honoursOptOut decides whether an opt-out suppresses this context.
 //

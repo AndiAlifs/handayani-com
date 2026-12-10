@@ -96,13 +96,13 @@ def _refuse_changed_session(db: Connection, session_id: int) -> None:
     so the write found nothing it was still allowed to update."""
     row = _fetch_one(db, session_id)
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi.")
     if row["status"] == "cancelled":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Sesi ini dibatalkan. Ubah statusnya dulu sebelum menambah catatan.",
         )
-    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your session")
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sesi ini milik instruktur lain. Anda hanya bisa menganalisis sesi Anda sendiri.")
 
 
 @router.post("/{session_id}/analyze", response_model=Session)
@@ -116,17 +116,20 @@ def analyze_session(session_id: int, body: AnalyzeRequest, db: Connection = Depe
     if len(notes) > NOTES_MAX:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Catatan sesi paling banyak {NOTES_MAX} karakter.",
+            detail=(
+                f"Catatan sesi paling banyak {NOTES_MAX:,} karakter.".replace(",", ".")
+                + " Persingkat catatannya, lalu coba lagi."
+            ),
         )
     row = _fetch_one(db, session_id)
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi.")
     # An instructor analyzes only their own sessions. Every other session write
     # in the gateway is manager-only, and this one replaces the notes and the
     # status, so without the check any instructor could overwrite a
     # colleague's session from the shared list.
     if user.role == "instructor" and row["instructorId"] != user.userId:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your session")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sesi ini milik instruktur lain. Anda hanya bisa menganalisis sesi Anda sendiri.")
     # Analyzing marks the session completed, which turned a cancelled lesson
     # into a taught one. A manager reopens it in the gateway first.
     if row["status"] == "cancelled":

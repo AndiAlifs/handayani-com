@@ -3,13 +3,13 @@
     <div>
       <h1 class="page-title">Persetujuan</h1>
       <p class="page-subtitle">
-        Pengajuan cuti dan absensi lama yang masih menunggu keputusan Anda
+        Pengajuan cuti dan absensi lama yang menunggu keputusan Anda.
       </p>
     </div>
     <div class="header-actions">
       <button type="button" class="btn-secondary" (click)="reload()"
               [disabled]="loadingClockIns() || loadingLeaves()">
-        {{ loadingClockIns() || loadingLeaves() ? 'Memuat…' : 'Muat Ulang' }}
+        {{ loadingClockIns() || loadingLeaves() ? 'Memuat…' : 'Muat ulang' }}
       </button>
     </div>
   </header>
@@ -31,9 +31,9 @@
 
   @if (tab() === 'clockin') {
     <p class="text-muted section-note">
-      Clock-in sekarang langsung tercatat, di dalam maupun di luar radius kantor — yang di luar
-      radius bisa ditinjau di Laporan Absensi. Di sini hanya absensi lama yang masih berstatus
-      menunggu. Periksa lokasinya di peta sebelum memutuskan.
+      Absen masuk kini langsung tercatat, di dalam maupun di luar radius kantor. Absen di luar
+      radius bisa Anda tinjau di Laporan absensi. Di sini hanya ada absensi lama yang masih
+      menunggu keputusan. Periksa lokasinya di peta sebelum memutuskan.
     </p>
     <div class="data-table-container glass-card">
       <div class="table-responsive">
@@ -41,8 +41,8 @@
           <thead>
             <tr>
               <th class="name-col">Pegawai</th>
-              <th>Waktu Clock-In</th>
-              <th class="num">Jarak dari Kantor</th>
+              <th>Waktu absen masuk</th>
+              <th class="num">Jarak dari kantor</th>
               <th>Lokasi</th>
               <th>Ketepatan</th>
               <th class="text-right">Aksi</th>
@@ -65,7 +65,7 @@
                 </td>
                 <td>
                   @if (row.is_late) {
-                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} mnt</span>
+                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} menit</span>
                   } @else {
                     <span class="status-pill is-ok">Tepat waktu</span>
                   }
@@ -120,7 +120,7 @@
                 </td>
                 <td>
                   {{ dateText(row.start_date) }}
-                  @if (leaveDays(row) > 1) { <span class="sub-line">s.d. {{ dateText(row.end_date) }}</span> }
+                  @if (leaveDays(row) > 1) { <span class="sub-line">sampai {{ dateText(row.end_date) }}</span> }
                 </td>
                 <td class="num">{{ leaveDays(row) }} hari</td>
                 <td class="reason-cell">{{ row.reason || '—' }}</td>

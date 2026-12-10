@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { oversizeFiles, oversizeMessage, uploadErrorText } from '../../core/utils/upload-limit';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { switchMap, of } from 'rxjs';
@@ -47,9 +48,12 @@ export class KursusComponent implements OnInit {
 
   ngOnInit() {
     this.loadCourses();
-    this.api.getCourseCategories().subscribe({
+    // ForAdmin: no mock fallback. The chosen category is written into the
+    // course, and the bundled sample would offer categories (and quota rates)
+    // that do not exist.
+    this.api.getCourseCategoriesForAdmin().subscribe({
       next: list => this.categories.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat kategori kursus.'),
+      error: () => this.loadError.set('Gagal memuat kategori kursus. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -62,7 +66,7 @@ export class KursusComponent implements OnInit {
       },
       error: () => {
         this.loading.set(false);
-        this.loadError.set('Gagal memuat daftar kursus.');
+        this.loadError.set('Gagal memuat daftar kursus. Muat ulang halaman untuk mencoba lagi.');
       },
     });
   }
@@ -95,8 +99,8 @@ export class KursusComponent implements OnInit {
     const rate = formatHours(hoursPerMeetingOf(cat), 'id');
     const hours = quotaForMeetings(Number(this.formData.durationValue), cat);
     const worth = hours > 0
-      ? `= ${formatHours(hours, 'id')} jam kuota (@ ${rate} jam per pertemuan).`
-      : `Setiap pertemuan = ${rate} jam kuota.`;
+      ? `Setara ${formatHours(hours, 'id')} jam kuota (${rate} jam per pertemuan).`
+      : `Setiap pertemuan setara ${rate} jam kuota.`;
     return `${worth} Kuota murid dihitung per jam dan dipotong sesuai lama sesi.`;
   }
 
@@ -146,6 +150,16 @@ export class KursusComponent implements OnInit {
   onImageSelected(event: Event) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0] ?? null;
+    const tooBig = file ? oversizeFiles([file]) : [];
+    if (tooBig.length) {
+      // Refused on the spot: otherwise the course saved, the whole image
+      // uploaded, and only then did the gateway (or nginx's 413) say no.
+      input.value = '';
+      this.clearPendingImage();
+      this.error.set(oversizeMessage(tooBig));
+      return;
+    }
+    this.error.set('');
     this.pendingImage = file;
     this.pendingImageName = file?.name ?? '';
   }
@@ -193,16 +207,18 @@ export class KursusComponent implements OnInit {
           // The course itself may well have saved and only the image failed,
           // so the list is refreshed either way rather than left stale.
           this.loadCourses();
-          this.error.set(e?.error?.error || 'Gagal menyimpan kursus. Coba lagi.');
+          this.error.set(uploadErrorText(e, 'Kursus belum tersimpan. Periksa koneksi Anda, lalu coba lagi.'));
         },
       });
   }
 
   deleteCourse(id: number) {
-    if (!confirm('Apakah Anda yakin ingin menghapus kursus ini?')) return;
+    const name = this.courses().find(c => c.id === id)?.specifics;
+    const label = name ? `kursus "${name}"` : 'kursus ini';
+    if (!confirm(`Hapus ${label}? Kursus ini hilang dari katalog dan landing page, dan tidak bisa dikembalikan.`)) return;
     this.api.deleteCourse(id).subscribe({
       next: () => this.courses.update(list => list.filter(c => c.id !== id)),
-      error: (e) => this.loadError.set(e?.error?.error || 'Gagal menghapus kursus.'),
+      error: (e) => this.loadError.set(e?.error?.error || 'Kursus belum terhapus. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 }

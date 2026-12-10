@@ -81,7 +81,7 @@ func TestPass37FailedCourseLookupIsNotAMissingCourse(t *testing.T) {
 	// without the injected failure.
 	setupLeadDB(t)
 	status, res = postLead(t, `{"name":"Siti Aminah","whatsapp":"081234567890","courseId":999}`)
-	if status != http.StatusBadRequest || res.Error != "Kursus tidak ditemukan." {
+	if status != http.StatusBadRequest || res.Error != "Kursus ini tidak ditemukan. Muat ulang halaman, lalu pilih kursus lagi." {
 		t.Fatalf("missing course: status = %d, error = %q", status, res.Error)
 	}
 }

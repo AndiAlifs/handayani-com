@@ -2,12 +2,12 @@
   <header class="page-header">
     <div>
       <h1 class="page-title">Mekanisme SIM</h1>
-      <p class="page-subtitle">Kelola langkah dan biaya pembuatan SIM A & C</p>
+      <p class="page-subtitle">Kelola langkah dan biaya pembuatan SIM A dan SIM C</p>
     </div>
     <div class="header-actions">
       <button class="btn-primary" (click)="openAddModal()">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Tambah Langkah Baru</span>
+        <span>Tambah langkah</span>
       </button>
     </div>
   </header>
@@ -21,7 +21,7 @@
           <tr>
             <th>Urutan</th>
             <th>Persyaratan</th>
-            <th>Instansi Terkait</th>
+            <th>Instansi terkait</th>
             <th>Biaya</th>
             <th>Keterangan</th>
             <th class="text-right">Aksi</th>
@@ -38,9 +38,9 @@
               <td>
                 <span class="price-badge" [class.free]="mech.cost === 0">{{ formatPrice(mech.cost) }}</span>
               </td>
-              <td class="text-muted">{{ mech.notes || '-' }}</td>
+              <td class="text-muted">{{ mech.notes || '—' }}</td>
               <td class="actions-cell text-right">
-                <button class="btn-icon edit" (click)="openEditModal(mech)" aria-label="Edit">
+                <button class="btn-icon edit" (click)="openEditModal(mech)" aria-label="Ubah">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                 </button>
                 <button class="btn-icon delete" (click)="deleteMechanism(mech.id)" aria-label="Hapus">
@@ -59,7 +59,7 @@
     <div class="modal-overlay" (click)="closeModal()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">{{ editingMechanism ? 'Edit Langkah' : 'Tambah Langkah Baru' }}</h2>
+          <h2 class="modal-title">{{ editingMechanism ? 'Ubah langkah' : 'Tambah langkah' }}</h2>
           <button class="close-btn" (click)="closeModal()">&times;</button>
         </div>
 
@@ -68,12 +68,12 @@
             @if (error) { <p class="form-error">{{ error }}</p> }
             <div class="form-grid">
               <div class="form-group full-width">
-                <label class="form-label">Nama Persyaratan</label>
-                <input type="text" class="form-input" name="requirementName" [(ngModel)]="formData.requirementName" required maxlength="128" placeholder="Misal: Surat Keterangan Sehat">
+                <label class="form-label">Nama persyaratan</label>
+                <input type="text" class="form-input" name="requirementName" [(ngModel)]="formData.requirementName" required maxlength="128" placeholder="Misalnya: Surat keterangan sehat">
               </div>
               <div class="form-group">
-                <label class="form-label">Instansi Terkait</label>
-                <input type="text" class="form-input" name="issuingBody" [(ngModel)]="formData.issuingBody" required maxlength="128" placeholder="Misal: Puskesmas / RS">
+                <label class="form-label">Instansi terkait</label>
+                <input type="text" class="form-input" name="issuingBody" [(ngModel)]="formData.issuingBody" required maxlength="128" placeholder="Misalnya: Puskesmas atau rumah sakit">
               </div>
               <div class="form-group">
                 <label class="form-label">Biaya (Rp)</label>
@@ -81,14 +81,14 @@
               </div>
               <div class="form-group full-width">
                 <label class="form-label">Keterangan</label>
-                <input type="text" class="form-input" name="notes" [(ngModel)]="formData.notes" maxlength="255" placeholder="Misal: Berlaku 1 bulan sejak diterbitkan">
+                <input type="text" class="form-input" name="notes" [(ngModel)]="formData.notes" maxlength="255" placeholder="Misalnya: Berlaku 1 bulan sejak diterbitkan">
               </div>
             </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn-secondary" (click)="closeModal()">Batal</button>
             <button type="submit" class="btn-primary" [disabled]="!mechForm.form.valid || saving">
-              {{ saving ? 'Menyimpan…' : 'Simpan Data' }}
+              {{ saving ? 'Menyimpan…' : 'Simpan langkah' }}
             </button>
           </div>
         </form>

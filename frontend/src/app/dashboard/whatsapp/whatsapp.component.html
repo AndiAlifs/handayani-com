@@ -9,10 +9,10 @@
   <!-- Connection status -->
   <section class="wa-card">
     <div class="wa-card-head">
-      <h2>Status Koneksi</h2>
+      <h2>Status koneksi</h2>
       <div class="wa-head-right">
-        <span class="wa-live" [class.on]="live" [title]="live ? 'Status diperbarui otomatis' : 'Aliran status terputus — gunakan Refresh'">
-          {{ live ? 'LIVE' : 'OFFLINE' }}
+        <span class="wa-live" [class.on]="live" [title]="live ? 'Status diperbarui otomatis' : 'Pembaruan status terputus dan sedang disambungkan lagi secara otomatis'">
+          {{ live ? 'Daring' : 'Luring' }}
         </span>
         <span class="wa-badge" [ngClass]="badge().cls">{{ badge().label }}</span>
       </div>
@@ -27,27 +27,28 @@
         <span class="wa-value">{{ status?.sessionName || 'default' }}</span>
       </div>
       <div class="wa-field">
-        <span class="wa-label">Sinkron Terakhir</span>
-        <span class="wa-value">{{ status?.lastSyncedAt ? (status!.lastSyncedAt | date:'short') : '—' }}</span>
+        <span class="wa-label">Sinkron terakhir</span>
+        <span class="wa-value">{{ status?.lastSyncedAt ? idDateTime(status!.lastSyncedAt) : '—' }}</span>
       </div>
     </div>
     <div class="wa-actions">
-      <button class="wa-btn" (click)="start()" [disabled]="busy">Start</button>
-      <button class="wa-btn" (click)="restart()" [disabled]="busy">Restart</button>
-      <button class="wa-btn" (click)="stop()" [disabled]="busy">Stop</button>
-      <button class="wa-btn danger" (click)="logout()" [disabled]="busy">Logout</button>
-      <button class="wa-btn ghost" (click)="loadStatus()" [disabled]="busy">Refresh</button>
+      <button class="wa-btn" (click)="start()" [disabled]="busy">Mulai</button>
+      <button class="wa-btn" (click)="restart()" [disabled]="busy">Mulai ulang</button>
+      <button class="wa-btn" (click)="stop()" [disabled]="busy">Hentikan</button>
+      <button class="wa-btn danger" (click)="logout()" [disabled]="busy">Keluar</button>
+      <button class="wa-btn ghost" (click)="refresh()" [disabled]="busy">Muat ulang</button>
     </div>
     @if (actionError) { <p class="wa-notice error">{{ actionError }}</p> }
+    @if (statusError) { <p class="wa-notice error">{{ statusError }}</p> }
   </section>
 
   <!-- QR pairing -->
   @if (status?.status === 'SCAN_QR_CODE') {
     <section class="wa-card wa-qr">
-      <h2>Scan QR Code</h2>
-      <p class="wa-sub">Buka WhatsApp di ponsel bisnis → Perangkat Tertaut → Tautkan Perangkat.</p>
+      <h2>Pindai kode QR</h2>
+      <p class="wa-sub">Di ponsel bisnis, buka WhatsApp, pilih Perangkat tertaut, lalu Tautkan perangkat.</p>
       @if (qrUrl) {
-        <img class="wa-qr-img" [src]="qrUrl" alt="QR Code WhatsApp" />
+        <img class="wa-qr-img" [src]="qrUrl" alt="Kode QR WhatsApp" />
       } @else {
         <p class="wa-muted">Memuat QR…</p>
       }
@@ -57,14 +58,14 @@
   <!-- Connection settings -->
   <section class="wa-card">
     <div class="wa-card-head">
-      <h2>Pengaturan Koneksi</h2>
+      <h2>Pengaturan koneksi</h2>
       <button class="wa-btn ghost" (click)="showSettings = !showSettings">
         {{ showSettings ? 'Tutup' : 'Ubah' }}
       </button>
     </div>
     <p class="wa-sub">
-      Alamat server WAHA yang dihubungi gateway. Nilai kosong memakai pengaturan environment
-      (docker compose / .env). Kunci di sini harus sama dengan yang dipakai server WAHA.
+      Alamat server WAHA yang dihubungi gateway. Kolom yang kosong memakai pengaturan environment
+      (docker compose atau .env). Kunci di sini harus sama dengan kunci di server WAHA.
     </p>
 
     @if (showSettings) {
@@ -80,7 +81,7 @@
 
         <label class="wa-set-row">
           <span class="wa-label">
-            Nama Sesi
+            Nama sesi
             @if (config) { <em class="wa-src" [ngClass]="config.source.sessionName">{{ config.source.sessionName }}</em> }
           </span>
           <input class="wa-input" type="text" [(ngModel)]="form.sessionName"
@@ -89,7 +90,7 @@
 
         <label class="wa-set-row">
           <span class="wa-label">
-            API Key
+            Kunci API
             @if (config) { <em class="wa-src" [ngClass]="config.source.apiKey">{{ config.source.apiKey }}</em> }
           </span>
           <input class="wa-input" type="password" autocomplete="new-password" [(ngModel)]="form.apiKey"
@@ -98,7 +99,7 @@
 
         <label class="wa-set-row">
           <span class="wa-label">
-            HMAC Key (webhook)
+            Kunci HMAC (webhook)
             @if (config) { <em class="wa-src" [ngClass]="config.source.hmacKey">{{ config.source.hmacKey }}</em> }
           </span>
           <input class="wa-input" type="password" autocomplete="new-password" [(ngModel)]="form.hmacKey"
@@ -106,19 +107,19 @@
         </label>
 
         <p class="wa-muted wa-hint">
-          Kunci tidak pernah dikirim kembali ke browser. Untuk menghapus kunci tersimpan,
-          gunakan “Reset ke Environment”.
+          Kunci tidak pernah dikirim kembali ke browser. Untuk menghapus kunci yang tersimpan,
+          pilih Kembalikan ke environment.
         </p>
 
         <div class="wa-actions">
           <button class="wa-btn ghost" (click)="testConfig()" [disabled]="testingConfig || savingConfig">
-            {{ testingConfig ? 'Menguji…' : 'Tes Koneksi' }}
+            {{ testingConfig ? 'Menguji…' : 'Uji koneksi' }}
           </button>
           <button class="wa-btn" (click)="saveConfig()" [disabled]="savingConfig || testingConfig">
             {{ savingConfig ? 'Menyimpan…' : 'Simpan' }}
           </button>
           <button class="wa-btn danger" (click)="resetConfig()" [disabled]="savingConfig || testingConfig">
-            Reset ke Environment
+            Kembalikan ke environment
           </button>
         </div>
       </div>
@@ -130,7 +131,7 @@
 
   <!-- Send test -->
   <section class="wa-card">
-    <h2>Kirim Pesan Tes</h2>
+    <h2>Kirim pesan tes</h2>
     <div class="wa-form">
       <input class="wa-input" type="text" [(ngModel)]="testPhone" placeholder="08xxxxxxxxxx" />
       <input class="wa-input grow" type="text" [(ngModel)]="testText" placeholder="Isi pesan…" />
@@ -144,9 +145,9 @@
   <!-- Message log -->
   <section class="wa-card">
     <div class="wa-card-head">
-      <h2>Riwayat Pesan</h2>
+      <h2>Riwayat pesan</h2>
       @if (hasActiveFilter()) {
-        <button class="wa-btn ghost" (click)="clearFilters()">Hapus Filter</button>
+        <button class="wa-btn ghost" (click)="clearFilters()">Hapus filter</button>
       }
     </div>
 
@@ -163,17 +164,11 @@
       <select class="wa-input" [(ngModel)]="filter.status" (ngModelChange)="onFilterPicked()" aria-label="Status">
         <option value="">Semua status</option>
         <!-- Not gone out yet: waiting for the send policy, or suppressed by an opt-out. -->
-        <option value="queued">queued</option>
-        <option value="blocked">blocked</option>
-        <option value="pending">pending</option>
-        <option value="sent">sent</option>
-        <option value="delivered">delivered</option>
-        <option value="read">read</option>
-        <option value="failed">failed</option>
+        @for (s of statuses; track s) { <option [value]="s">{{ statusLabel(s) }}</option> }
       </select>
       <select class="wa-input" [(ngModel)]="filter.context" (ngModelChange)="onFilterPicked()" aria-label="Konteks">
         <option value="">Semua konteks</option>
-        @for (ctx of contexts; track ctx) { <option [value]="ctx">{{ ctx }}</option> }
+        @for (ctx of contexts; track ctx) { <option [value]="ctx">{{ contextLabel(ctx) }}</option> }
       </select>
       <select class="wa-input" [(ngModel)]="filter.contactType" (ngModelChange)="onFilterPicked()"
               aria-label="Penerima">
@@ -191,7 +186,7 @@
     @if (logError) { <p class="wa-notice error">{{ logError }}</p> }
     @if (messages.length === 0) {
       @if (!logError) {
-        <p class="wa-muted">{{ hasActiveFilter() ? 'Tidak ada pesan yang cocok.' : 'Belum ada pesan.' }}</p>
+        <p class="wa-muted">{{ hasActiveFilter() ? 'Tidak ada pesan yang cocok dengan filter ini.' : 'Belum ada pesan. Pesan masuk dan keluar akan tampil di sini.' }}</p>
       }
     } @else {
       <table class="wa-table">
@@ -201,7 +196,7 @@
         <tbody>
           @for (m of messages; track m.id) {
             <tr [class.has-error]="!!m.errorDetail" (click)="toggleError(m)"
-                [title]="m.errorDetail ? 'Klik untuk melihat penyebab kegagalan' : ''">
+                [title]="m.errorDetail ? 'Klik untuk melihat penyebab pesan gagal' : ''">
               <td>{{ m.direction === 'outbound' ? '↗' : '↘' }}</td>
               <td class="wa-contact">
                 @if (m.contactName) {
@@ -215,9 +210,9 @@
               </td>
               <td>{{ m.phoneNumber }}</td>
               <td class="wa-content">{{ m.content }}</td>
-              <td><span class="wa-pill" [ngClass]="m.status">{{ m.status }}</span></td>
-              <td>{{ m.context }}</td>
-              <td>{{ m.createdAt | date:'short' }}</td>
+              <td><span class="wa-pill" [ngClass]="m.status">{{ statusLabel(m.status) }}</span></td>
+              <td>{{ contextLabel(m.context) }}</td>
+              <td>{{ idDateTime(m.createdAt) }}</td>
             </tr>
             @if (expandedId === m.id && m.errorDetail) {
               <tr class="wa-errrow">
@@ -231,7 +226,7 @@
       @if (hasMore) {
         <div class="wa-actions wa-more">
           <button class="wa-btn ghost" (click)="loadMore()" [disabled]="loadingMore">
-            {{ loadingMore ? 'Memuat…' : 'Muat Lebih Banyak' }}
+            {{ loadingMore ? 'Memuat…' : 'Muat lebih banyak' }}
           </button>
         </div>
       }

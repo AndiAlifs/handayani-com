@@ -9,11 +9,11 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Riwayat Absensi</h1>
+      <h1 class="page-title">Riwayat absensi</h1>
       <p class="page-subtitle">
-        Seluruh rekaman clock-in dan clock-out Anda.
+        Semua catatan absen masuk dan pulang Anda.
         @if (!isLoading() && records().length) {
-          Total {{ total() }} rekaman.
+          Total {{ total() }} catatan.
         }
       </p>
     </div>
@@ -28,9 +28,9 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th class="name-col">Tanggal &amp; Clock-In</th>
-            <th>Clock-Out</th>
-            <th class="num">Jam Kerja</th>
+            <th class="name-col">Tanggal dan jam masuk</th>
+            <th>Jam pulang</th>
+            <th class="num">Jam kerja</th>
             <th>Kantor</th>
             <th class="num">Jarak</th>
             <th>Keterlambatan</th>
@@ -51,7 +51,7 @@
                 @if (rec.clock_out_time) {
                   {{ formatTime(rec.clock_out_time) }}
                 } @else {
-                  <span class="text-muted">Belum clock-out</span>
+                  <span class="text-muted">Belum absen pulang</span>
                 }
               </td>
               <td class="num">
@@ -81,21 +81,21 @@
                 } @else if (!rec.approved_office) {
                   <span class="text-muted">—</span>
                 } @else if (rec.is_late) {
-                  <span class="status-pill is-danger">Terlambat {{ rec.minutes_late }} mnt</span>
+                  <span class="status-pill is-danger">Terlambat {{ rec.minutes_late }} menit</span>
                 } @else {
                   <span class="status-pill is-ok">Tepat waktu</span>
                 }
               </td>
               <td>
                 <button type="button" class="btn-secondary"
-                        (click)="viewLocation(rec.latitude, rec.longitude)">Lihat Peta</button>
+                        (click)="viewLocation(rec.latitude, rec.longitude)">Lihat di peta</button>
               </td>
             </tr>
           }
           @if (!isLoading() && !records().length) {
             <tr>
               <td colspan="7" class="table-empty">
-                Belum ada riwayat absensi. Anda belum pernah melakukan clock-in.
+                Belum ada riwayat absensi. Catatan muncul di sini setelah Anda absen masuk.
               </td>
             </tr>
           }

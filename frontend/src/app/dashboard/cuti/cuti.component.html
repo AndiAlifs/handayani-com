@@ -4,21 +4,25 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Permohonan Cuti</h1>
-      <p class="page-subtitle">Ajukan cuti untuk disetujui manajer. Statusnya muncul di Riwayat Cuti.</p>
+      <h1 class="page-title">Permohonan cuti</h1>
+      <p class="page-subtitle">Ajukan cuti untuk disetujui manajer. Statusnya muncul di Riwayat cuti.</p>
     </div>
   </header>
 
   <div class="leave-card glass-card">
     <form [formGroup]="form" (ngSubmit)="onSubmit()">
       <div class="form-group">
-        <label class="form-label" for="start-date">Tanggal Mulai</label>
+        <label class="form-label" for="start-date">Tanggal mulai</label>
         <input id="start-date" class="form-input" type="date" formControlName="start_date" />
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="end-date">Tanggal Selesai</label>
-        <input id="end-date" class="form-input" type="date" formControlName="end_date" />
+        <label class="form-label" for="end-date">Tanggal selesai</label>
+        <input id="end-date" class="form-input" type="date" formControlName="end_date"
+               [min]="form.value.start_date || null" />
+        @if (form.hasError('endBeforeStart')) {
+          <p class="form-error">Tanggal selesai tidak boleh sebelum tanggal mulai.</p>
+        }
       </div>
 
       <div class="form-group">
@@ -28,7 +32,7 @@
       </div>
 
       <button type="submit" class="btn-primary submit-btn" [disabled]="form.invalid || submitting()">
-        {{ submitting() ? 'Mengirim…' : 'Kirim Permohonan' }}
+        {{ submitting() ? 'Mengirim…' : 'Kirim permohonan' }}
       </button>
     </form>
   </div>

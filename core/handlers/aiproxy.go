@@ -47,7 +47,7 @@ func newAIProxy() *httputil.ReverseProxy {
 		observability.AIProxyError(route)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)
-		_, _ = w.Write([]byte(`{"error":"AI service unavailable"}`))
+		_, _ = w.Write([]byte(`{"error":"Layanan AI belum bisa dihubungi. Coba lagi sebentar lagi."}`))
 	}
 	return proxy
 }

@@ -58,7 +58,7 @@ describe('KategoriComponent', () => {
     const rows = fixture.nativeElement.querySelectorAll('tbody tr');
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('EN: Driving');
-    expect(rows[0].textContent).toContain('1,5 jam / pertemuan');
+    expect(rows[0].textContent).toContain('1,5 jam per pertemuan');
     expect(rows[0].textContent).toContain('Tampil');
     expect(rows[1].textContent).toContain('Pertemuan');
     expect(rows[1].textContent).toContain('Disembunyikan');
@@ -82,7 +82,7 @@ describe('KategoriComponent', () => {
 
   it('a failed course read shows the course-count error', () => {
     create({ courses: httpErr() });
-    expect(c.loadError()).toBe('Gagal memuat jumlah kursus per kategori.');
+    expect(c.loadError()).toBe('Gagal memuat jumlah kursus per kategori. Muat ulang halaman untuk mencoba lagi.');
   });
 
   // ── Helpers ──────────────────────────────────
@@ -143,7 +143,7 @@ describe('KategoriComponent', () => {
     });
     expect(c.isModalOpen).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Tambah Kategori');
+    expect(text()).toContain('Tambah kategori');
     expect(text()).toContain('Tetapkan sekarang');
     expect(fixture.nativeElement.querySelector('#cat-hpm')).toBeNull();
   });
@@ -155,7 +155,7 @@ describe('KategoriComponent', () => {
     expect(c.formData).toEqual(c.editing!);
     expect(c.formData).not.toBe(c.editing as any);
     fixture.detectChanges();
-    expect(text()).toContain('Ubah Kategori');
+    expect(text()).toContain('Ubah kategori');
     expect(fixture.nativeElement.querySelector('#cat-hpm')).not.toBeNull();
     expect(text()).toContain('10 pertemuan × 1,5 jam = 15 jam');
   });
@@ -212,7 +212,7 @@ describe('KategoriComponent', () => {
     c.openEdit(CATS[0]);
     api.getCoursesForAdmin.and.returnValue(httpErr());
     c.save();
-    expect(c.loadError()).toBe('Gagal memuat jumlah kursus per kategori.');
+    expect(c.loadError()).toBe('Gagal memuat jumlah kursus per kategori. Muat ulang halaman untuk mencoba lagi.');
   });
 
   it('ignores a second save while one is in flight', () => {
@@ -241,7 +241,7 @@ describe('KategoriComponent', () => {
 
     api.updateCourseCategory.and.returnValue(httpErr());
     c.save();
-    expect(c.error()).toBe('Gagal menyimpan kategori. Coba lagi.');
+    expect(c.error()).toBe('Kategori belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   // ── Toggle / delete ──────────────────────────
@@ -262,7 +262,7 @@ describe('KategoriComponent', () => {
     expect(c.loadError()).toBe('Tidak boleh');
     api.updateCourseCategory.and.returnValue(httpErr());
     c.toggleActive(CATS[0]);
-    expect(c.loadError()).toBe('Gagal mengubah status kategori.');
+    expect(c.loadError()).toBe('Status kategori belum berubah. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   it('remove refuses a category still used by courses, without asking or calling the gateway', () => {
@@ -282,7 +282,7 @@ describe('KategoriComponent', () => {
     confirmSpy.and.returnValue(true);
     api.deleteCourseCategory.and.returnValue(of(undefined));
     c.remove(CATS[1]);
-    expect(confirmSpy).toHaveBeenCalledWith('Hapus kategori "Menjahit"?');
+    expect(confirmSpy).toHaveBeenCalledWith('Hapus kategori "Menjahit"? Kategori ini tidak bisa dikembalikan.');
     expect(api.deleteCourseCategory).toHaveBeenCalledOnceWith(2);
     expect(api.getCourseCategoriesForAdmin).toHaveBeenCalledTimes(2);
   });
@@ -295,6 +295,6 @@ describe('KategoriComponent', () => {
     expect(c.loadError()).toBe('Masih dipakai');
     api.deleteCourseCategory.and.returnValue(httpErr());
     c.remove(CATS[1]);
-    expect(c.loadError()).toBe('Gagal menghapus kategori.');
+    expect(c.loadError()).toBe('Kategori belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
   });
 });

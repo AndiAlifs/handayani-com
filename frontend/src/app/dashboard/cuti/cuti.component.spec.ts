@@ -44,6 +44,24 @@ describe('CutiComponent', () => {
       expect(component.message()).toBe('');
     });
 
+    // The gateway rejects end < start with its API field names; the form
+    // keeps the button off and says so in Indonesian instead.
+    it('refuses an end date before the start date', () => {
+      component.form.setValue({ start_date: '2026-12-12', end_date: '2026-12-10', reason: 'Acara keluarga' });
+      fixture.detectChanges();
+      expect(component.form.hasError('endBeforeStart')).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
+      expect(el().textContent).toContain('Tanggal selesai tidak boleh sebelum tanggal mulai.');
+      expect((el().querySelector('#end-date') as HTMLInputElement).min).toBe('2026-12-12');
+      component.onSubmit();
+      http.expectNone(leaveUrl);
+
+      component.form.patchValue({ end_date: '2026-12-12' });
+      fixture.detectChanges();
+      expect(component.form.valid).toBeTrue();
+      expect(el().textContent).not.toContain('Tanggal selesai tidak boleh');
+    });
+
     it('posts the request, confirms and clears the form', () => {
       component.form.setValue(valid);
       fixture.detectChanges();
@@ -62,11 +80,11 @@ describe('CutiComponent', () => {
 
       expect(component.submitting()).toBeFalse();
       expect(component.isError()).toBeFalse();
-      expect(component.message()).toBe('Permohonan cuti berhasil diajukan.');
+      expect(component.message()).toBe('Permohonan cuti terkirim. Pantau statusnya di Riwayat cuti.');
       expect(component.form.value).toEqual({ start_date: null, end_date: null, reason: null });
       const notice = el().querySelector('.notice')!;
       expect(notice.classList).toContain('is-ok');
-      expect(notice.textContent).toContain('Permohonan cuti berhasil diajukan.');
+      expect(notice.textContent).toContain('Permohonan cuti terkirim.');
     });
 
     it('shows the gateway error and keeps what was typed', () => {
@@ -85,7 +103,7 @@ describe('CutiComponent', () => {
       component.form.setValue(valid);
       component.onSubmit();
       http.expectOne(leaveUrl).flush(null, { status: 500, statusText: 'Server Error' });
-      expect(component.message()).toBe('Gagal mengajukan permohonan cuti.');
+      expect(component.message()).toBe('Permohonan cuti belum terkirim. Periksa koneksi Anda, lalu coba lagi.');
       expect(component.isError()).toBeTrue();
     });
 

@@ -1,14 +1,14 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Sesi Pelatihan</h1>
-      <p class="page-subtitle">Pantau jadwal mengemudi dan input catatan instruktur</p>
+      <h1 class="page-title">Sesi pelatihan</h1>
+      <p class="page-subtitle">Pantau jadwal mengemudi dan isi catatan instruktur</p>
     </div>
     @if (authService.isManager()) {
       <div class="header-actions">
         <button class="btn-primary" (click)="openAdd()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>Tambah Sesi</span>
+          <span>Tambah sesi</span>
         </button>
       </div>
     }
@@ -18,13 +18,13 @@
 
   <!-- Scheduled Sessions -->
   <section class="session-section">
-    <h2 class="section-heading">Sesi Mendatang</h2>
+    <h2 class="section-heading">Sesi mendatang</h2>
     <div class="session-grid">
       @for (session of getSessionsByStatus('scheduled'); track session.id) {
         <div class="session-card glass-card">
           <div class="card-top">
             <span class="session-badge">Sesi {{ session.sessionNumber }} / {{ session.totalSessions }}</span>
-            <span class="status-badge status-scheduled">Akan Datang</span>
+            <span class="status-badge status-scheduled">Akan datang</span>
           </div>
           <h3 class="student-name">{{ session.studentName }}</h3>
           <div class="course-info">{{ session.courseName }}</div>
@@ -36,7 +36,7 @@
             </div>
             <div class="detail-row">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              <span>{{ formatTime(session.startTime) }} - {{ formatTime(session.endTime) }}</span>
+              <span>{{ formatTime(session.startTime) }}–{{ formatTime(session.endTime) }}</span>
             </div>
             @if (authService.isAdmin()) {
               <div class="detail-row">
@@ -48,7 +48,7 @@
           
           <div class="card-actions">
             <button class="btn-primary w-full" (click)="selectSession(session)">
-              Input Catatan Sesi
+              Isi catatan sesi
             </button>
           </div>
           @if (authService.isManager()) {
@@ -67,7 +67,7 @@
 
   <!-- Completed Sessions -->
   <section class="session-section mt-4">
-    <h2 class="section-heading">Riwayat Sesi & Analisis AI</h2>
+    <h2 class="section-heading">Riwayat sesi dan analisis AI</h2>
     <div class="session-grid">
       @for (session of getSessionsByStatus('completed'); track session.id) {
         <div class="session-card glass-card">
@@ -86,10 +86,10 @@
           @if (session.aiAnalysis) {
             <div class="ai-summary">
               <div class="ai-header">
-                <span class="ai-icon">✨</span> AI Session Analyst
+                <span class="ai-icon">✨</span> Analisis AI
               </div>
               <div class="ai-focus">
-                <strong>Fokus Selanjutnya:</strong><br>
+                <strong>Fokus berikutnya:</strong><br>
                 {{ session.aiAnalysis.recommendedNextFocus }}
               </div>
             </div>
@@ -97,7 +97,7 @@
           
           <div class="card-actions mt-auto">
             <button class="btn-secondary w-full" (click)="selectSession(session)">
-              Lihat Detail Analisis
+              Lihat detail analisis
             </button>
           </div>
           @if (authService.isManager()) {
@@ -109,7 +109,7 @@
         </div>
       }
       @if (getSessionsByStatus('completed').length === 0) {
-        <div class="empty-state">Belum ada riwayat sesi.</div>
+        <div class="empty-state">Belum ada riwayat sesi. Sesi muncul di sini setelah catatannya dikirim.</div>
       }
     </div>
   </section>
@@ -118,7 +118,7 @@
        not simply vanish from the screen. -->
   @if (getSessionsByStatus('cancelled').length) {
     <section class="session-section mt-4">
-      <h2 class="section-heading">Sesi Dibatalkan</h2>
+      <h2 class="section-heading">Sesi dibatalkan</h2>
       <div class="session-grid">
         @for (session of getSessionsByStatus('cancelled'); track session.id) {
           <div class="session-card glass-card">
@@ -150,7 +150,7 @@
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
           <h2 class="modal-title">
-            {{ selectedSession.status === 'completed' ? 'Detail Sesi' : 'Input Catatan Sesi' }}
+            {{ selectedSession.status === 'completed' ? 'Detail sesi' : 'Isi catatan sesi' }}
           </h2>
           <button class="close-btn" (click)="closeModal()">&times;</button>
         </div>
@@ -158,7 +158,7 @@
         <div class="modal-body">
           <div class="modal-info-bar">
             <div>
-              <strong>Siswa:</strong> {{ selectedSession.studentName }}
+              <strong>Murid:</strong> {{ selectedSession.studentName }}
             </div>
             <div>
               <strong>Pertemuan:</strong> {{ selectedSession.sessionNumber }} dari {{ selectedSession.totalSessions }}
@@ -168,31 +168,31 @@
           @if (selectedSession.status === 'scheduled') {
             <!-- Input Form for Instructor -->
             <div class="form-group mt-3">
-              <label for="notes" class="form-label">Catatan Evaluasi (Natural Language)</label>
+              <label for="notes" class="form-label">Catatan evaluasi</label>
               <textarea 
                 id="notes" 
                 class="form-input textarea" 
                 rows="5"
                 maxlength="5000"
-                placeholder="Ketik evaluasi jujur Anda di sini. Misal: 'Siswa sudah bagus dalam pengereman tapi masih sering mati mesin saat tanjakan...'"
+                placeholder="Tulis evaluasi Anda dengan kalimat biasa. Misalnya: Murid sudah bagus saat mengerem, tetapi mesin masih sering mati di tanjakan."
                 [(ngModel)]="newNotes"
               ></textarea>
-              <p class="form-help">Catatan ini akan dianalisis oleh AI untuk memperbarui progress CRM siswa.</p>
+              <p class="form-help">AI akan menganalisis catatan ini untuk memperbarui progres murid di CRM.</p>
             </div>
           } @else {
             <!-- View Completed Analysis -->
             <div class="raw-notes-box">
-              <div class="box-label">Catatan Asli Instruktur</div>
+              <div class="box-label">Catatan asli instruktur</div>
               <p>{{ selectedSession.rawNotes }}</p>
             </div>
 
             @if (selectedSession.aiAnalysis) {
               <div class="ai-analysis-container">
-                <div class="ai-badge">✨ AI Analysis Result</div>
+                <div class="ai-badge">✨ Hasil analisis AI</div>
                 
                 <div class="analysis-grid">
                   <div class="analysis-box positive">
-                    <h4>Kekuatan (Strengths)</h4>
+                    <h4>Kekuatan</h4>
                     <ul>
                       @for (item of selectedSession.aiAnalysis.strengths; track item) {
                         <li>{{ item }}</li>
@@ -200,7 +200,7 @@
                     </ul>
                   </div>
                   <div class="analysis-box negative">
-                    <h4>Kelemahan (Weaknesses)</h4>
+                    <h4>Kelemahan</h4>
                     <ul>
                       @for (item of selectedSession.aiAnalysis.weaknesses; track item) {
                         <li>{{ item }}</li>
@@ -210,13 +210,13 @@
                 </div>
 
                 <div class="analysis-box focus">
-                  <h4>Rekomendasi Fokus Sesi Berikutnya</h4>
+                  <h4>Fokus sesi berikutnya</h4>
                   <p>{{ selectedSession.aiAnalysis.recommendedNextFocus }}</p>
                 </div>
 
                 @if (selectedSession.aiAnalysis.upsellRecommendation) {
                   <div class="analysis-box upsell">
-                    <h4>Peluang Upsell Otomatis</h4>
+                    <h4>Peluang penawaran tambahan</h4>
                     <p>{{ selectedSession.aiAnalysis.upsellRecommendation }}</p>
                   </div>
                 }
@@ -232,9 +232,9 @@
           @if (selectedSession.status === 'scheduled') {
             <button class="btn-primary" (click)="submitNotes()" [disabled]="!newNotes.trim() || isAnalyzing">
               @if (isAnalyzing) {
-                <span class="spinner"></span> Menganalisis...
+                <span class="spinner"></span> Menganalisis…
               } @else {
-                Kirim & Analisis dengan AI ✨
+                Kirim dan analisis dengan AI ✨
               }
             </button>
           }
@@ -248,7 +248,7 @@
     <div class="modal-overlay" (click)="closeForm()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">{{ editingSession ? 'Ubah Sesi' : 'Tambah Sesi' }}</h2>
+          <h2 class="modal-title">{{ editingSession ? 'Ubah sesi' : 'Tambah sesi' }}</h2>
           <button class="close-btn" (click)="closeForm()">&times;</button>
         </div>
 
@@ -258,7 +258,7 @@
 
             <div class="form-grid">
               <div class="form-group">
-                <label class="form-label" for="sesi-student">Siswa (CRM)</label>
+                <label class="form-label" for="sesi-student">Murid (CRM)</label>
                 <select id="sesi-student" class="form-input" name="studentId"
                         [(ngModel)]="form.studentId" (ngModelChange)="onStudentChange()" required>
                   @for (s of students; track s.id) {
@@ -314,7 +314,7 @@
               <div class="form-group full-width">
                 <label class="form-label" for="sesi-status">Status</label>
                 <select id="sesi-status" class="form-input" name="status" [(ngModel)]="form.status" required>
-                  <option value="scheduled">Akan Datang</option>
+                  <option value="scheduled">Akan datang</option>
                   <option value="completed">Selesai</option>
                   <option value="cancelled">Dibatalkan</option>
                 </select>
@@ -324,7 +324,7 @@
           <div class="modal-footer">
             <button type="button" class="btn-secondary" (click)="closeForm()">Batal</button>
             <button type="submit" class="btn-primary" [disabled]="!sessionForm.form.valid || saving">
-              {{ saving ? 'Menyimpan…' : 'Simpan Sesi' }}
+              {{ saving ? 'Menyimpan…' : 'Simpan sesi' }}
             </button>
           </div>
         </form>

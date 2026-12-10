@@ -43,7 +43,7 @@ describe('MekanismeComponent', () => {
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('Surat Keterangan Sehat');
     expect(rows[1].textContent).toContain('Gratis');
-    expect(rows[1].textContent).toContain('-');
+    expect(rows[1].textContent).toContain('—');
   });
 
   it('treats a null read as no steps', () => {
@@ -78,7 +78,7 @@ describe('MekanismeComponent', () => {
     expect(c.formData).toEqual({ cost: 0 });
     expect(c.isModalOpen).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Tambah Langkah Baru');
+    expect(text()).toContain('Tambah langkah');
   });
 
   it('openEditModal copies the row, and closeModal closes it', () => {
@@ -88,7 +88,7 @@ describe('MekanismeComponent', () => {
     expect(c.formData).toEqual(MECHS[0]);
     expect(c.formData).not.toBe(c.editingMechanism as any);
     fixture.detectChanges();
-    expect(text()).toContain('Edit Langkah');
+    expect(text()).toContain('Ubah langkah');
     (fixture.nativeElement.querySelector('.close-btn') as HTMLElement).click();
     expect(c.isModalOpen).toBeFalse();
   });
@@ -151,7 +151,7 @@ describe('MekanismeComponent', () => {
     api.createMechanism.and.returnValue(httpErr());
     c.openAddModal();
     c.saveMechanism();
-    expect(c.error).toBe('Gagal menyimpan langkah. Coba lagi.');
+    expect(c.error).toBe('Langkah belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   it('a delete that is not confirmed does nothing', () => {
@@ -181,6 +181,19 @@ describe('MekanismeComponent', () => {
     expect(c.loadError).toBe('Dipakai');
     api.deleteMechanism.and.returnValue(httpErr());
     c.deleteMechanism(1);
-    expect(c.loadError).toBe('Gagal menghapus langkah.');
+    expect(c.loadError).toBe('Langkah belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
+  });
+
+  it('a successful reload clears an earlier failure', () => {
+    create();
+    spyOn(window, 'confirm').and.returnValue(true);
+    api.deleteMechanism.and.returnValue(httpErr('Dipakai'));
+    c.deleteMechanism(1);
+    expect(c.loadError).toBe('Dipakai');
+    api.createMechanism.and.returnValue(of({ ...MECHS[0], id: 3 }));
+    c.openAddModal();
+    c.formData = { requirementName: 'Ujian Teori', issuingBody: 'Satpas', cost: 0, notes: '' };
+    c.saveMechanism();
+    expect(c.loadError).toBe('');
   });
 });

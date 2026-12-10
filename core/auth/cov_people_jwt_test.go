@@ -111,7 +111,7 @@ func TestPplAuthMiddleware(t *testing.T) {
 
 	t.Run("missing header", func(t *testing.T) {
 		w := pplServe(t, AuthMiddleware(), "", nil)
-		if w.Code != http.StatusUnauthorized || pplBody(t, w)["error"] != "Authorization header required" {
+		if w.Code != http.StatusUnauthorized || pplBody(t, w)["error"] != "Silakan masuk dulu untuk membuka fitur ini." {
 			t.Fatalf("%d %s", w.Code, w.Body.String())
 		}
 	})
@@ -124,7 +124,7 @@ func TestPplAuthMiddleware(t *testing.T) {
 	})
 	t.Run("garbage token", func(t *testing.T) {
 		w := pplServe(t, AuthMiddleware(), "Bearer not.a.jwt", nil)
-		if w.Code != http.StatusUnauthorized || pplBody(t, w)["error"] != "Invalid token" {
+		if w.Code != http.StatusUnauthorized || pplBody(t, w)["error"] != "Waktu masuk Anda sudah habis. Silakan masuk lagi." {
 			t.Fatalf("%d %s", w.Code, w.Body.String())
 		}
 	})
@@ -166,8 +166,8 @@ func TestPplRoleMiddlewares(t *testing.T) {
 		admit  string
 		errMsg string
 	}{
-		{"manager", ManagerMiddleware(), "manager", "Manager access required"},
-		{"instructor", InstructorMiddleware(), "instructor", "Instructor access required"},
+		{"manager", ManagerMiddleware(), "manager", "Fitur ini hanya untuk manajer."},
+		{"instructor", InstructorMiddleware(), "instructor", "Fitur ini hanya untuk instruktur."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

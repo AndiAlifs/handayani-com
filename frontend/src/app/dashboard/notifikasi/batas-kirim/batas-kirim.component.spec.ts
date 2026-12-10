@@ -96,10 +96,10 @@ describe('BatasKirimComponent', () => {
       expect(t).toContain('12 / 50');
       expect(t).toContain('7 / 100');
       expect(t).toContain('Mengirim normal');
-      expect(t).toContain('sekitar 4.3 pesan/menit');
-      expect(t).not.toContain('Ditahan (berhenti)');
+      expect(t).toContain('sekitar 4.3 pesan per menit');
+      expect(t).not.toContain('Ditahan (berhenti berlangganan)');
       expect(t).not.toContain('Gagal hari ini');
-      expect(t).toContain('Berhenti Berlangganan (2)');
+      expect(t).toContain('Berhenti berlangganan (2)');
       expect((el().querySelector('.switch input') as HTMLInputElement).checked).toBeTrue();
     });
 
@@ -124,7 +124,7 @@ describe('BatasKirimComponent', () => {
       expect(t).toContain('Dijeda');
       expect(t).toContain('Dijeda manual sampai 21:00');
       expect(t).toContain('4 pesan menunggu, tidak ada yang hilang.');
-      expect(t).toContain('Ditahan (berhenti)');
+      expect(t).toContain('Ditahan (berhenti berlangganan)');
       expect(t).toContain('Gagal hari ini');
       expect(el().querySelector('.policy-card')?.classList).toContain('is-paused');
       expect(el().querySelector('.status-pill.is-danger')).not.toBeNull();
@@ -157,8 +157,8 @@ describe('BatasKirimComponent', () => {
       pending.error({ status: 500 });
       fixture.detectChanges();
       expect(c.loading()).toBeFalse();
-      expect(c.error()).toBe('Gagal memuat batas pengiriman.');
-      expect(text()).toContain('Gagal memuat batas pengiriman.');
+      expect(c.error()).toBe('Batas pengiriman tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
+      expect(text()).toContain('Batas pengiriman tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
     });
 
     it('opt-out list: a null body becomes empty, and a failure keeps the rows and says so', () => {
@@ -172,13 +172,13 @@ describe('BatasKirimComponent', () => {
       c.loadOptOuts();
       expect(c.optOuts().length).toBe(1);
       expect(c.error()).toBe('');
-      expect(c.optOutsError()).toBe('Gagal memuat daftar berhenti berlangganan.');
+      expect(c.optOutsError()).toBe('Daftar berhenti berlangganan tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
     });
 
     it('a failed first load does not claim that nobody has unsubscribed', () => {
       api.listOptOuts.and.returnValue(throwError(() => ({ status: 500 })));
       create();
-      expect(text()).toContain('Gagal memuat daftar berhenti berlangganan.');
+      expect(text()).toContain('Daftar berhenti berlangganan tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
       expect(text()).not.toContain('Belum ada nomor yang berhenti berlangganan.');
 
       api.listOptOuts.and.returnValue(of({ data: [optOut(1)] }));
@@ -231,7 +231,7 @@ describe('BatasKirimComponent', () => {
   describe('editing and saving', () => {
     it('the editor opens from its button and saves the whole draft, then re-reads the server answer', fakeAsync(() => {
       create();
-      button('Ubah batas & jam senyap').click();
+      button('Ubah batas dan jam senyap').click();
       fixture.detectChanges();
       expect(c.expanded()).toBeTrue();
       expect(el().querySelector('.policy-editor')).not.toBeNull();
@@ -241,7 +241,7 @@ describe('BatasKirimComponent', () => {
       c.draft!.maxPerDay = 60;
       api.updateSendPolicy.and.returnValue(of({}));
       api.getSendPolicy.and.returnValue(of({ data: policy({ maxPerDay: 60 }) }));
-      button('Simpan Batas').click();
+      button('Simpan batas').click();
       fixture.detectChanges();
 
       expect(api.updateSendPolicy).toHaveBeenCalledOnceWith({ ...DEFAULTS, maxPerMinute: 6, maxPerDay: 60 });
@@ -290,11 +290,11 @@ describe('BatasKirimComponent', () => {
 
       api.updateSendPolicy.and.returnValue(throwError(() => ({ status: 500 })));
       c.save();
-      expect(c.error()).toBe('Gagal menyimpan batas pengiriman.');
+      expect(c.error()).toBe('Batas pengiriman belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
 
       api.updateSendPolicy.and.returnValue(throwError(() => undefined));
       c.save();
-      expect(c.error()).toBe('Gagal menyimpan batas pengiriman.');
+      expect(c.error()).toBe('Batas pengiriman belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     });
 
     it('the pause switch saves on the spot, in both directions', fakeAsync(() => {
@@ -355,7 +355,7 @@ describe('BatasKirimComponent', () => {
       c.expanded.set(true);
       fixture.detectChanges();
 
-      button('Nilai Anjuran').click();
+      button('Pakai nilai anjuran').click();
       expect(c.draft).toEqual({ ...DEFAULTS, paused: true });
       expect(api.updateSendPolicy).not.toHaveBeenCalled();
     });
@@ -427,17 +427,17 @@ describe('BatasKirimComponent', () => {
 
     it('is limited by the average pacing gap when that is tighter', () => {
       c.draft = { ...DEFAULTS, minGapSeconds: 10, jitterSeconds: 10, maxPerMinute: 6 };
-      expect(c.effectiveRate()).toBe('4.0 pesan/menit');
+      expect(c.effectiveRate()).toBe('4.0 pesan per menit');
     });
 
     it('is limited by the per-minute cap when that is tighter', () => {
       c.draft = { ...DEFAULTS, minGapSeconds: 2, jitterSeconds: 0, maxPerMinute: 6 };
-      expect(c.effectiveRate()).toBe('6.0 pesan/menit');
+      expect(c.effectiveRate()).toBe('6.0 pesan per menit');
     });
 
     it('with no gap at all, the per-minute cap is the only limit', () => {
       c.draft = { ...DEFAULTS, minGapSeconds: 0, jitterSeconds: 0, maxPerMinute: 5 };
-      expect(c.effectiveRate()).toBe('5.0 pesan/menit');
+      expect(c.effectiveRate()).toBe('5.0 pesan per menit');
     });
 
     it('is blank without a draft', () => {
@@ -506,7 +506,7 @@ describe('BatasKirimComponent', () => {
       expect(c.sourceLabel('admin')).toBe('Ditambah admin');
       expect(c.contactLabel(optOut(1, { contactName: 'Aulia' }))).toBe('Aulia');
       expect(c.contactLabel(optOut(1, { contactName: '', contactType: 'unknown' }))).toBe('Tidak dikenal');
-      expect(c.contactLabel(optOut(1, { contactName: '', contactType: 'lead' }))).toBe('lead');
+      expect(c.contactLabel(optOut(1, { contactName: '', contactType: 'lead' }))).toBe('Calon murid');
     });
 
     it('adds a trimmed number, clears the box, and reloads the list and the counters', () => {
@@ -527,7 +527,7 @@ describe('BatasKirimComponent', () => {
       expect(api.listOptOuts).toHaveBeenCalledTimes(2);
       expect(api.getSendPolicy).toHaveBeenCalledTimes(2);
       expect(c.optOuts().length).toBe(3);
-      expect(text()).toContain('Berhenti Berlangganan (3)');
+      expect(text()).toContain('Berhenti berlangganan (3)');
     });
 
     it('a blank number is not sent', () => {
@@ -549,11 +549,11 @@ describe('BatasKirimComponent', () => {
 
       api.createOptOut.and.returnValue(throwError(() => ({ status: 500 })));
       c.addOptOut();
-      expect(c.error()).toBe('Gagal menambah nomor.');
+      expect(c.error()).toBe('Nomor belum ditambahkan. Periksa formatnya, lalu coba lagi.');
 
       api.createOptOut.and.returnValue(throwError(() => undefined));
       c.addOptOut();
-      expect(c.error()).toBe('Gagal menambah nomor.');
+      expect(c.error()).toBe('Nomor belum ditambahkan. Periksa formatnya, lalu coba lagi.');
     });
 
     it('"Aktifkan lagi" asks first: the number asked not to be messaged', () => {
@@ -575,7 +575,7 @@ describe('BatasKirimComponent', () => {
       expect(api.deleteOptOut).toHaveBeenCalledOnceWith(1);
       expect(c.optOuts().map(o => o.id)).toEqual([2]);
       expect(api.getSendPolicy).toHaveBeenCalledTimes(2);
-      expect(text()).toContain('Berhenti Berlangganan (1)');
+      expect(text()).toContain('Berhenti berlangganan (1)');
     });
 
     it('a failed removal keeps the row and shows the server message, or a generic one', () => {
@@ -587,11 +587,11 @@ describe('BatasKirimComponent', () => {
 
       api.deleteOptOut.and.returnValue(throwError(() => ({ status: 500 })));
       c.removeOptOut(c.optOuts()[0]);
-      expect(c.error()).toBe('Gagal menghapus nomor.');
+      expect(c.error()).toBe('Nomor belum diaktifkan lagi. Periksa koneksi Anda, lalu coba lagi.');
 
       api.deleteOptOut.and.returnValue(throwError(() => undefined));
       c.removeOptOut(c.optOuts()[0]);
-      expect(c.error()).toBe('Gagal menghapus nomor.');
+      expect(c.error()).toBe('Nomor belum diaktifkan lagi. Periksa koneksi Anda, lalu coba lagi.');
     });
   });
 });

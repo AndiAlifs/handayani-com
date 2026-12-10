@@ -353,8 +353,8 @@ def test_build_kb_without_instructors():
     # No stored settings: the default contact.
     assert "Kontak pendaftaran resmi (WhatsApp): 082191927620 atau 082193234971." in markdown
     assert "## Instruktur" not in markdown
-    course_section = markdown.index("## Katalog Kursus & Harga")
-    mech_section = markdown.index("## Mekanisme & Biaya Pembuatan SIM A")
+    course_section = markdown.index("## Katalog kursus dan harga")
+    mech_section = markdown.index("## Mekanisme dan biaya pembuatan SIM A")
     legend = markdown.index("## Sumber (Source)")
     assert course_section < mech_section < legend
     assert "- Kursus SIM A (Reguler) — Mobil manual." in markdown
@@ -393,7 +393,7 @@ def test_build_kb_with_instructors(monkeypatch):
     markdown, chunks = rag._build_kb(_db())
     assert [c.sourceId for c in chunks] == ["kursus-3", "kursus-4", "instruktur-7", "mekanisme-1", "mekanisme-2"]
     assert (
-        markdown.index("## Katalog Kursus & Harga")
+        markdown.index("## Katalog kursus dan harga")
         < markdown.index("## Instruktur\n\n- Instruktur Joko. [#instruktur-7]")
         < markdown.index("## Mekanisme")
     )

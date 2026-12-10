@@ -49,13 +49,29 @@ export const CONTACT_TYPE_LABELS: Record<WhatsAppContactType, string> = {
   instructor: 'Instruktur',
   manager: 'Manajer',
   employee: 'Pegawai',
-  lead: 'Prospek',
+  lead: 'Calon murid',
   unknown: 'Tidak dikenal',
 };
 
 /** queued: waiting for the send policy; blocked: not sent, the number opted out. */
 export type WhatsAppMessageStatus = 'queued' | 'blocked' | 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 export type WhatsAppMessageDirection = 'inbound' | 'outbound';
+
+/** Indonesian labels for the message status pill and filter. */
+export const MESSAGE_STATUS_LABELS: Record<WhatsAppMessageStatus, string> = {
+  queued: 'Dalam antrean',
+  blocked: 'Tidak dikirim',
+  pending: 'Sedang dikirim',
+  sent: 'Terkirim',
+  delivered: 'Diterima',
+  read: 'Dibaca',
+  failed: 'Gagal terkirim',
+};
+
+/** Order of the status filter: not gone out yet first, then delivery steps. */
+export const MESSAGE_STATUSES: readonly WhatsAppMessageStatus[] = [
+  'queued', 'blocked', 'pending', 'sent', 'delivered', 'read', 'failed',
+] as const;
 
 /** Message-log query. Empty string on any field means "do not filter by it". */
 export interface WhatsAppMessageFilter {
@@ -126,3 +142,27 @@ export const MESSAGE_CONTEXTS = [
   'manual', 'chatbot', 'lead_welcome', 'welcome', 'student_link',
   'reminder', 'payslip', 'notification', 'upsell',
 ] as const;
+
+/** Indonesian labels for the context column and filter. */
+export const MESSAGE_CONTEXT_LABELS: Record<string, string> = {
+  manual: 'Kirim manual',
+  chatbot: 'Balasan Yani',
+  lead_welcome: 'Sapaan calon murid',
+  welcome: 'Sapaan murid baru',
+  student_link: 'Tautan halaman murid',
+  reminder: 'Pengingat kelas',
+  payslip: 'Slip gaji',
+  notification: 'Notifikasi',
+  upsell: 'Penawaran tambahan',
+};
+
+/** A status or context the gateway may add later is shown as-is, not hidden. */
+export function messageStatusLabel(status: string | null | undefined): string {
+  if (!status) return '';
+  return MESSAGE_STATUS_LABELS[status as WhatsAppMessageStatus] ?? status;
+}
+
+export function messageContextLabel(context: string | null | undefined): string {
+  if (!context) return '';
+  return MESSAGE_CONTEXT_LABELS[context] ?? context;
+}

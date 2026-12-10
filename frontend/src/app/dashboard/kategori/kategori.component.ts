@@ -58,7 +58,7 @@ export class KategoriComponent implements OnInit {
     // makes "you cannot delete this yet" understandable before it is refused.
     this.api.getCoursesForAdmin().subscribe({
       next: list => this.courses.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat jumlah kursus per kategori.'),
+      error: () => this.loadError.set('Gagal memuat jumlah kursus per kategori. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -154,12 +154,12 @@ export class KategoriComponent implements OnInit {
         // course list is stale the moment it succeeds.
         this.api.getCoursesForAdmin().subscribe({
           next: list => this.courses.set(list ?? []),
-          error: () => this.loadError.set('Gagal memuat jumlah kursus per kategori.'),
+          error: () => this.loadError.set('Gagal memuat jumlah kursus per kategori. Muat ulang halaman untuk mencoba lagi.'),
         });
       },
       error: (e: any) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menyimpan kategori. Coba lagi.');
+        this.error.set(e?.error?.error || 'Kategori belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     };
 
@@ -179,7 +179,7 @@ export class KategoriComponent implements OnInit {
   toggleActive(cat: CourseCategory) {
     this.api.updateCourseCategory({ id: cat.id, isActive: !cat.isActive }).subscribe({
       next: () => this.load(),
-      error: (e) => this.loadError.set(e?.error?.error || 'Gagal mengubah status kategori.'),
+      error: (e) => this.loadError.set(e?.error?.error || 'Status kategori belum berubah. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 
@@ -187,15 +187,15 @@ export class KategoriComponent implements OnInit {
     const used = this.courseCount(cat);
     if (used > 0) {
       this.loadError.set(
-        `"${cat.name}" masih dipakai ${used} kursus. Pindahkan kursusnya dulu, ` +
-        `atau nonaktifkan kategori ini agar tidak tampil di landing page.`,
+        `"${cat.name}" masih dipakai ${used} kursus. Pindahkan kursusnya ke kategori lain dulu, ` +
+        `atau pilih Sembunyikan agar kategori ini tidak tampil di landing page.`,
       );
       return;
     }
-    if (!confirm(`Hapus kategori "${cat.name}"?`)) return;
+    if (!confirm(`Hapus kategori "${cat.name}"? Kategori ini tidak bisa dikembalikan.`)) return;
     this.api.deleteCourseCategory(cat.id).subscribe({
       next: () => this.load(),
-      error: (e) => this.loadError.set(e?.error?.error || 'Gagal menghapus kategori.'),
+      error: (e) => this.loadError.set(e?.error?.error || 'Kategori belum terhapus. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 }

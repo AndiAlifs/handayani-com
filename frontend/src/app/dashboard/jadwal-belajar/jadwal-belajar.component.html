@@ -1,7 +1,7 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Jadwal Belajar</h1>
+      <h1 class="page-title">Jadwal belajar</h1>
       <p class="page-subtitle">
         Atur jadwal belajar tiap murid, satu per satu atau berulang tiap minggu. Jadwal memesan
         kuota murid, jadi yang bisa dijadwalkan dibatasi sisa kuotanya.
@@ -9,11 +9,11 @@
     </div>
     <div class="header-actions">
       <button type="button" class="btn-secondary" (click)="openBulk()" [disabled]="!canSchedule()">
-        Jadwal Berulang
+        Jadwal berulang
       </button>
       <button type="button" class="btn-primary" (click)="openCreate()" [disabled]="!canSchedule()">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Tambah Jadwal</span>
+        <span>Tambah jadwal</span>
       </button>
     </div>
   </header>
@@ -129,7 +129,7 @@
         </button>
       </div>
       <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loadingPlans()">
-        {{ loadingPlans() ? 'Memuat…' : 'Muat Ulang' }}
+        {{ loadingPlans() ? 'Memuat…' : 'Muat ulang' }}
       </button>
     </div>
 
@@ -145,7 +145,7 @@
               <th>Waktu</th>
               <th>Instruktur</th>
               <th>Status</th>
-              <th class="num">Memakai Kuota</th>
+              <th class="num">Memakai kuota</th>
               <th class="text-right">Aksi</th>
             </tr>
           </thead>
@@ -173,7 +173,7 @@
                 <tr>
                   <td colspan="7" class="table-empty">
                     {{ tab() === 'upcoming'
-                        ? 'Belum ada jadwal mendatang. Klik "Tambah Jadwal" atau "Jadwal Berulang".'
+                        ? 'Belum ada jadwal mendatang. Pilih Tambah jadwal atau Jadwal berulang untuk membuatnya.'
                         : 'Belum ada jadwal yang sudah lewat.' }}
                   </td>
                 </tr>
@@ -192,7 +192,7 @@
     <div class="modal-overlay" (click)="closePlanModal()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">{{ editingPlan ? 'Ubah Jadwal' : 'Tambah Jadwal' }}</h2>
+          <h2 class="modal-title">{{ editingPlan ? 'Ubah jadwal' : 'Tambah jadwal' }}</h2>
           <button type="button" class="close-btn" (click)="closePlanModal()">&times;</button>
         </div>
 
@@ -282,7 +282,7 @@
           <div class="modal-footer">
             <button type="button" class="btn-secondary" (click)="closePlanModal()" [disabled]="savingPlan()">Batal</button>
             <button type="submit" class="btn-primary" [disabled]="savingPlan()">
-              {{ savingPlan() ? 'Menyimpan…' : (editingPlan ? 'Simpan Perubahan' : 'Simpan Jadwal') }}
+              {{ savingPlan() ? 'Menyimpan…' : (editingPlan ? 'Simpan perubahan' : 'Simpan jadwal') }}
             </button>
           </div>
         </form>
@@ -295,7 +295,7 @@
     <div class="modal-overlay" (click)="closeBulkModal()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">Jadwal Berulang</h2>
+          <h2 class="modal-title">Jadwal berulang</h2>
           <button type="button" class="close-btn" (click)="closeBulkModal()">&times;</button>
         </div>
 
@@ -368,10 +368,10 @@
               <div class="quota-banner" [class.is-over]="pv.overQuota">
                 <p>
                   @if (pv.unit === 'pertemuan') {
-                    Sisa {{ qty(pv.available, 'pertemuan') }} → maks <strong>{{ pv.maxByQuota }} sesi</strong>
+                    Sisa {{ qty(pv.available, 'pertemuan') }} → maksimal <strong>{{ pv.maxByQuota }} sesi</strong>
                     (1 pertemuan per sesi, berapa pun lamanya).
                   } @else if (pv.perLesson > 0) {
-                    Sisa {{ qty(pv.available, 'jam') }}, sesi {{ qty(pv.perLesson, 'jam') }} → maks
+                    Sisa {{ qty(pv.available, 'jam') }}, sesi {{ qty(pv.perLesson, 'jam') }} → maksimal
                     <strong>{{ pv.maxByQuota }} sesi</strong>.
                   } @else {
                     Sisa {{ qty(pv.available, 'jam') }}. Isi jam mulai dan selesai untuk menghitung jumlah sesi.
@@ -384,7 +384,7 @@
                   </p>
                 }
                 @if (pv.available <= 0) {
-                  <p class="banner-sub">Kuota murid sudah habis terjadwal — tidak ada sesi yang bisa ditambahkan.</p>
+                  <p class="banner-sub">Seluruh kuota murid sudah terjadwal, jadi tidak ada sesi yang bisa ditambahkan.</p>
                 } @else if (pv.dates > 0 && (pv.unit === 'pertemuan' || pv.perLesson > 0)) {
                   <p class="banner-sub">
                     Rentang ini: {{ pv.dates }} tanggal{{ pv.conflicts ? ', ' + pv.conflicts + ' bentrok dengan jadwal murid ini' : '' }}
@@ -428,7 +428,7 @@
           <div class="modal-footer">
             <button type="button" class="btn-secondary" (click)="closeBulkModal()" [disabled]="savingBulk()">Batal</button>
             <button type="submit" class="btn-primary" [disabled]="savingBulk()">
-              {{ savingBulk() ? 'Menyimpan…' : 'Buat Jadwal' }}
+              {{ savingBulk() ? 'Menyimpan…' : 'Buat jadwal' }}
             </button>
           </div>
         </form>

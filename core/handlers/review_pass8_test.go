@@ -103,10 +103,10 @@ func TestPass8SessionInputIsChecked(t *testing.T) {
 	newTestDB(t)
 	times := `"startTime":"2026-12-03T09:00","endTime":"2026-12-03T10:00"`
 	for body, want := range map[string]string{
-		`{}`: "wajib diisi",
-		`{"startTime":"kemarin","endTime":"2026-12-03T10:00"}`:             "wajib diisi",
+		`{}`: "Isi tanggal dan jam",
+		`{"startTime":"kemarin","endTime":"2026-12-03T10:00"}`:             "Isi tanggal dan jam",
 		`{"startTime":"2026-12-03T10:00","endTime":"2026-12-03T10:00"}`:    "setelah waktu mulai",
-		`{` + times + `,"status":"ongoing"}`:                               "Status sesi tidak valid",
+		`{` + times + `,"status":"ongoing"}`:                               "Status sesi tidak dikenal. Pilih status yang tersedia.",
 		`{` + times + `,"sessionNumber":-1}`:                               "minimal 1",
 		`{` + times + `,"studentName":"` + strings.Repeat("a", 129) + `"}`: "Nama terlalu panjang",
 	} {

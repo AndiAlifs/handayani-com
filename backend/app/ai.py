@@ -12,7 +12,7 @@ _PROMPT = """Anda adalah evaluator instruktur mengemudi di YPA Handayani.
 Analisis catatan sesi berikut dan kembalikan HANYA JSON valid (tanpa markdown).
 
 Konteks sesi:
-- Siswa: {student}
+- Murid: {student}
 - Kursus: {course}
 - Sesi ke-{n} dari {total}
 
@@ -26,8 +26,9 @@ Kembalikan JSON dengan struktur persis:
   "recommendedNextFocus": "...",
   "upsellRecommendation": "... atau null"
 }}
-Semua teks dalam Bahasa Indonesia. "upsellRecommendation" diisi hanya jika
-siswa mendekati akhir paket namun masih ada kelemahan signifikan; jika tidak,
+Semua teks dalam Bahasa Indonesia: kalimat pendek dan lugas, sebut peserta
+"murid" (bukan "siswa"), tanpa tanda seru. "upsellRecommendation" diisi hanya jika
+murid mendekati akhir paket namun masih ada kelemahan signifikan; jika tidak,
 gunakan null."""
 
 
@@ -35,11 +36,11 @@ def _stub(session: Session, raw_notes: str) -> AiAnalysis:
     near_end = session.sessionNumber >= session.totalSessions - 2
     return AiAnalysis(
         strengths=["Kontrol kemudi dasar", "Kepatuhan instruksi"],
-        weaknesses=["Perlu perbaikan pada saat parkir", "Masih ragu saat perpindahan gigi"],
+        weaknesses=["Parkir masih perlu dilatih", "Masih ragu saat pindah gigi"],
         recommendedNextFocus="Fokus pada teknik parkir paralel dan mundur di area sempit.",
         upsellRecommendation=(
-            "Siswa hampir menyelesaikan paket namun masih ada kekurangan teknis. "
-            "Tawarkan paket top-up 3 sesi tambahan."
+            "Murid hampir menyelesaikan paket, tetapi tekniknya masih perlu dilatih. "
+            "Tawarkan paket tambahan 3 sesi."
             if near_end
             else None
         ),

@@ -5,7 +5,7 @@
   <header class="page-header">
     <div>
       <h1 class="page-title">Absensi</h1>
-      <p class="page-subtitle">Clock-in dan clock-out kehadiran Anda hari ini.</p>
+      <p class="page-subtitle">Catat jam masuk dan jam pulang Anda hari ini.</p>
     </div>
   </header>
 
@@ -13,7 +13,7 @@
     <p class="today-label">Status hari ini</p>
     @if (today(); as t) {
       <p class="today-status">
-        {{ t.status }}
+        {{ statusLabel(t.status) }}
         @if (t.is_late) {
           <span class="status-pill is-warn">Terlambat {{ t.minutes_late }} menit</span>
         }
@@ -21,12 +21,12 @@
       @if (t.clock_in_time) {
         <dl class="today-times">
           <div>
-            <dt>Clock-In</dt>
+            <dt>Masuk</dt>
             <dd>{{ t.clock_in_time | date:'HH:mm' }}</dd>
           </div>
           @if (t.clock_out_time) {
             <div>
-              <dt>Clock-Out</dt>
+              <dt>Pulang</dt>
               <dd>{{ t.clock_out_time | date:'HH:mm' }}</dd>
             </div>
           }
@@ -42,8 +42,8 @@
   }
 
   <div class="clock-actions">
-    <button class="btn-primary" (click)="clockIn()" [disabled]="loading()">Clock In</button>
-    <button class="btn-secondary" (click)="clockOut()" [disabled]="loading()">Clock Out</button>
+    <button class="btn-primary" (click)="clockIn()" [disabled]="loading()">Absen masuk</button>
+    <button class="btn-secondary" (click)="clockOut()" [disabled]="loading()">Absen pulang</button>
   </div>
 
   @if (message()) {

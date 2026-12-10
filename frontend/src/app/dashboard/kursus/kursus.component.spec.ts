@@ -39,7 +39,7 @@ describe('KursusComponent', () => {
   function create(opts: { courses?: any; categories?: any } = {}) {
     api.getCoursesForAdmin.and.returnValue('courses' in opts ? opts.courses
       : of([course(), course({ id: 11, category: 'Menjahit', specifics: 'Dasar', imageName: '', durationValue: 0, duration: '3 Bulan' })]));
-    api.getCourseCategories.and.returnValue('categories' in opts ? opts.categories : of(CATS));
+    api.getCourseCategoriesForAdmin.and.returnValue('categories' in opts ? opts.categories : of(CATS));
     fixture = TestBed.createComponent(KursusComponent);
     c = fixture.componentInstance;
     fixture.detectChanges();
@@ -47,7 +47,7 @@ describe('KursusComponent', () => {
 
   beforeEach(() => {
     api = jasmine.createSpyObj<ApiService>('ApiService', [
-      'getCoursesForAdmin', 'getCourseCategories', 'createCourse', 'updateCourse', 'deleteCourse',
+      'getCoursesForAdmin', 'getCourseCategoriesForAdmin', 'createCourse', 'updateCourse', 'deleteCourse',
       'uploadCourseImage', 'courseImageUrl',
     ]);
     api.courseImageUrl.and.callFake((co: Course) => `http://img/${co.id}?v=${co.imageName}`);
@@ -84,13 +84,13 @@ describe('KursusComponent', () => {
     create({ courses: httpErr('down') });
     expect(c.loading()).toBeFalse();
     expect(c.courses()).toEqual([]);
-    expect(c.loadError()).toBe('Gagal memuat daftar kursus.');
+    expect(c.loadError()).toBe('Gagal memuat daftar kursus. Muat ulang halaman untuk mencoba lagi.');
     expect(text()).toContain('Gagal memuat daftar kursus.');
   });
 
   it('a failed category read shows its own load error', () => {
     create({ categories: httpErr() });
-    expect(c.loadError()).toBe('Gagal memuat kategori kursus.');
+    expect(c.loadError()).toBe('Gagal memuat kategori kursus. Muat ulang halaman untuk mencoba lagi.');
   });
 
   // ── Helpers ──────────────────────────────────
@@ -113,16 +113,16 @@ describe('KursusComponent', () => {
     create();
     c.formData = { category: 'Mengemudi', durationValue: '10' as any };
     expect(c.durationHint()).toBe(
-      '= 15 jam kuota (@ 1,5 jam per pertemuan). Kuota murid dihitung per jam dan dipotong sesuai lama sesi.');
+      'Setara 15 jam kuota (1,5 jam per pertemuan). Kuota murid dihitung per jam dan dipotong sesuai lama sesi.');
     c.formData = { category: 'Mengemudi', durationValue: undefined };
     expect(c.durationHint()).toBe(
-      'Setiap pertemuan = 1,5 jam kuota. Kuota murid dihitung per jam dan dipotong sesuai lama sesi.');
+      'Setiap pertemuan setara 1,5 jam kuota. Kuota murid dihitung per jam dan dipotong sesuai lama sesi.');
   });
 
   it('durationHint treats an unknown category as hours-based at 1 hour per meeting', () => {
     create();
     c.formData = { category: 'Tidak Ada', durationValue: 4 };
-    expect(c.durationHint()).toContain('= 4 jam kuota (@ 1 jam per pertemuan).');
+    expect(c.durationHint()).toContain('Setara 4 jam kuota (1 jam per pertemuan).');
   });
 
   it('durationText renders the numeric duration, else the stored text, else a dash', () => {
@@ -143,6 +143,23 @@ describe('KursusComponent', () => {
     expect(c.formatPrice(1500000)).toMatch(/^Rp\s?1\.500\.000$/);
   });
 
+  // ── Image size ───────────────────────────────
+  it('refuses an image over 10 MB on selection, keeping no pending image', () => {
+    create();
+    const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'besar.jpg', { type: 'image/jpeg' });
+    const input = { files: [big], value: 'C:\\fakepath\\besar.jpg' } as any;
+    c.pendingImage = img;
+    c.onImageSelected({ target: input } as unknown as Event);
+    expect(c.pendingImage).toBeNull();
+    expect(c.pendingImageName).toBe('');
+    expect(input.value).toBe('');
+    expect(c.error()).toContain('"besar.jpg"');
+
+    c.onImageSelected({ target: { files: [img] } } as unknown as Event);
+    expect(c.pendingImage).toBe(img);
+    expect(c.error()).toBe('');
+  });
+
   // ── Modal ────────────────────────────────────
   it('openAddModal preselects the first active category and clears any queued image', () => {
     create();
@@ -160,7 +177,7 @@ describe('KursusComponent', () => {
     });
     expect(c.isModalOpen).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Tambah Kursus Baru');
+    expect(text()).toContain('Tambah kursus');
     expect(text()).toContain('Kosongkan untuk memakai gambar bawaan kategori.');
   });
 
@@ -179,7 +196,7 @@ describe('KursusComponent', () => {
     expect(c.formData).not.toBe(c.editingCourse as any);
     expect(c.pendingImage).toBeNull();
     fixture.detectChanges();
-    expect(text()).toContain('Edit Kursus');
+    expect(text()).toContain('Ubah kursus');
     expect(text()).toContain('Sudah ada gambar');
   });
 
@@ -306,7 +323,7 @@ describe('KursusComponent', () => {
     c.saveCourse();
     expect(api.uploadCourseImage).toHaveBeenCalledOnceWith(42, img);
     expect(c.isModalOpen).toBeTrue();
-    expect(c.error()).toBe('Gagal menyimpan kursus. Coba lagi.');
+    expect(c.error()).toBe('Kursus belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     expect(api.getCoursesForAdmin).toHaveBeenCalledTimes(2);
   });
 
@@ -336,7 +353,7 @@ describe('KursusComponent', () => {
     expect(c.loadError()).toBe('Masih ada murid');
     api.deleteCourse.and.returnValue(httpErr());
     c.deleteCourse(10);
-    expect(c.loadError()).toBe('Gagal menghapus kursus.');
+    expect(c.loadError()).toBe('Kursus belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
   });
 });
 
@@ -395,6 +412,6 @@ describe('KursusComponent (real ApiService over HttpTestingController)', () => {
     http.expectOne(`${base}/api/courses`).flush({ error: 'x' }, { status: 500, statusText: 'err' });
     http.expectOne(`${base}/api/course-categories`).flush(CATS);
     expect(c.courses()).toEqual([]);
-    expect(c.loadError()).toBe('Gagal memuat daftar kursus.');
+    expect(c.loadError()).toBe('Gagal memuat daftar kursus. Muat ulang halaman untuk mencoba lagi.');
   });
 });

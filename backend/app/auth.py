@@ -30,7 +30,7 @@ def _secret() -> str:
     if not secret:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="JWT_SECRET is not configured",
+            detail="Layanan AI belum siap karena pengaturan servernya belum lengkap. Hubungi pengelola teknis.",
         )
     return secret
 
@@ -43,7 +43,7 @@ def decode_token(token: str) -> "TokenUser":
         user_id = int(payload.get("user_id", 0))
     except (jwt.PyJWTError, ValueError, TypeError):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Waktu masuk Anda sudah habis. Silakan masuk lagi."
         )
     return TokenUser(userId=user_id, role=payload.get("role", ""))
 
@@ -52,7 +52,7 @@ def require_auth(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> "Tok
     """Any authenticated NYAMPE user."""
     if creds is None:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Silakan masuk dulu untuk membuka fitur ini."
         )
     return decode_token(creds.credentials)
 
@@ -61,7 +61,7 @@ def require_manager(user: "TokenUser" = Depends(require_auth)) -> "TokenUser":
     """Manager-only endpoints (the admin-equivalent role)."""
     if user.role != "manager":
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Manager role required"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Fitur ini hanya untuk manajer."
         )
     return user
 
@@ -72,7 +72,7 @@ def require_roles(*roles: str):
     def dependency(user: "TokenUser" = Depends(require_auth)) -> "TokenUser":
         if user.role not in roles:
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Role not permitted"
+                status_code=status.HTTP_403_FORBIDDEN, detail="Akun Anda tidak punya akses ke fitur ini."
             )
         return user
 

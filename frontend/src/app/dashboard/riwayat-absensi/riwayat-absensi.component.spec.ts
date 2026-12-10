@@ -27,8 +27,8 @@ describe('RiwayatAbsensiComponent', () => {
     const el = () => fixture.nativeElement as HTMLElement;
     const rec = (over: any = {}) => ({
       id: 1,
-      clock_in_time: '2026-11-27T08:05:00',
-      clock_out_time: '2026-11-27T17:10:00',
+      clock_in_time: '2026-11-27T08:05:00+08:00',
+      clock_out_time: '2026-11-27T17:10:00+08:00',
       status: 'approved',
       distance: 42.4,
       work_hours: 9.08,
@@ -76,16 +76,16 @@ describe('RiwayatAbsensiComponent', () => {
       expect(rows[0].textContent).toContain('9.1 jam');
       expect(rows[0].textContent).toContain('42 m');
       expect(rows[0].textContent).toContain('Tepat waktu');
-      expect(rows[1].textContent).toContain('Belum clock-out');
+      expect(rows[1].textContent).toContain('Belum absen pulang');
       expect(rows[1].textContent).toContain('Di luar radius');
       // Pass 35: lateness is never judged outside every radius, so it is not
       // "on time"; a rejected or pending clock-in says so.
       expect(rows[1].textContent).not.toContain('Tepat waktu');
-      expect(rows[2].textContent).toContain('Terlambat 15 mnt');
+      expect(rows[2].textContent).toContain('Terlambat 15 menit');
       expect(rows[3].textContent).toContain('Ditolak');
       expect(rows[3].textContent).not.toContain('Tepat waktu');
       expect(rows[4].textContent).toContain('Menunggu persetujuan');
-      expect(el().querySelector('.page-subtitle')!.textContent).toContain('Total 5 rekaman.');
+      expect(el().querySelector('.page-subtitle')!.textContent).toContain('Total 5 catatan.');
       // One page only: no pager.
       expect(el().querySelector('.pager')).toBeNull();
     });
@@ -103,8 +103,8 @@ describe('RiwayatAbsensiComponent', () => {
       http.expectOne(historyUrl(0)).flush({ error: 'x' }, { status: 500, statusText: 'Server Error' });
       fixture.detectChanges();
       expect(component.isLoading()).toBeFalse();
-      expect(component.errorMessage()).toBe('Gagal memuat riwayat absensi. Silakan coba lagi.');
-      expect(el().querySelector('.form-error')!.textContent).toContain('Gagal memuat riwayat absensi.');
+      expect(component.errorMessage()).toBe('Riwayat absensi tidak bisa dimuat. Periksa koneksi Anda, lalu muat ulang halaman.');
+      expect(el().querySelector('.form-error')!.textContent).toContain('Riwayat absensi tidak bisa dimuat.');
     });
 
     it('pages forward and back with the matching offset, and stops at both ends', () => {
@@ -141,8 +141,8 @@ describe('RiwayatAbsensiComponent', () => {
 
     it('formats the day and time in Indonesian', () => {
       http.expectOne(historyUrl(0)).flush({ data: [] });
-      expect(component.formatDate('2026-11-27T08:05:00')).toBe('Jumat, 27 November 2026');
-      expect(component.formatTime('2026-11-27T08:05:00')).toMatch(/^08.05$/);
+      expect(component.formatDate('2026-11-27T08:05:00+08:00')).toBe('Jumat, 27 November 2026');
+      expect(component.formatTime('2026-11-27T08:05:00+08:00')).toMatch(/^08.05$/);
     });
 
     it('opens the clock-in location in Google Maps', () => {

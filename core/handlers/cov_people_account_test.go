@@ -55,8 +55,8 @@ func TestPplLogin(t *testing.T) {
 	db.Model(&u).Update("office_id", office.ID)
 
 	pplExpect(t, pplLogin(t, `{"username":"ani"}`), http.StatusBadRequest, "")
-	pplExpect(t, pplLogin(t, `{"username":"siapa","password":"rahasia1"}`), http.StatusUnauthorized, "Invalid credentials")
-	pplExpect(t, pplLogin(t, `{"username":"ani","password":"salah"}`), http.StatusUnauthorized, "Invalid credentials")
+	pplExpect(t, pplLogin(t, `{"username":"siapa","password":"rahasia1"}`), http.StatusUnauthorized, "Nama pengguna atau kata sandi tidak cocok.")
+	pplExpect(t, pplLogin(t, `{"username":"ani","password":"salah"}`), http.StatusUnauthorized, "Nama pengguna atau kata sandi tidak cocok.")
 
 	// Without remember-me the session lasts the configured duration (default 24h).
 	w := pplLogin(t, `{"username":"ani","password":"rahasia1"}`)
@@ -95,9 +95,9 @@ func TestPplLoginThrottlesFailuresPerIP(t *testing.T) {
 	pplLoginUser(t, db, "ani", "rahasia1", "employee")
 
 	pplExpect(t, pplLogin(t, `{"username":"ani","password":"rahasia1"}`), http.StatusOK, "")
-	pplExpect(t, pplLogin(t, `{"username":"ani","password":"salah"}`), http.StatusUnauthorized, "Invalid credentials")
-	pplExpect(t, pplLogin(t, `{"username":"siapa","password":"x"}`), http.StatusUnauthorized, "Invalid credentials")
-	pplExpect(t, pplLogin(t, `{"username":"ani","password":"salah"}`), http.StatusUnauthorized, "Invalid credentials")
+	pplExpect(t, pplLogin(t, `{"username":"ani","password":"salah"}`), http.StatusUnauthorized, "Nama pengguna atau kata sandi tidak cocok.")
+	pplExpect(t, pplLogin(t, `{"username":"siapa","password":"x"}`), http.StatusUnauthorized, "Nama pengguna atau kata sandi tidak cocok.")
+	pplExpect(t, pplLogin(t, `{"username":"ani","password":"salah"}`), http.StatusUnauthorized, "Nama pengguna atau kata sandi tidak cocok.")
 	// Over the cap: even the right password is held off until the window ends.
 	pplExpect(t, pplLogin(t, `{"username":"ani","password":"rahasia1"}`), http.StatusTooManyRequests, "Terlalu banyak")
 }
@@ -113,7 +113,7 @@ func TestPplCreateUser(t *testing.T) {
 	// Held to the same minimum as CreateEmployee.
 	pplExpect(t, call(`{"username":"pendek","password":"a"}`), http.StatusBadRequest, "")
 	pplExpect(t, call(fmt.Sprintf(`{"username":"x","password":%q}`, strings.Repeat("p", 73))),
-		http.StatusInternalServerError, "Failed to hash password")
+		http.StatusInternalServerError, "Akun belum tersimpan.")
 
 	w := call(`{"username":"budi","full_name":"Budi","password":"rahasia1","role":"manager"}`)
 	pplExpect(t, w, http.StatusCreated, "")
@@ -125,7 +125,7 @@ func TestPplCreateUser(t *testing.T) {
 	if strings.Contains(w.Body.String(), u.PasswordHash) {
 		t.Error("password hash returned to the client")
 	}
-	pplExpect(t, call(`{"username":"budi","password":"lagi1234"}`), http.StatusBadRequest, "Username already exists")
+	pplExpect(t, call(`{"username":"budi","password":"lagi1234"}`), http.StatusBadRequest, "Nama pengguna ini mungkin sudah dipakai.")
 }
 
 func TestPplCreateLeaveRequest(t *testing.T) {
@@ -135,9 +135,9 @@ func TestPplCreateLeaveRequest(t *testing.T) {
 		return callHandler(t, CreateLeaveRequest, http.MethodPost, "/leave", "/leave", body, pplAs(u))
 	}
 	pplExpect(t, call(`{"start_date":"2026-12-01"}`), http.StatusBadRequest, "")
-	pplExpect(t, call(`{"start_date":"01-12-2026","end_date":"2026-12-02","reason":"r"}`), http.StatusBadRequest, "Invalid start_date")
-	pplExpect(t, call(`{"start_date":"2026-12-01","end_date":"besok","reason":"r"}`), http.StatusBadRequest, "Invalid end_date")
-	pplExpect(t, call(`{"start_date":"2026-12-05","end_date":"2026-12-01","reason":"r"}`), http.StatusBadRequest, "end_date harus")
+	pplExpect(t, call(`{"start_date":"01-12-2026","end_date":"2026-12-02","reason":"r"}`), http.StatusBadRequest, "Tanggal mulai cuti tidak terbaca")
+	pplExpect(t, call(`{"start_date":"2026-12-01","end_date":"besok","reason":"r"}`), http.StatusBadRequest, "Tanggal selesai cuti tidak terbaca")
+	pplExpect(t, call(`{"start_date":"2026-12-05","end_date":"2026-12-01","reason":"r"}`), http.StatusBadRequest, "tidak boleh sebelum tanggal mulai")
 
 	w := call(`{"start_date":"2026-12-01","end_date":"2026-12-03","reason":"pulang kampung"}`)
 	pplExpect(t, w, http.StatusCreated, "")
@@ -148,13 +148,13 @@ func TestPplCreateLeaveRequest(t *testing.T) {
 	}
 
 	// Overlapping a pending request is refused; touching its last day counts.
-	pplExpect(t, call(`{"start_date":"2026-12-03","end_date":"2026-12-04","reason":"r"}`), http.StatusConflict, "sudah memiliki pengajuan cuti")
+	pplExpect(t, call(`{"start_date":"2026-12-03","end_date":"2026-12-04","reason":"r"}`), http.StatusConflict, "sudah punya pengajuan cuti")
 	// A rejected request does not block the dates.
 	db.Model(&l).Update("status", "rejected")
 	pplExpect(t, call(`{"start_date":"2026-12-02","end_date":"2026-12-02","reason":"r"}`), http.StatusCreated, "")
 
 	pplFailTable(t, db, "create", "leave_requests")
-	pplExpect(t, call(`{"start_date":"2027-01-01","end_date":"2027-01-01","reason":"r"}`), http.StatusInternalServerError, "Failed to create leave request")
+	pplExpect(t, call(`{"start_date":"2027-01-01","end_date":"2027-01-01","reason":"r"}`), http.StatusInternalServerError, "Pengajuan cuti belum terkirim")
 }
 
 func TestPplTodayLeaveAndHistory(t *testing.T) {
@@ -168,7 +168,7 @@ func TestPplTodayLeaveAndHistory(t *testing.T) {
 	}
 
 	db.Create(&models.LeaveRequest{UserID: u.ID, StartDate: today, EndDate: today, Reason: "menunggu", Status: "pending"})
-	if body := get(GetTodayLeave); body["data"] != nil || body["message"] != "Tidak sedang cuti hari ini" {
+	if body := get(GetTodayLeave); body["data"] != nil || body["message"] != "Anda tidak sedang cuti hari ini." {
 		t.Errorf("a pending leave shows as on leave: %v", body)
 	}
 	db.Create(&models.LeaveRequest{UserID: u.ID, StartDate: today.AddDate(0, 0, -1), EndDate: today.AddDate(0, 0, 1),
@@ -185,13 +185,13 @@ func TestPplTodayLeaveAndHistory(t *testing.T) {
 
 	pplFailTable(t, db, "query", "leave_requests")
 	pplExpect(t, callHandler(t, GetMyLeaveHistory, http.MethodGet, "/x", "/x", "", pplAs(u)),
-		http.StatusInternalServerError, "Failed to fetch leave history")
+		http.StatusInternalServerError, "Riwayat cuti tidak bisa dimuat")
 }
 
 func TestPplGetOfficeLocation(t *testing.T) {
 	db := newTestDB(t)
 	w := callHandler(t, GetOfficeLocation, http.MethodGet, "/o", "/o", "", asUser{ID: 1, Role: "employee"})
-	if body := decodeJSON(t, w); body["data"] != nil || body["message"] != "No office location set" {
+	if body := decodeJSON(t, w); body["data"] != nil || body["message"] != "Lokasi kantor belum diatur." {
 		t.Errorf("no office: %v", body)
 	}
 	pplOffice(t, db, "Pertama", 1, 2, 100, "08:00")
@@ -218,11 +218,11 @@ func TestPplSessionDurationSetting(t *testing.T) {
 	put := func(body string, as asUser) *httptest.ResponseRecorder {
 		return callHandler(t, UpdateSessionDuration, http.MethodPut, "/s", "/s", body, as)
 	}
-	pplExpect(t, put(`{"duration_hours":0}`, pplAs(super)), http.StatusBadRequest, "1-168 jam")
+	pplExpect(t, put(`{"duration_hours":0}`, pplAs(super)), http.StatusBadRequest, "1 sampai 168 jam")
 	pplExpect(t, put(`{"duration_hours":169}`, pplAs(super)), http.StatusBadRequest, "")
 	pplExpect(t, put(`{"duration_hours":12}`, pplAs(mgr)), http.StatusForbidden, "Hanya super admin")
 	// A deleted account is a 401, as for every handler that reads the signed-in user (pass 38).
-	pplExpect(t, put(`{"duration_hours":12}`, pplGhost), http.StatusUnauthorized, "User tidak ditemukan")
+	pplExpect(t, put(`{"duration_hours":12}`, pplGhost), http.StatusUnauthorized, "Akun Anda tidak ditemukan")
 
 	pplExpect(t, put(`{"duration_hours":12}`, pplAs(super)), http.StatusOK, "")
 	if h := GetSessionDurationHours(); h != 12 {
@@ -267,11 +267,11 @@ func TestPplQuotaPresetsAndSystemSettings(t *testing.T) {
 	put := func(body string, as asUser) *httptest.ResponseRecorder {
 		return callHandler(t, UpdateQuotaPresets, http.MethodPut, "/q", "/q", body, as)
 	}
-	pplExpect(t, put(`{}`, pplAs(super)), http.StatusBadRequest, "Format preset tidak valid")
+	pplExpect(t, put(`{}`, pplAs(super)), http.StatusBadRequest, "Isi preset kuota")
 	pplExpect(t, put(`{"presets":"4,6"}`, pplAs(mgr)), http.StatusForbidden, "Hanya super admin")
 	pplExpect(t, put(`{"presets":"4,6"}`, pplAs(super)), http.StatusOK, "")
 	for _, bad := range []string{"8;10", "abc", "8,,10", "0,8", "-4", "NaN"} {
-		pplExpect(t, put(`{"presets":"`+bad+`"}`, pplAs(super)), http.StatusBadRequest, "Preset kuota harus")
+		pplExpect(t, put(`{"presets":"`+bad+`"}`, pplAs(super)), http.StatusBadRequest, "jumlah jam lebih dari 0")
 	}
 	// Stored in a canonical form.
 	pplExpect(t, put(`{"presets":" 12, 16 ,20.0"}`, pplAs(super)), http.StatusOK, "")
@@ -295,8 +295,8 @@ func TestPplSettingsWritesReportFailures(t *testing.T) {
 		name, key, body, msg string
 		h                    func(*gin.Context)
 	}{
-		{"session duration", models.SettingSessionDurationHours, `{"duration_hours":12}`, "Gagal menyimpan durasi sesi", UpdateSessionDuration},
-		{"quota presets", models.SettingQuotaPresetOptions, `{"presets":"4,6"}`, "Gagal menyimpan preset kuota", UpdateQuotaPresets},
+		{"session duration", models.SettingSessionDurationHours, `{"duration_hours":12}`, "Durasi sesi login belum tersimpan", UpdateSessionDuration},
+		{"quota presets", models.SettingQuotaPresetOptions, `{"presets":"4,6"}`, "Preset kuota belum tersimpan", UpdateQuotaPresets},
 	}
 	for _, wr := range writes {
 		t.Run(wr.name+" insert", func(t *testing.T) {
@@ -336,7 +336,7 @@ func TestPplMinimumWorkHours(t *testing.T) {
 	put := func(body string, as asUser) *httptest.ResponseRecorder {
 		return callHandler(t, UpdateMinimumWorkHours, http.MethodPut, "/m", "/m", body, as)
 	}
-	pplExpect(t, get(pplGhost), http.StatusUnauthorized, "User tidak ditemukan")
+	pplExpect(t, get(pplGhost), http.StatusUnauthorized, "Akun Anda tidak ditemukan")
 	if body := decodeJSON(t, get(pplAs(mgr))); body["minimum_work_hours"] != float64(8) {
 		t.Errorf("default: %v", body)
 	}
@@ -345,7 +345,7 @@ func TestPplMinimumWorkHours(t *testing.T) {
 		t.Errorf("unset falls back to 8: %v", body)
 	}
 
-	pplExpect(t, put(`{"minimum_work_hours":30}`, pplAs(mgr)), http.StatusBadRequest, "antara 1-24 jam")
+	pplExpect(t, put(`{"minimum_work_hours":30}`, pplAs(mgr)), http.StatusBadRequest, "1 sampai 24 jam")
 	pplExpect(t, put(`{"minimum_work_hours":7.5}`, pplGhost), http.StatusUnauthorized, "")
 	pplExpect(t, put(`{"minimum_work_hours":7.5}`, pplAs(mgr)), http.StatusOK, "")
 	if body := decodeJSON(t, get(pplAs(mgr))); body["minimum_work_hours"] != 7.5 {
@@ -365,5 +365,5 @@ func TestPplMinimumWorkHours(t *testing.T) {
 	}
 
 	pplFailTable(t, db, "update", "users")
-	pplExpect(t, put(`{"minimum_work_hours":6}`, pplAs(mgr)), http.StatusInternalServerError, "Gagal menyimpan")
+	pplExpect(t, put(`{"minimum_work_hours":6}`, pplAs(mgr)), http.StatusInternalServerError, "belum tersimpan")
 }

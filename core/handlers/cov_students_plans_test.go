@@ -48,13 +48,13 @@ func TestStuAdminCreateLearningPlanValidation(t *testing.T) {
 		code       int
 		want       string
 	}{
-		{"missing fields", `{"student_id":1}`, http.StatusBadRequest, "required"},
+		{"missing fields", `{"student_id":1}`, http.StatusBadRequest, "Tanggal wajib diisi."},
 		{"unknown student", stuPlanBody(999, 1, "09:00", "10:00", ""), http.StatusBadRequest, "Murid tidak ditemukan"},
 		{"bad date", fmt.Sprintf(`{"student_id":%d,"scheduled_date":"tomorrow","start_time":"09:00","end_time":"10:00"}`, s.ID),
-			http.StatusBadRequest, "scheduled_date"},
-		{"bad start", stuPlanBody(s.ID, 1, "9", "10:00", ""), http.StatusBadRequest, "start_time"},
-		{"bad end", stuPlanBody(s.ID, 1, "09:00", "10", ""), http.StatusBadRequest, "end_time"},
-		{"bad status", stuPlanBody(s.ID, 1, "09:00", "10:00", `,"status":"done"`), http.StatusBadRequest, "Status tidak valid"},
+			http.StatusBadRequest, "Tanggal jadwal"},
+		{"bad start", stuPlanBody(s.ID, 1, "9", "10:00", ""), http.StatusBadRequest, "Jam mulai"},
+		{"bad end", stuPlanBody(s.ID, 1, "09:00", "10", ""), http.StatusBadRequest, "Jam selesai"},
+		{"bad status", stuPlanBody(s.ID, 1, "09:00", "10:00", `,"status":"done"`), http.StatusBadRequest, "Status jadwal tidak dikenal"},
 		{"end before start", stuPlanBody(s.ID, 1, "10:00", "09:00", ""), http.StatusBadRequest, "Jam selesai harus setelah jam mulai"},
 		{"archived student", stuPlanBody(archived.ID, 1, "09:00", "10:00", ""), http.StatusConflict, archivedStudentText},
 	}
@@ -86,7 +86,7 @@ func TestStuAdminCreateLearningPlanQuotaRules(t *testing.T) {
 	}
 	// Within the quota, the student's own lesson that day still clashes.
 	w = stuBook(t, stuPlanBody(s.ID, 1, "10:00", "10:15", ""))
-	if w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "Bentrok dengan jadwal murid ini pukul 09:00–10:30") {
+	if w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "Bentrok dengan jadwal murid ini pukul 09.00–10.30") {
 		t.Fatalf("own clash: %d %s", w.Code, w.Body.String())
 	}
 	if w := stuBook(t, stuPlanBody(s.ID, 2, "09:00", "09:30", "")); w.Code != http.StatusCreated {
@@ -149,9 +149,9 @@ func TestStuAdminCreateLearningPlanUnderTheLock(t *testing.T) {
 		match    func() func(*gorm.DB) bool
 		want     string
 	}{
-		{"re-read fails", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("students")) }, "Gagal membuat jadwal belajar"},
-		{"quota read fails", "query", func() func(*gorm.DB) bool { return stuNth(1, stuOnTable("learning_plans")) }, "Gagal menghitung kuota murid"},
-		{"insert fails", "create", func() func(*gorm.DB) bool { return stuOnTable("learning_plans") }, "Gagal membuat jadwal belajar"},
+		{"re-read fails", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("students")) }, "Jadwal belajar belum tersimpan. Coba lagi sebentar lagi."},
+		{"quota read fails", "query", func() func(*gorm.DB) bool { return stuNth(1, stuOnTable("learning_plans")) }, "Sisa kuota murid tidak bisa dihitung saat ini. Coba lagi sebentar lagi."},
+		{"insert fails", "create", func() func(*gorm.DB) bool { return stuOnTable("learning_plans") }, "Jadwal belajar belum tersimpan. Coba lagi sebentar lagi."},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -239,10 +239,10 @@ func TestStuAdminUpdateLearningPlanValidation(t *testing.T) {
 		{"bad id", "x", `{}`, http.StatusNotFound, "Data tidak ditemukan"},
 		{"missing plan", "999", `{}`, http.StatusNotFound, "Jadwal tidak ditemukan"},
 		{"broken JSON", id, `{"status":`, http.StatusBadRequest, ""},
-		{"bad date", id, `{"scheduled_date":"soon"}`, http.StatusBadRequest, "scheduled_date"},
-		{"bad start", id, `{"start_time":"9"}`, http.StatusBadRequest, "start_time"},
-		{"bad end", id, `{"end_time":"10"}`, http.StatusBadRequest, "end_time"},
-		{"bad status", id, `{"status":"done"}`, http.StatusBadRequest, "Status tidak valid"},
+		{"bad date", id, `{"scheduled_date":"soon"}`, http.StatusBadRequest, "Tanggal jadwal"},
+		{"bad start", id, `{"start_time":"9"}`, http.StatusBadRequest, "Jam mulai"},
+		{"bad end", id, `{"end_time":"10"}`, http.StatusBadRequest, "Jam selesai"},
+		{"bad status", id, `{"status":"done"}`, http.StatusBadRequest, "Status jadwal tidak dikenal"},
 		{"student gone", fmt.Sprint(orphan.ID), `{"start_time":"12:30"}`, http.StatusNotFound, "Murid tidak ditemukan"},
 		{"end before start", id, `{"start_time":"11:00"}`, http.StatusBadRequest, "Jam selesai harus setelah jam mulai"},
 	}
@@ -361,7 +361,7 @@ func TestStuAdminUpdateLearningPlanUnderTheLock(t *testing.T) {
 			stuDB().Exec("DELETE FROM learning_plans WHERE id = ?", p.ID)
 		})
 		w := stuEditPlan(t, fmt.Sprint(p.ID), `{"end_time":"10:30"}`)
-		if w.Code != http.StatusNotFound || stuErrorText(t, w) != "Jadwal tidak ditemukan" {
+		if w.Code != http.StatusNotFound || stuErrorText(t, w) != "Jadwal tidak ditemukan. Muat ulang halaman, lalu coba lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -383,11 +383,11 @@ func TestStuAdminUpdateLearningPlanUnderTheLock(t *testing.T) {
 		want     string
 	}{
 		{"student re-read", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("students")) },
-			http.StatusNotFound, "Murid tidak ditemukan"},
+			http.StatusNotFound, "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."},
 		{"quota read", "query", func() func(*gorm.DB) bool { return stuNth(3, stuOnTable("learning_plans")) },
-			http.StatusInternalServerError, "Gagal menghitung kuota murid"},
+			http.StatusInternalServerError, "Sisa kuota murid tidak bisa dihitung saat ini. Coba lagi sebentar lagi."},
 		{"write", "update", func() func(*gorm.DB) bool { return stuOnTable("learning_plans") },
-			http.StatusInternalServerError, "Gagal memperbarui jadwal"},
+			http.StatusInternalServerError, "Perubahan jadwal belum tersimpan. Coba lagi sebentar lagi."},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
@@ -462,19 +462,19 @@ func TestStuAdminBulkCreateLearningPlanValidation(t *testing.T) {
 		code       int
 		want       string
 	}{
-		{"missing days", fmt.Sprintf(`{"student_id":%d}`, s.ID), http.StatusBadRequest, "required"},
+		{"missing days", fmt.Sprintf(`{"student_id":%d}`, s.ID), http.StatusBadRequest, "Pilih hari terlebih dahulu."},
 		{"unknown student", stuBulkBody(999, 1, 7, "09:00", "10:00", ""), http.StatusBadRequest, "Murid tidak ditemukan"},
 		{"archived", stuBulkBody(archived.ID, 1, 7, "09:00", "10:00", ""), http.StatusConflict, archivedStudentText},
-		{"day zero", body("[0]", "09:00", "10:00", stuDate(1), stuDate(7)), http.StatusBadRequest, "Hari harus antara"},
-		{"day eight", body("[8]", "09:00", "10:00", stuDate(1), stuDate(7)), http.StatusBadRequest, "Hari harus antara"},
-		{"bad start", body("[1]", "9", "10:00", stuDate(1), stuDate(7)), http.StatusBadRequest, "start_time"},
-		{"bad end", body("[1]", "09:00", "10", stuDate(1), stuDate(7)), http.StatusBadRequest, "end_time"},
+		{"day zero", body("[0]", "09:00", "10:00", stuDate(1), stuDate(7)), http.StatusBadRequest, "Hari tidak dikenal"},
+		{"day eight", body("[8]", "09:00", "10:00", stuDate(1), stuDate(7)), http.StatusBadRequest, "Hari tidak dikenal"},
+		{"bad start", body("[1]", "9", "10:00", stuDate(1), stuDate(7)), http.StatusBadRequest, "Jam mulai"},
+		{"bad end", body("[1]", "09:00", "10", stuDate(1), stuDate(7)), http.StatusBadRequest, "Jam selesai"},
 		{"end before start", body("[1]", "10:00", "09:00", stuDate(1), stuDate(7)), http.StatusBadRequest, "Jam selesai"},
-		{"bad from", body("[1]", "09:00", "10:00", "x", stuDate(7)), http.StatusBadRequest, "from_date"},
-		{"bad to", body("[1]", "09:00", "10:00", stuDate(1), "y"), http.StatusBadRequest, "to_date"},
-		{"to before from", body("[1]", "09:00", "10:00", stuDate(7), stuDate(1)), http.StatusBadRequest, "to_date harus setelah"},
+		{"bad from", body("[1]", "09:00", "10:00", "x", stuDate(7)), http.StatusBadRequest, "Tanggal mulai tidak terbaca"},
+		{"bad to", body("[1]", "09:00", "10:00", stuDate(1), "y"), http.StatusBadRequest, "Tanggal akhir tidak terbaca"},
+		{"to before from", body("[1]", "09:00", "10:00", stuDate(7), stuDate(1)), http.StatusBadRequest, "Tanggal akhir tidak boleh sebelum tanggal mulai"},
 		{"starts in the past", body("[1]", "09:00", "10:00", stuDate(-3), stuDate(7)), http.StatusBadRequest, "tidak boleh sebelum hari ini"},
-		{"over two years", body("[1]", "09:00", "10:00", stuDate(1), stuDate(800)), http.StatusBadRequest, "maksimal 2 tahun"},
+		{"over two years", body("[1]", "09:00", "10:00", stuDate(1), stuDate(800)), http.StatusBadRequest, "paling lama 2 tahun"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -571,10 +571,10 @@ func TestStuAdminBulkCreateLearningPlanUnderTheLock(t *testing.T) {
 		match    func() func(*gorm.DB) bool
 		want     string
 	}{
-		{"re-read", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("students")) }, "Gagal membuat jadwal berulang"},
-		{"calendar read", "query", func() func(*gorm.DB) bool { return stuNth(1, stuOnTable("learning_plans")) }, "Gagal memeriksa jadwal"},
-		{"quota read", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("learning_plans")) }, "Gagal menghitung kuota murid"},
-		{"insert", "create", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("learning_plans")) }, "Gagal membuat jadwal berulang"},
+		{"re-read", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("students")) }, "Jadwal berulang belum tersimpan. Coba lagi sebentar lagi."},
+		{"calendar read", "query", func() func(*gorm.DB) bool { return stuNth(1, stuOnTable("learning_plans")) }, "Jadwal yang sudah ada tidak bisa diperiksa saat ini. Coba lagi sebentar lagi."},
+		{"quota read", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("learning_plans")) }, "Sisa kuota murid tidak bisa dihitung saat ini. Coba lagi sebentar lagi."},
+		{"insert", "create", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("learning_plans")) }, "Jadwal berulang belum tersimpan. Coba lagi sebentar lagi."},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {

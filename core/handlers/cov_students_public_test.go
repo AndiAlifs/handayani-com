@@ -402,7 +402,7 @@ func TestStuPublicStudentStartSession(t *testing.T) {
 		t.Fatalf("session-started message: %+v", msgs)
 	}
 	// One open session per student.
-	if w := stuStartOwn(t, s, stuValidCookie(s)); w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "sedang berlangsung") {
+	if w := stuStartOwn(t, s, stuValidCookie(s)); w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "sudah berjalan") {
 		t.Fatalf("second start: %d %s", w.Code, w.Body.String())
 	}
 

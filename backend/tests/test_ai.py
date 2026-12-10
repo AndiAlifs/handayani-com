@@ -10,8 +10,8 @@ from app.models import AiAnalysis, Session
 from tests.fakes import chat_completion, install_fake_llm
 
 UPSELL = (
-    "Siswa hampir menyelesaikan paket namun masih ada kekurangan teknis. "
-    "Tawarkan paket top-up 3 sesi tambahan."
+    "Murid hampir menyelesaikan paket, tetapi tekniknya masih perlu dilatih. "
+    "Tawarkan paket tambahan 3 sesi."
 )
 
 
@@ -45,7 +45,7 @@ def _cfg(api_key="key-1", model="model-test", base_url="https://api.example/v1")
 def _stub_for(number, total=10):
     return AiAnalysis(
         strengths=["Kontrol kemudi dasar", "Kepatuhan instruksi"],
-        weaknesses=["Perlu perbaikan pada saat parkir", "Masih ragu saat perpindahan gigi"],
+        weaknesses=["Parkir masih perlu dilatih", "Masih ragu saat pindah gigi"],
         recommendedNextFocus="Fokus pada teknik parkir paralel dan mundur di area sempit.",
         upsellRecommendation=UPSELL if number >= total - 2 else None,
     )
@@ -59,7 +59,7 @@ def test_stub_offers_top_up_only_in_last_three_sessions(number, total, upsell):
     out = _stub(_session(number, total), "catatan")
     assert out.upsellRecommendation == upsell
     assert out.strengths == ["Kontrol kemudi dasar", "Kepatuhan instruksi"]
-    assert out.weaknesses == ["Perlu perbaikan pada saat parkir", "Masih ragu saat perpindahan gigi"]
+    assert out.weaknesses == ["Parkir masih perlu dilatih", "Masih ragu saat pindah gigi"]
     assert out.recommendedNextFocus == "Fokus pada teknik parkir paralel dan mundur di area sempit."
 
 
@@ -113,7 +113,7 @@ def test_prompt_carries_session_context(monkeypatch):
     assert body["model"] == "model-test"
     assert body["response_format"] == {"type": "json_object"}
     prompt = body["messages"][0]["content"]
-    assert "- Siswa: Budi Santoso\n- Kursus: SIM A Reguler\n- Sesi ke-3 dari 10" in prompt
+    assert "- Murid: Budi Santoso\n- Kursus: SIM A Reguler\n- Sesi ke-3 dari 10" in prompt
     assert '"""Masih ragu di tanjakan."""' in prompt
     assert '"upsellRecommendation": "... atau null"' in prompt  # literal braces survive format()
 

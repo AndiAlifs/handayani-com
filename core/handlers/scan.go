@@ -71,7 +71,7 @@ func ResolveScan(c *gin.Context) {
 	// not be blocked at the roadside. The substitute flag below is how the
 	// exception stays reviewable.
 	if err := database.DB.Where("qr_code = ?", code).First(&student).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kode murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kode murid tidak ditemukan. Pindai ulang QR-nya atau pilih murid dari daftar."})
 		return
 	}
 

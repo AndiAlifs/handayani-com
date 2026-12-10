@@ -244,12 +244,15 @@ describe('AuthService (session restore, roles, logout)', () => {
 
   it('starts each role on a dashboard screen it can open', () => {
     const s = make();
-    expect(s.homeRoute()).toBe('/dashboard'); // nobody signed in: authGuard decides
+    expect(s.homeRoute()).toBe('/dashboard/absensi'); // nobody signed in
     asUser(s, 'manager', false);
     expect(s.homeRoute()).toBe('/dashboard');
     asUser(s, 'instructor');
     expect(s.homeRoute()).toBe('/dashboard');
     asUser(s, 'employee');
+    expect(s.homeRoute()).toBe('/dashboard/absensi');
+    // A role the overview's guard refuses must never be sent back there.
+    asUser(s, 'admin' as 'employee'); // cast: not a role the type allows
     expect(s.homeRoute()).toBe('/dashboard/absensi');
   });
 

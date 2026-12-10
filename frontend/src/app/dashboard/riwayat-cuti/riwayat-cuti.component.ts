@@ -1,6 +1,7 @@
 import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AttendanceService } from '../../core/services/attendance.service';
+import { idDate } from '../../core/utils/id-date';
 
 @Component({
   selector: 'app-riwayat-cuti',
@@ -11,6 +12,7 @@ import { AttendanceService } from '../../core/services/attendance.service';
 })
 export class RiwayatCutiComponent implements OnInit {
   private api = inject(AttendanceService);
+  readonly idDate = idDate;
 
   leaveHistory = signal<any[]>([]);
   loading = signal(false);
@@ -27,7 +29,7 @@ export class RiwayatCutiComponent implements OnInit {
         this.loading.set(false);
       },
       error: () => {
-        this.errorMessage.set('Gagal memuat riwayat cuti. Silakan coba lagi.');
+        this.errorMessage.set('Riwayat cuti tidak bisa dimuat. Periksa koneksi Anda, lalu muat ulang halaman.');
         this.loading.set(false);
       },
     });
@@ -36,9 +38,9 @@ export class RiwayatCutiComponent implements OnInit {
 
   statusText(status: string): string {
     switch (status) {
-      case 'approved': return 'DISETUJUI';
-      case 'rejected': return 'DITOLAK';
-      case 'pending':  return 'MENUNGGU';
+      case 'approved': return 'Disetujui';
+      case 'rejected': return 'Ditolak';
+      case 'pending':  return 'Menunggu';
       default:         return status.toUpperCase();
     }
   }

@@ -138,7 +138,7 @@ export class KantorComponent implements OnInit {
       },
       error: e => {
         this.loading.set(false);
-        this.error.set(e?.error?.error || 'Gagal memuat daftar kantor.');
+        this.error.set(e?.error?.error || 'Daftar kantor tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
       },
     });
   }
@@ -152,7 +152,7 @@ export class KantorComponent implements OnInit {
       },
       error: e => {
         this.loadingMine.set(false);
-        this.error.set(e?.error?.error || 'Gagal memuat kantor yang Anda kelola.');
+        this.error.set(e?.error?.error || 'Daftar kantor yang Anda kelola tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
       },
     });
   }
@@ -238,7 +238,7 @@ export class KantorComponent implements OnInit {
       },
       error: e => {
         this.saving.set(false);
-        this.formError.set(e?.error?.error || 'Gagal menyimpan kantor.');
+        this.formError.set(e?.error?.error || 'Data kantor belum tersimpan. Periksa isiannya, lalu coba lagi.');
       },
     });
   }
@@ -338,8 +338,8 @@ export class KantorComponent implements OnInit {
     if (this.busyId()) return;
     const people = this.headcount().get(o.id) ?? 0;
     const peopleNote = people
-      ? `\n\n${people} akun masih terdaftar di kantor ini. Mereka tidak ikut terhapus, tetapi tidak akan ` +
-        `terlihat lagi oleh manajernya — pindahkan dulu ke kantor lain di Manajemen Karyawan.`
+      ? `\n\n${people} akun masih terdaftar di kantor ini. Kantor yang masih punya karyawan tidak bisa ` +
+        `dihapus, jadi pindahkan dulu akun-akun itu ke kantor lain di Manajemen karyawan.`
       : '';
     if (!confirm(`Hapus kantor "${o.name}"?\n\nKantor yang sudah punya riwayat absensi tidak bisa dihapus.${peopleNote}`)) {
       return;
@@ -355,7 +355,7 @@ export class KantorComponent implements OnInit {
       },
       error: e => {
         this.busyId.set(null);
-        this.error.set(e?.error?.error || 'Gagal menghapus kantor.');
+        this.error.set(e?.error?.error || 'Kantor belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
@@ -391,7 +391,7 @@ export class KantorComponent implements OnInit {
       },
       error: e => {
         this.assignBusy.set(false);
-        this.assignError.set(e?.error?.error || 'Gagal mengubah penugasan kantor.');
+        this.assignError.set(e?.error?.error || 'Penugasan kantor belum berubah. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
@@ -449,7 +449,7 @@ export class KantorComponent implements OnInit {
     if (f.name.trim().length > 100) return 'Nama kantor maksimal 100 karakter.';
     if (f.address.trim().length > 255) return 'Alamat maksimal 255 karakter.';
     if (!this.validCoords(f.latitude, f.longitude)) {
-      return 'Isi latitude (-90 s.d. 90) dan longitude (-180 s.d. 180) kantor, atau pakai "Gunakan lokasi saya".';
+      return 'Isi latitude (-90 sampai 90) dan longitude (-180 sampai 180) kantor, atau pilih "Gunakan lokasi saya".';
     }
     if (f.allowed_radius_meters == null || !(f.allowed_radius_meters > 0)) {
       return 'Radius harus lebih dari 0 meter.';

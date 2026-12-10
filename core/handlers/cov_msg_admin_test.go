@@ -128,7 +128,7 @@ func TestMsgSessionControlReportsWAHAFailure(t *testing.T) {
 	msgInstallWAHA(t, msgWAHADown)
 
 	w := callHandler(t, StopWhatsApp, http.MethodPost, "/stop", "/stop", "", msgManager)
-	if w.Code != http.StatusBadGateway || decodeJSON(t, w)["error"] != "WAHA unavailable" {
+	if w.Code != http.StatusBadGateway || decodeJSON(t, w)["error"] != "Layanan WhatsApp belum bisa dihubungi. Coba lagi sebentar lagi." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 	var n int64
@@ -151,7 +151,7 @@ func TestMsgGetWhatsAppQR(t *testing.T) {
 
 	msgInstallWAHA(t, msgWAHADown)
 	w = callHandler(t, GetWhatsAppQR, http.MethodGet, "/qr", "/qr", "", msgManager)
-	if w.Code != http.StatusBadGateway || decodeJSON(t, w)["error"] != "QR unavailable" {
+	if w.Code != http.StatusBadGateway || decodeJSON(t, w)["error"] != "Kode QR WhatsApp belum bisa dimuat. Coba lagi sebentar lagi." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 }
@@ -160,7 +160,7 @@ func TestMsgSendTestMessageRejectsIncompleteInput(t *testing.T) {
 	db := msgDB(t)
 	for _, body := range []string{`not json`, `{"phone":"0812"}`, `{"text":"hi"}`} {
 		w := callHandler(t, SendTestMessage, http.MethodPost, "/send", "/send", body, msgManager)
-		if w.Code != http.StatusBadRequest || decodeJSON(t, w)["error"] != "phone and text required" {
+		if w.Code != http.StatusBadRequest || decodeJSON(t, w)["error"] != "Isi nomor WhatsApp dan teks pesan, lalu kirim lagi." {
 			t.Fatalf("%s: got %d %s", body, w.Code, w.Body.String())
 		}
 	}

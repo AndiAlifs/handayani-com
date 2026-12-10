@@ -18,7 +18,7 @@ import (
 // shipped defaults stand in only for a setting never saved: shown for a
 // failed read, the login-duration box read 24 hours while logins lasted
 // whatever was actually stored.
-const settingsReadFailedText = "Gagal memuat pengaturan"
+const settingsReadFailedText = "Pengaturan tidak bisa dimuat. Coba lagi sebentar lagi."
 
 // GetSessionDuration returns the current session duration setting
 func GetSessionDuration(c *gin.Context) {
@@ -50,7 +50,7 @@ func UpdateSessionDuration(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"error":  "Durasi harus antara 1-168 jam (1 jam - 7 hari)",
+			"error":  "Durasi sesi login harus 1 sampai 168 jam (paling lama 7 hari).",
 			"detail": err.Error(),
 		})
 		return
@@ -60,12 +60,12 @@ func UpdateSessionDuration(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "User tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
 	if !user.IsSuperAdmin {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat mengubah pengaturan ini"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang bisa mengubah pengaturan ini."})
 		return
 	}
 
@@ -89,12 +89,12 @@ func UpdateSessionDuration(c *gin.Context) {
 	// A failed write must not answer "berhasil": the screen would show the new
 	// duration while every login kept the old one.
 	if saveErr != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan durasi sesi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Durasi sesi login belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":        "Durasi sesi berhasil diperbarui",
+		"message":        "Durasi sesi login sudah diperbarui.",
 		"duration_hours": input.DurationHours,
 	})
 }
@@ -149,25 +149,25 @@ func UpdateQuotaPresets(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Format preset tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isi preset kuota, misalnya 8,10,12."})
 		return
 	}
 
 	userID := c.MustGet("userID").(uint)
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "User tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
 	if !user.IsSuperAdmin {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat mengubah pengaturan ini"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang bisa mengubah pengaturan ini."})
 		return
 	}
 
 	presets, ok := normalizeQuotaPresets(input.Presets)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Preset kuota harus berupa angka jam lebih dari 0, dipisahkan koma (contoh: 8,10,12)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isi preset kuota dengan jumlah jam lebih dari 0, dipisahkan koma, misalnya 8,10,12."})
 		return
 	}
 	input.Presets = presets
@@ -188,12 +188,12 @@ func UpdateQuotaPresets(c *gin.Context) {
 		saveErr = database.DB.Save(&setting).Error
 	}
 	if saveErr != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan preset kuota"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Preset kuota belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message": "Preset kuota berhasil diperbarui",
+		"message": "Preset kuota sudah diperbarui.",
 		"presets": input.Presets,
 	})
 }
@@ -221,7 +221,7 @@ func GetMinimumWorkHours(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "User tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -243,7 +243,7 @@ func UpdateMinimumWorkHours(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"error":  "Jam kerja minimum harus antara 1-24 jam",
+			"error":  "Jam kerja minimum harus 1 sampai 24 jam.",
 			"detail": err.Error(),
 		})
 		return
@@ -252,7 +252,7 @@ func UpdateMinimumWorkHours(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "User tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -261,12 +261,12 @@ func UpdateMinimumWorkHours(c *gin.Context) {
 	user.MinimumWorkHours = input.MinimumWorkHours
 	if err := database.DB.Model(&models.User{}).Where("id = ?", user.ID).
 		Update("minimum_work_hours", user.MinimumWorkHours).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan pengaturan jam kerja minimum"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Jam kerja minimum belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":            "Jam kerja minimum berhasil diperbarui",
+		"message":            "Jam kerja minimum sudah diperbarui.",
 		"minimum_work_hours": user.MinimumWorkHours,
 	})
 }

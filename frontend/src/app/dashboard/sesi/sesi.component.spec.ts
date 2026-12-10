@@ -106,9 +106,9 @@ describe('SesiComponent', () => {
     expect(c.courses).toEqual(COURSES);
     expect(c.instructors).toEqual(INSTRUCTORS);
 
-    expect(text()).toContain('Tambah Sesi');
+    expect(text()).toContain('Tambah sesi');
     expect(text()).toContain('Instruktur: Pak Joko');
-    expect(text()).toContain('Sesi Dibatalkan');
+    expect(text()).toContain('Sesi dibatalkan');
     expect(text()).toContain('Cici');
     expect(text()).toContain('Parkir');
     expect(fixture.nativeElement.querySelectorAll('.manage-actions').length).toBe(4);
@@ -122,7 +122,7 @@ describe('SesiComponent', () => {
     expect(api.getCoursesForAdmin).not.toHaveBeenCalled();
     expect(api.getInstructorSchedules).not.toHaveBeenCalled();
     expect(c.sessions.map(s => s.id)).toEqual([1, 3, 4]);
-    expect(text()).not.toContain('Tambah Sesi');
+    expect(text()).not.toContain('Tambah sesi');
     expect(fixture.nativeElement.querySelectorAll('.manage-actions').length).toBe(0);
   });
 
@@ -136,7 +136,7 @@ describe('SesiComponent', () => {
     create(manager, { sessions: of([]) });
     expect(text()).toContain('Tidak ada sesi mendatang.');
     expect(text()).toContain('Belum ada riwayat sesi.');
-    expect(text()).not.toContain('Sesi Dibatalkan');
+    expect(text()).not.toContain('Sesi dibatalkan');
   });
 
   it('a failed session read shows the page error and no sample cards', () => {
@@ -156,9 +156,9 @@ describe('SesiComponent', () => {
 
   it('failed picker reads surface for students and courses; instructors silently empty', () => {
     create(manager, { students: httpErr() });
-    expect(c.pageError).toBe('Gagal memuat daftar siswa CRM untuk formulir sesi.');
+    expect(c.pageError).toBe('Gagal memuat daftar murid CRM untuk formulir sesi. Muat ulang halaman untuk mencoba lagi.');
     create(manager, { courses: httpErr() });
-    expect(c.pageError).toBe('Gagal memuat daftar kursus untuk formulir sesi.');
+    expect(c.pageError).toBe('Gagal memuat daftar kursus untuk formulir sesi. Muat ulang halaman untuk mencoba lagi.');
     create(manager, { instructors: httpErr() });
     expect(c.pageError).toBe('');
     expect(c.instructors).toEqual([]);
@@ -171,7 +171,7 @@ describe('SesiComponent', () => {
     expect(c.selectedSession!.id).toBe(1);
     expect(c.newNotes).toBe('draft');
     fixture.detectChanges();
-    expect(text()).toContain('Input Catatan Sesi');
+    expect(text()).toContain('Isi catatan sesi');
     (fixture.nativeElement.querySelector('.modal-overlay') as HTMLElement).click();
     expect(c.selectedSession).toBeNull();
     expect(c.newNotes).toBe('');
@@ -184,12 +184,12 @@ describe('SesiComponent', () => {
     create();
     c.selectSession(c.sessions[1]);
     fixture.detectChanges();
-    expect(text()).toContain('Detail Sesi');
+    expect(text()).toContain('Detail sesi');
     expect(text()).toContain('Tanjakan');
     expect(text()).toContain('Paket SIM');
     c.selectSession(c.sessions[3]);
     fixture.detectChanges();
-    expect(text()).not.toContain('Peluang Upsell Otomatis');
+    expect(text()).not.toContain('Peluang penawaran tambahan');
   });
 
   it('submitNotes is a no-op with nothing selected or blank notes', () => {
@@ -212,7 +212,7 @@ describe('SesiComponent', () => {
     expect(api.analyzeSession).toHaveBeenCalledOnceWith(c.sessions[0], 'Sudah lancar');
     expect(c.isAnalyzing).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Menganalisis...');
+    expect(text()).toContain('Menganalisis…');
 
     const updated = session({ id: 1, status: 'completed', rawNotes: 'Sudah lancar' });
     result.next(updated);
@@ -224,20 +224,20 @@ describe('SesiComponent', () => {
 
   it('submitNotes shows why a failed analysis did not save and keeps the notes', () => {
     create();
-    api.analyzeSession.and.returnValue(throwError(() => ({ status: 403, error: { detail: 'Not your session' } })));
+    api.analyzeSession.and.returnValue(throwError(() => ({ status: 403, error: { detail: 'Sesi ini milik instruktur lain. Anda hanya bisa menganalisis sesi Anda sendiri.' } })));
     c.selectSession(c.sessions[0]);
     c.newNotes = 'Sudah lancar';
     c.submitNotes();
     fixture.detectChanges();
     expect(c.isAnalyzing).toBeFalse();
-    expect(c.analyzeError).toBe('Not your session');
+    expect(c.analyzeError).toBe('Sesi ini milik instruktur lain. Anda hanya bisa menganalisis sesi Anda sendiri.');
     expect(c.newNotes).toBe('Sudah lancar');
     expect(c.selectedSession!.aiAnalysis).toEqual(c.sessions[0].aiAnalysis);
-    expect(text()).toContain('Not your session');
+    expect(text()).toContain('Sesi ini milik instruktur lain. Anda hanya bisa menganalisis sesi Anda sendiri.');
 
     api.analyzeSession.and.returnValue(throwError(() => ({ status: 0 })));
     c.submitNotes();
-    expect(c.analyzeError).toBe('Gagal menganalisis catatan. Coba lagi.');
+    expect(c.analyzeError).toBe('Catatan belum berhasil dianalisis. Catatan Anda masih ada di kotak ini, jadi Anda bisa mencoba lagi.');
   });
 
   it('submitNotes tolerates a result that is not in the list and has no notes', () => {
@@ -254,8 +254,11 @@ describe('SesiComponent', () => {
   // ── Formatting ───────────────────────────────
   it('formatDate and formatTime render Indonesian date and time', () => {
     create();
-    expect(c.formatDate('2026-10-28T09:00:00')).toBe('Rabu, 28 Oktober 2026');
-    expect(c.formatTime('2026-10-28T09:05:00')).toMatch(/^09[.:]05$/);
+    // The gateway sends WITA offsets; shown in WITA whatever the browser's zone.
+    expect(c.formatDate('2026-10-28T09:00:00+08:00')).toBe('Rabu, 28 Oktober 2026');
+    expect(c.formatTime('2026-10-28T09:05:00+08:00')).toMatch(/^09[.:]05$/);
+    // 00:30 WITA is still the previous day in WIB and UTC.
+    expect(c.formatDate('2026-10-28T00:30:00+08:00')).toBe('Rabu, 28 Oktober 2026');
   });
 
   // ── Create / edit form ───────────────────────
@@ -271,7 +274,7 @@ describe('SesiComponent', () => {
     });
     expect(c.isFormOpen).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Tambah Sesi');
+    expect(text()).toContain('Tambah sesi');
     (fixture.nativeElement.querySelector('.modal-overlay') as HTMLElement).click();
     expect(c.isFormOpen).toBeFalse();
   });
@@ -291,7 +294,7 @@ describe('SesiComponent', () => {
     });
     expect(c.isFormOpen).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Ubah Sesi');
+    expect(text()).toContain('Ubah sesi');
   });
 
   it('openEdit blanks missing times', () => {
@@ -315,7 +318,7 @@ describe('SesiComponent', () => {
     create();
     api.getSessionsForAdmin.and.returnValue(httpErr());
     c.openEdit(SESSIONS[0]);
-    expect(c.pageError).toBe('Gagal memuat ulang sesi sebelum diubah. Coba lagi.');
+    expect(c.pageError).toBe('Data terbaru sesi ini belum bisa dimuat. Periksa koneksi Anda, lalu coba lagi.');
     expect(c.isFormOpen).toBeFalse();
   });
 
@@ -370,7 +373,7 @@ describe('SesiComponent', () => {
       fillValid();
       c.form[field] = 404;
       c.saveSession();
-      expect(c.formError).withContext(field).toBe('Pilih siswa, instruktur, dan kursus.');
+      expect(c.formError).withContext(field).toBe('Pilih murid, instruktur, dan kursus.');
     }
     expect(api.createSession).not.toHaveBeenCalled();
   });
@@ -442,7 +445,7 @@ describe('SesiComponent', () => {
 
     api.createSession.and.returnValue(httpErr());
     c.saveSession();
-    expect(c.formError).toBe('Gagal menyimpan sesi. Coba lagi.');
+    expect(c.formError).toBe('Sesi belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   // ── Delete ───────────────────────────────────
@@ -456,7 +459,7 @@ describe('SesiComponent', () => {
     api.deleteSession.and.returnValue(of(undefined));
     c.pageError = 'old';
     (fixture.nativeElement.querySelector('.manage-actions .danger') as HTMLElement).click();
-    expect(confirmSpy).toHaveBeenCalledWith('Hapus sesi 3 untuk "Budi"?');
+    expect(confirmSpy).toHaveBeenCalledWith('Hapus sesi ke-3 milik "Budi"? Catatan dan analisis AI-nya ikut terhapus dan tidak bisa dikembalikan.');
     expect(api.deleteSession).toHaveBeenCalledOnceWith(1);
     expect(c.pageError).toBe('');
     expect(c.sessions.map(s => s.id)).toEqual([2, 3, 4]);
@@ -471,6 +474,6 @@ describe('SesiComponent', () => {
     expect(c.pageError).toBe('Sudah selesai');
     api.deleteSession.and.returnValue(httpErr());
     c.deleteSession(c.sessions[0]);
-    expect(c.pageError).toBe('Gagal menghapus sesi.');
+    expect(c.pageError).toBe('Sesi belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
   });
 });

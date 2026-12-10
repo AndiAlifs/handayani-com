@@ -37,7 +37,7 @@ func TestPplClockInInstructor(t *testing.T) {
 	w := pplClockIn(t, ins, 0, 0)
 	pplExpect(t, w, http.StatusOK, "")
 	body := decodeJSON(t, w)
-	if body["message"] != "Berhasil melakukan clock-in instruktur - Tanpa Lokasi GPS" || body["status"] != "approved" ||
+	if body["message"] != "Absen masuk berhasil. Lokasi GPS tidak ikut tercatat." || body["status"] != "approved" ||
 		body["outside_radius"] != false || body["is_late"] != false {
 		t.Errorf("response: %v", body)
 	}
@@ -47,12 +47,12 @@ func TestPplClockInInstructor(t *testing.T) {
 
 	ins2 := pplUser(t, db, "guru2", "instructor", nil)
 	w = pplClockIn(t, ins2, -3.9, 122.5)
-	if decodeJSON(t, w)["message"] != "Berhasil melakukan clock-in instruktur" {
+	if decodeJSON(t, w)["message"] != "Absen masuk berhasil." {
 		t.Errorf("with GPS: %s", w.Body.String())
 	}
 
 	// The second clock-in of the day is refused by the pre-check.
-	pplExpect(t, pplClockIn(t, ins, 0, 0), http.StatusConflict, "sudah melakukan clock-in hari ini")
+	pplExpect(t, pplClockIn(t, ins, 0, 0), http.StatusConflict, "sudah absen masuk hari ini")
 }
 
 // When two requests race past the pre-check, the unique index is the
@@ -65,8 +65,8 @@ func TestPplClockInInsertFailures(t *testing.T) {
 			code int
 			msg  string
 		}{
-			{dup, http.StatusConflict, "sudah melakukan clock-in"},
-			{errors.New("disk full"), http.StatusInternalServerError, "Failed to save attendance record"},
+			{dup, http.StatusConflict, "sudah absen masuk"},
+			{errors.New("disk full"), http.StatusInternalServerError, "Absen masuk belum tercatat"},
 		} {
 			t.Run(role+"/"+tc.msg, func(t *testing.T) {
 				db := newTestDB(t)
@@ -92,12 +92,12 @@ func TestPplClockInEmployee(t *testing.T) {
 		u := pplUser(t, db, "e", "employee", nil)
 		pplExpect(t, callHandler(t, ClockIn, http.MethodPost, "/c", "/c", "", pplAs(u)), http.StatusBadRequest, "")
 		pplExpect(t, callHandler(t, ClockIn, http.MethodPost, "/c", "/c", `{}`, asUser{ID: 999, Role: "employee"}),
-			http.StatusUnauthorized, "User tidak ditemukan")
+			http.StatusUnauthorized, "Akun Anda tidak ditemukan")
 	})
 	t.Run("no manager anywhere", func(t *testing.T) {
 		db := newTestDB(t)
 		u := pplUser(t, db, "e", "employee", nil)
-		pplExpect(t, pplClockIn(t, u, 0, 0), http.StatusInternalServerError, "Manager tidak ditemukan")
+		pplExpect(t, pplClockIn(t, u, 0, 0), http.StatusInternalServerError, "belum ada manajer yang terdaftar")
 	})
 	t.Run("manager has no offices", func(t *testing.T) {
 		db := newTestDB(t)
@@ -112,7 +112,7 @@ func TestPplClockInEmployee(t *testing.T) {
 		w := pplClockIn(t, u, 0, 0)
 		pplExpect(t, w, http.StatusOK, "")
 		body := decodeJSON(t, w)
-		if body["message"] != "Berhasil melakukan clock-in - Tanpa Lokasi GPS" || body["outside_radius"] != true ||
+		if body["message"] != "Absen masuk berhasil. Lokasi GPS tidak ikut tercatat." || body["outside_radius"] != true ||
 			body["office_used"] != "" || body["distance_meters"] != float64(-1) {
 			t.Errorf("response: %v", body)
 		}
@@ -134,7 +134,7 @@ func TestPplClockInEmployee(t *testing.T) {
 		pplExpect(t, w, http.StatusOK, "")
 		body := decodeJSON(t, w)
 		// 23:59 can never be strictly before the current minute, so not late.
-		if body["message"] != "Berhasil melakukan clock-in" || body["outside_radius"] != false ||
+		if body["message"] != "Absen masuk berhasil." || body["outside_radius"] != false ||
 			body["office_used"] != "Dekat" || body["is_late"] != false {
 			t.Errorf("response: %v", body)
 		}
@@ -156,7 +156,7 @@ func TestPplClockInEmployee(t *testing.T) {
 		body := decodeJSON(t, w)
 		mins := now.Hour()*60 + now.Minute()
 		if body["is_late"] != true || body["minutes_late"].(float64) < float64(mins) ||
-			!strings.Contains(body["message"].(string), " - Terlambat ") {
+			!strings.Contains(body["message"].(string), " Terlambat ") {
 			t.Errorf("response: %v", body)
 		}
 		if a := pplTodayRow(t, db, u.ID); !a.IsLate || a.MinutesLate < mins {
@@ -185,7 +185,7 @@ func TestPplClockInEmployee(t *testing.T) {
 		u := pplUser(t, db, "e", "employee", &orphanOffice.ID)
 		w := pplClockIn(t, u, -3.995, 122.51) // ~1 km from Kendari
 		body := decodeJSON(t, w)
-		if body["message"] != "Berhasil melakukan clock-in - Masuk diluar radius kantor" || body["outside_radius"] != true ||
+		if body["message"] != "Absen masuk berhasil. Anda di luar radius kantor." || body["outside_radius"] != true ||
 			body["office_used"] != "Kendari" || body["is_late"] != false {
 			t.Errorf("response: %v", body)
 		}
@@ -203,7 +203,7 @@ func TestPplClockOut(t *testing.T) {
 		return callHandler(t, ClockOut, http.MethodPost, "/clock-out", "/clock-out", body, pplAs(u))
 	}
 	pplExpect(t, call(""), http.StatusBadRequest, "")
-	pplExpect(t, call(`{}`), http.StatusBadRequest, "belum melakukan clock-in")
+	pplExpect(t, call(`{}`), http.StatusBadRequest, "belum absen masuk")
 
 	in := time.Now().Add(-2 * time.Hour)
 	if in.Day() != time.Now().Day() {
@@ -227,7 +227,7 @@ func TestPplClockOut(t *testing.T) {
 	if hours := decodeJSON(t, w)["work_hours"].(string); !strings.Contains(hours, ".") {
 		t.Errorf("work_hours = %q, want two decimals", hours)
 	}
-	pplExpect(t, call(`{}`), http.StatusBadRequest, "sudah melakukan clock-out")
+	pplExpect(t, call(`{}`), http.StatusBadRequest, "sudah absen pulang")
 
 	// No GPS: the clock-out location stays empty rather than 0,0.
 	u2 := pplUser(t, db, "e2", "employee", nil)
@@ -242,7 +242,7 @@ func TestPplClockOut(t *testing.T) {
 	u3 := pplUser(t, db, "e3", "employee", nil)
 	pplAttendance(t, db, u3.ID, pplToday(0, 0), "approved")
 	pplFailTable(t, db, "update", "attendances")
-	pplExpect(t, callHandler(t, ClockOut, http.MethodPost, "/c", "/c", `{}`, pplAs(u3)), http.StatusInternalServerError, "Gagal menyimpan clock-out")
+	pplExpect(t, callHandler(t, ClockOut, http.MethodPost, "/c", "/c", `{}`, pplAs(u3)), http.StatusInternalServerError, "Absen pulang belum tercatat")
 }
 
 func TestPplTodayAttendanceAndHistory(t *testing.T) {
@@ -252,7 +252,7 @@ func TestPplTodayAttendanceAndHistory(t *testing.T) {
 	other := pplUser(t, db, "x", "employee", nil)
 
 	w := callHandler(t, GetTodayAttendance, http.MethodGet, "/t", "/t", "", pplAs(u))
-	if body := decodeJSON(t, w); body["data"] != nil || body["message"] != "Belum melakukan clock-in hari ini" {
+	if body := decodeJSON(t, w); body["data"] != nil || body["message"] != "Anda belum absen masuk hari ini." {
 		t.Errorf("before clock-in: %v", body)
 	}
 	today := pplAttendance(t, db, u.ID, pplToday(0, 5), "approved")
@@ -294,5 +294,5 @@ func TestPplTodayAttendanceAndHistory(t *testing.T) {
 		return tx.Statement.Table == "attendances" && len(tx.Statement.Preloads) > 0
 	})
 	pplExpect(t, callHandler(t, GetMyAttendanceHistory, http.MethodGet, "/h", "/h", "", pplAs(u)),
-		http.StatusInternalServerError, "Gagal mengambil data absensi")
+		http.StatusInternalServerError, "Riwayat absensi tidak bisa dimuat")
 }

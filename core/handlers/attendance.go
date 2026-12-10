@@ -25,7 +25,7 @@ type ClockOutInput struct {
 func ClockIn(c *gin.Context) {
 	var input ClockInInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -34,7 +34,7 @@ func ClockIn(c *gin.Context) {
 	// Verify user exists
 	var user models.User
 	if result := database.DB.Preload("Office").First(&user, userID); result.Error != nil {
-		answerCurrentUserReadError(c, result.Error, "User tidak ditemukan. Silakan login ulang.")
+		answerCurrentUserReadError(c, result.Error, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -54,7 +54,7 @@ func ClockIn(c *gin.Context) {
 			Where("user_id = ? AND clock_in_time >= ? AND clock_in_time < ?", userID, startOfDay, endOfDay).
 			Count(&existing)
 		if existing > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah melakukan clock-in hari ini"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah absen masuk hari ini."})
 			return
 		}
 	}
@@ -74,16 +74,16 @@ func ClockIn(c *gin.Context) {
 
 		if result := database.DB.Create(&attendance); result.Error != nil {
 			if isDuplicateAttendance(result.Error) {
-				c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah melakukan clock-in hari ini"})
+				c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah absen masuk hari ini."})
 				return
 			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save attendance record"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Absen masuk belum tercatat. Coba lagi sebentar lagi."})
 			return
 		}
 
-		message := "Berhasil melakukan clock-in instruktur"
+		message := "Absen masuk berhasil."
 		if input.Latitude == 0 && input.Longitude == 0 {
-			message += " - Tanpa Lokasi GPS"
+			message += " Lokasi GPS tidak ikut tercatat."
 		}
 
 		c.JSON(http.StatusOK, gin.H{
@@ -113,7 +113,7 @@ func ClockIn(c *gin.Context) {
 	if managerID == 0 {
 		var manager models.User
 		if err := database.DB.Where("role = ?", "manager").First(&manager).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Manager tidak ditemukan"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Absen masuk belum bisa dicatat karena belum ada manajer yang terdaftar. Hubungi admin YPA Handayani."})
 			return
 		}
 		managerID = manager.ID
@@ -207,21 +207,21 @@ func ClockIn(c *gin.Context) {
 
 	if result := database.DB.Create(&attendance); result.Error != nil {
 		if isDuplicateAttendance(result.Error) {
-			c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah melakukan clock-in hari ini"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah absen masuk hari ini."})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save attendance record"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Absen masuk belum tercatat. Coba lagi sebentar lagi."})
 		return
 	}
 
-	message := "Berhasil melakukan clock-in"
+	message := "Absen masuk berhasil."
 	if noLocation {
-		message += " - Tanpa Lokasi GPS"
+		message += " Lokasi GPS tidak ikut tercatat."
 	} else if !isWithinRadius {
-		message += " - Masuk diluar radius kantor"
+		message += " Anda di luar radius kantor."
 	}
 	if isLate {
-		message += " - Terlambat " + strconv.Itoa(minutesLate) + " menit"
+		message += " Terlambat " + strconv.Itoa(minutesLate) + " menit."
 	}
 
 	officeName := ""
@@ -245,7 +245,7 @@ func ClockIn(c *gin.Context) {
 func ClockOut(c *gin.Context) {
 	var input ClockOutInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -267,13 +267,13 @@ func ClockOut(c *gin.Context) {
 		Order("clock_in_time DESC").First(&attendance)
 
 	if result.Error != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda belum melakukan clock-in hari ini"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda belum absen masuk hari ini. Absen masuk dulu, lalu absen pulang."})
 		return
 	}
 
 	// Check if already clocked out
 	if attendance.ClockOutTime != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda sudah melakukan clock-out hari ini"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda sudah absen pulang hari ini."})
 		return
 	}
 
@@ -296,11 +296,11 @@ func ClockOut(c *gin.Context) {
 	res := database.DB.Model(&models.Attendance{}).
 		Where("id = ? AND clock_out_time IS NULL", attendance.ID).Updates(updates)
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan clock-out"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Absen pulang belum tercatat. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda sudah melakukan clock-out hari ini"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda sudah absen pulang hari ini."})
 		return
 	}
 	database.DB.First(&attendance, attendance.ID)
@@ -309,7 +309,7 @@ func ClockOut(c *gin.Context) {
 	hoursDisplay := strconv.FormatFloat(workHours, 'f', 2, 64)
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":    "Berhasil melakukan clock-out",
+		"message":    "Absen pulang berhasil.",
 		"data":       attendance,
 		"work_hours": hoursDisplay,
 	})
@@ -335,7 +335,7 @@ func GetTodayAttendance(c *gin.Context) {
 		// No attendance record for today
 		c.JSON(http.StatusOK, gin.H{
 			"data":    nil,
-			"message": "Belum melakukan clock-in hari ini",
+			"message": "Anda belum absen masuk hari ini.",
 		})
 		return
 	}
@@ -395,7 +395,7 @@ func GetMyAttendanceHistory(c *gin.Context) {
 		Find(&attendances)
 
 	if result.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data absensi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Riwayat absensi tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 

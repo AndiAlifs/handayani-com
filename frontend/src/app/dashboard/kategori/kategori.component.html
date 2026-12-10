@@ -1,15 +1,15 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Kategori Kursus</h1>
+      <h1 class="page-title">Kategori kursus</h1>
       <p class="page-subtitle">
-        Ikon, tagline, gambar dan urutan tab yang tampil di landing page — serta satuan kuota tiap kategori
+        Atur ikon, tagline, gambar, dan urutan tab di landing page, serta satuan kuota tiap kategori
       </p>
     </div>
     <div class="header-actions">
       <button class="btn-primary" (click)="openAdd()">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Tambah Kategori</span>
+        <span>Tambah kategori</span>
       </button>
     </div>
   </header>
@@ -24,7 +24,7 @@
             <th class="num">Urutan</th>
             <th>Kategori</th>
             <th>Tagline</th>
-            <th>Satuan Kuota</th>
+            <th>Satuan kuota</th>
             <th class="num">Kursus</th>
             <th>Status</th>
             <th class="text-right pinned">Aksi</th>
@@ -51,7 +51,7 @@
                   {{ unitLabel(cat.quotaUnit) }}
                 </span>
                 @if (cat.quotaUnit === 'jam') {
-                  <small class="text-muted unit-rate">{{ rateText(cat) }} jam / pertemuan</small>
+                  <small class="text-muted unit-rate">{{ rateText(cat) }} jam per pertemuan</small>
                 }
               </td>
               <td class="num">{{ courseCount(cat) }}</td>
@@ -70,7 +70,7 @@
             </tr>
           }
           @if (!loading() && !categories().length) {
-            <tr><td colspan="7" class="table-empty">Belum ada kategori.</td></tr>
+            <tr><td colspan="7" class="table-empty">Belum ada kategori. Pilih Tambah kategori untuk membuat yang pertama.</td></tr>
           }
         </tbody>
       </table>
@@ -81,7 +81,7 @@
     <div class="modal-overlay" (click)="closeModal()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">{{ editing ? 'Ubah Kategori' : 'Tambah Kategori' }}</h2>
+          <h2 class="modal-title">{{ editing ? 'Ubah kategori' : 'Tambah kategori' }}</h2>
           <button class="close-btn" (click)="closeModal()">&times;</button>
         </div>
 
@@ -91,9 +91,9 @@
 
             <div class="form-grid">
               <div class="form-group">
-                <label class="form-label" for="cat-name">Nama Kategori</label>
+                <label class="form-label" for="cat-name">Nama kategori</label>
                 <input id="cat-name" class="form-input" type="text" name="name"
-                       [(ngModel)]="formData.name" required placeholder="Misal: Barista" />
+                       [(ngModel)]="formData.name" required placeholder="Misalnya: Barista" />
                 <small class="form-hint">
                   Kursus menyimpan nama kategori, jadi mengubah nama di sini otomatis
                   memindahkan semua kursusnya.
@@ -103,7 +103,7 @@
               <div class="form-group">
                 <label class="form-label" for="cat-name-en">Nama (Inggris)</label>
                 <input id="cat-name-en" class="form-input" type="text" name="nameEn"
-                       [(ngModel)]="formData.nameEn" placeholder="Misal: Barista" />
+                       [(ngModel)]="formData.nameEn" placeholder="Misalnya: Barista" />
                 <small class="form-hint">Kosongkan untuk memakai nama Indonesia.</small>
               </div>
 
@@ -121,7 +121,7 @@
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="cat-order">Urutan Tab</label>
+                <label class="form-label" for="cat-order">Urutan tab</label>
                 <input id="cat-order" class="form-input" type="number" name="sortOrder" min="0"
                        [(ngModel)]="formData.sortOrder" />
               </div>
@@ -130,7 +130,7 @@
                 <label class="form-label" for="cat-tagline">Tagline</label>
                 <input id="cat-tagline" class="form-input" type="text" name="tagline"
                        [(ngModel)]="formData.tagline"
-                       placeholder="Misal: Sertifikat kompetensi · alat disediakan" />
+                       placeholder="Misalnya: Sertifikat kompetensi · alat disediakan" />
                 <small class="form-hint">Satu baris manfaat, tampil di bawah nama kategori.</small>
               </div>
 
@@ -141,9 +141,9 @@
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="cat-image">Gambar Bawaan</label>
+                <label class="form-label" for="cat-image">Gambar bawaan</label>
                 <input id="cat-image" class="form-input" type="text" name="imageName"
-                       [(ngModel)]="formData.imageName" placeholder="Misal: sewing.png" />
+                       [(ngModel)]="formData.imageName" placeholder="Misalnya: sewing.png" />
                 <small class="form-hint">
                   Nama berkas di <code>assets/images/courses/</code>. Dipakai saat kursus
                   belum punya gambar sendiri.
@@ -151,7 +151,7 @@
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="cat-unit">Satuan Kuota</label>
+                <label class="form-label" for="cat-unit">Satuan kuota</label>
                 <select id="cat-unit" class="form-input" name="quotaUnit"
                         [(ngModel)]="formData.quotaUnit">
                   <option value="jam">Jam — kuota dihitung per jam</option>
@@ -160,14 +160,14 @@
                 @if (hasCourses()) {
                   <small class="form-hint warn-hint">
                     Kategori ini sudah punya kursus. Satuan hanya bisa diubah selama belum ada
-                    murid aktif — satuan menentukan arti sisa kuota mereka — dan teks durasi
+                    murid aktif, karena satuan menentukan arti sisa kuota mereka. Teks durasi
                     kursusnya ikut diperbarui.
                   </small>
                 } @else {
                   <small class="form-hint">
                     <strong>Jam</strong> untuk kursus yang menghitung waktu belajar (mengemudi).
                     <strong>Pertemuan</strong> untuk kelas yang menghitung jumlah tatap muka.
-                    Tetapkan sekarang — setelah ada murid, ini terkunci.
+                    Tetapkan sekarang, karena satuan terkunci setelah ada murid.
                   </small>
                 }
               </div>
@@ -177,14 +177,14 @@
                    so changing it only moves the courses and new enrolments. -->
               @if (formData.quotaUnit === 'jam') {
                 <div class="form-group">
-                  <label class="form-label" for="cat-hpm">Jam per Pertemuan</label>
+                  <label class="form-label" for="cat-hpm">Jam per pertemuan</label>
                   <input id="cat-hpm" class="form-input" type="number" name="hoursPerMeeting"
                          min="0.25" max="12" step="0.25" required
                          [(ngModel)]="formData.hoursPerMeeting" />
                   <small class="form-hint">
-                    Kursus dijual per pertemuan; ini mengubahnya menjadi kuota jam murid
+                    Kursus dijual per pertemuan. Angka ini mengubahnya menjadi kuota jam murid
                     (10 pertemuan × {{ rateText(formData) }} jam = {{ exampleHours() }} jam).
-                    Mengubahnya memperbarui semua kursus di kategori ini; murid yang sudah
+                    Mengubahnya memperbarui semua kursus di kategori ini, tetapi murid yang sudah
                     terdaftar tetap memakai sisa kuotanya.
                   </small>
                 </div>

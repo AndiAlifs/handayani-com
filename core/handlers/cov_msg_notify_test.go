@@ -202,7 +202,7 @@ func TestMsgNotifySessionOpened(t *testing.T) {
 
 	NotifySessionOpened(fx.student, msgSession(fx, 0))
 	rows := msgLogs(t, db)
-	if len(rows) != 1 || rows[0].Content != "Ani ke-3 10/03/2026 09:05 Jahit lurus 6,50 pertemuan" ||
+	if len(rows) != 1 || rows[0].Content != "Ani ke-3 Selasa, 10 Maret 2026 09.05 Jahit lurus 6,50 pertemuan" ||
 		rows[0].Context != NotifySessionStarted || *rows[0].ContextRefID != 77 {
 		t.Fatalf("rows = %+v", rows)
 	}
@@ -304,7 +304,7 @@ func TestMsgSendSessionReminders(t *testing.T) {
 	sendSessionReminders(now)
 	sendSessionReminders(now.Add(time.Minute)) // the next tick must not repeat it
 	rows := msgLogs(t, db)
-	if len(rows) != 1 || rows[0].Content != "Ani 10/03/2026 11:00 Pola 11:00 []" ||
+	if len(rows) != 1 || rows[0].Content != "Ani Selasa, 10 Maret 2026 11.00 Pola 11:00 []" ||
 		rows[0].Context != NotifySessionReminder || *rows[0].ContextRefID != due.ID {
 		t.Fatalf("rows = %+v", rows)
 	}
@@ -326,7 +326,7 @@ func TestMsgSendSessionRemindersAcrossMidnight(t *testing.T) {
 
 	sendSessionReminders(day.Add(22*time.Hour + 45*time.Minute))
 	rows := msgLogs(t, db)
-	if len(rows) != 1 || *rows[0].ContextRefID != early.ID || rows[0].Content != "Ani 11/03/2026 00:30" {
+	if len(rows) != 1 || *rows[0].ContextRefID != early.ID || rows[0].Content != "Ani Rabu, 11 Maret 2026 00.30" {
 		t.Fatalf("rows = %+v", rows)
 	}
 }
@@ -394,7 +394,7 @@ func TestMsgSendDailySchedules(t *testing.T) {
 
 	sendDailySchedules(at)
 	rows := msgLogs(t, db)
-	want := "Pak Budi 10/03/2026 2\n• 09:00–23:59 Ani\n• 13:00–23:59 Ani"
+	want := "Pak Budi Selasa, 10 Maret 2026 2\n• 09.00–23.59 Ani\n• 13.00–23.59 Ani"
 	if len(rows) != 1 || rows[0].Content != want || rows[0].Context != NotifyDailySchedule ||
 		*rows[0].ContextRefID != fx.instructor.ID || rows[0].ChatID != "6281299990000@c.us" {
 		t.Fatalf("rows = %+v", rows)
@@ -511,7 +511,7 @@ func TestMsgUpdateNotification(t *testing.T) {
 
 	// First save of a kind creates its row from the shipped defaults.
 	code, got := msgPutNotification(t, NotifyQuotaLow, `{"enabled":true}`)
-	if code != http.StatusOK || got["message"] != "Notifikasi disimpan" {
+	if code != http.StatusOK || got["message"] != "Notifikasi sudah disimpan." {
 		t.Fatalf("enable: %d %v", code, got)
 	}
 	var row models.NotificationSchedule
@@ -544,13 +544,13 @@ func TestMsgUpdateNotificationRejects(t *testing.T) {
 		code       int
 		err        string
 	}{
-		{"upsell", `{"enabled":true}`, http.StatusNotFound, "Jenis notifikasi tidak dikenal"},
-		{NotifyWelcome, `{"enabled":`, http.StatusBadRequest, "Isian tidak valid"},
-		{NotifySessionReminder, `{"leadTimeMinutes":-1}`, http.StatusBadRequest, "Jeda waktu tidak boleh negatif"},
+		{"upsell", `{"enabled":true}`, http.StatusNotFound, "Jenis notifikasi ini tidak kami kenali. Muat ulang halaman, lalu coba lagi."},
+		{NotifyWelcome, `{"enabled":`, http.StatusBadRequest, requestUnreadableText},
+		{NotifySessionReminder, `{"leadTimeMinutes":-1}`, http.StatusBadRequest, "Jeda waktu tidak boleh kurang dari 0."},
 		// A time of day for this kind: 1440 never matches the dispatcher's clock.
-		{NotifyDailySchedule, `{"leadTimeMinutes":1440}`, http.StatusBadRequest, "Jam kirim harus antara 00:00 dan 23:59"},
+		{NotifyDailySchedule, `{"leadTimeMinutes":1440}`, http.StatusBadRequest, "Jam kirim harus antara 00.00 dan 23.59."},
 		{NotifyFeedbackReceived, `{"templateText":"{instruktur} {sisa_kuota}"}`, http.StatusBadRequest,
-			"Placeholder tidak dikenal untuk notifikasi ini: {sisa_kuota}"},
+			"Placeholder ini tidak tersedia untuk notifikasi ini: {sisa_kuota}. Gunakan placeholder yang tercantum di atas kolom teks."},
 	}
 	for _, tc := range cases {
 		code, got := msgPutNotification(t, tc.kind, tc.body)
@@ -569,7 +569,7 @@ func TestMsgUpdateNotificationSaveFailure(t *testing.T) {
 	db := msgDB(t)
 	msgFailWrites(t, db, "notification_schedules")
 	code, got := msgPutNotification(t, NotifyWelcome, `{"enabled":true}`)
-	if code != http.StatusInternalServerError || got["error"] != "Gagal menyimpan notifikasi" {
+	if code != http.StatusInternalServerError || got["error"] != "Notifikasi belum tersimpan. Coba lagi." {
 		t.Fatalf("got %d %v", code, got)
 	}
 }

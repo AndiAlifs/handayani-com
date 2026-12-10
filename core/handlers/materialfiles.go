@@ -133,7 +133,7 @@ func trimMIMEParams(s string) string {
 	return s
 }
 
-var errUnsupportedUpload = &uploadError{"Format file tidak didukung. Gunakan PDF, PNG, JPG atau WebP"}
+var errUnsupportedUpload = &uploadError{"Jenis berkas ini tidak bisa diunggah. Gunakan PDF, PNG, JPG, atau WebP."}
 
 type uploadError struct{ msg string }
 
@@ -154,7 +154,7 @@ func streamMaterialFile(c *gin.Context, file models.MaterialFile) {
 
 	info, err := f.Stat()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membaca berkas"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Berkas tidak bisa dibuka saat ini. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -223,7 +223,7 @@ func findMaterialFile(rawID string) (models.MaterialFile, bool) {
 func AdminUploadMaterialFile(c *gin.Context) {
 	var material models.CourseMaterial
 	if err := firstByIDParam(c, &material).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Materi tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Materi tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -233,7 +233,7 @@ func AdminUploadMaterialFile(c *gin.Context) {
 
 	fh, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih berkas yang akan diunggah (maksimal 10 MB)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih berkas untuk diunggah. Ukurannya paling besar 10 MB."})
 		return
 	}
 
@@ -243,7 +243,7 @@ func AdminUploadMaterialFile(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan berkas"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Berkas belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -257,11 +257,11 @@ func AdminUploadMaterialFile(c *gin.Context) {
 	if err := database.DB.Create(&file).Error; err != nil {
 		// The row is the index of record; an orphaned blob would be invisible.
 		os.Remove(filepath.Join(uploadDir(), storedName))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan berkas"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Berkas belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "Berkas diunggah", "data": file})
+	c.JSON(http.StatusCreated, gin.H{"message": "Berkas sudah diunggah.", "data": file})
 }
 
 // AdminDeleteMaterialFile removes a pre-read file and its blob.
@@ -272,13 +272,13 @@ func AdminDeleteMaterialFile(c *gin.Context) {
 		return
 	}
 	if err := database.DB.Delete(&models.MaterialFile{}, file.ID).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus berkas"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Berkas belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 	// Row first, blob second: a leftover blob is invisible clutter, whereas a
 	// row pointing at a deleted file is a broken link on the student's page.
 	os.Remove(filepath.Join(uploadDir(), file.StoredName))
-	c.JSON(http.StatusOK, gin.H{"message": "Berkas dihapus"})
+	c.JSON(http.StatusOK, gin.H{"message": "Berkas sudah dihapus."})
 }
 
 // ==================== ANY AUTHENTICATED STAFF ====================
@@ -317,7 +317,7 @@ func ListMaterials(c *gin.Context) {
 	}
 	materials := make([]models.CourseMaterial, 0)
 	if err := query.Find(&materials).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil materi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Materi tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": materials})
@@ -327,22 +327,22 @@ func ListMaterials(c *gin.Context) {
 func AdminCreateMaterial(c *gin.Context) {
 	var in materialInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Judul materi wajib diisi"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isi judul materi."})
 		return
 	}
 	if in.CourseID == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus wajib dipilih"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih kursus untuk materi ini."})
 		return
 	}
 	// A curriculum item for a course that does not exist never appears
 	// anywhere, while its uploaded files still take up disk.
 	var course models.Course
 	if err := database.DB.Select("id").Where("id = ?", in.CourseID).Limit(1).Find(&course).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan materi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Materi belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if course.ID == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan. Muat ulang halaman, lalu pilih kursus lagi."})
 		return
 	}
 
@@ -381,17 +381,17 @@ func AdminCreateMaterial(c *gin.Context) {
 		material.IsActive = false
 		return tx.Model(&material).Update("is_active", false).Error
 	}); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan materi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Materi belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"message": "Materi ditambahkan", "data": material})
+	c.JSON(http.StatusCreated, gin.H{"message": "Materi sudah ditambahkan.", "data": material})
 }
 
 // AdminUpdateMaterial edits a curriculum item.
 func AdminUpdateMaterial(c *gin.Context) {
 	var material models.CourseMaterial
 	if err := firstByIDParam(c, &material).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Materi tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Materi tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	// Title and description are written only when sent. The active switch
@@ -404,14 +404,14 @@ func AdminUpdateMaterial(c *gin.Context) {
 		IsActive    *bool   `json:"is_active"`
 	}
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Data materi tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Data materi tidak terbaca. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	updates := map[string]interface{}{}
 	if in.Title != nil {
 		if strings.TrimSpace(*in.Title) == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Judul materi wajib diisi"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Isi judul materi."})
 			return
 		}
 		updates["title"] = *in.Title
@@ -427,12 +427,12 @@ func AdminUpdateMaterial(c *gin.Context) {
 	}
 	if len(updates) > 0 {
 		if err := database.DB.Model(&material).Updates(updates).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui materi"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan materi belum tersimpan. Coba lagi sebentar lagi."})
 			return
 		}
 	}
 	database.DB.Preload("Files").First(&material, material.ID)
-	c.JSON(http.StatusOK, gin.H{"message": "Materi diperbarui", "data": material})
+	c.JSON(http.StatusOK, gin.H{"message": "Materi sudah diperbarui.", "data": material})
 }
 
 // AdminDeleteMaterial soft-deletes a curriculum item.
@@ -442,12 +442,12 @@ func AdminUpdateMaterial(c *gin.Context) {
 func AdminDeleteMaterial(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "ID materi tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Materi tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if err := database.DB.Delete(&models.CourseMaterial{}, id).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus materi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Materi belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Materi dihapus"})
+	c.JSON(http.StatusOK, gin.H{"message": "Materi sudah dihapus."})
 }

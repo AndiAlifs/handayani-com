@@ -92,7 +92,7 @@ describe('MateriComponent', () => {
     expect(c.selectedCourseId()).toBeNull();
     expect(att.listMaterials).not.toHaveBeenCalled();
     expect((fixture.nativeElement.querySelector('.header-actions .btn-primary') as HTMLButtonElement).disabled).toBeTrue();
-    expect(text()).toContain('Kursus ini belum punya kurikulum.');
+    expect(text()).toContain('Kursus ini belum punya materi.');
   });
 
   it('a null course list is treated as empty', () => {
@@ -177,7 +177,7 @@ describe('MateriComponent', () => {
     expect(c.error()).toBe('');
     expect(c.isModalOpen).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Tambah Materi');
+    expect(text()).toContain('Tambah materi');
     expect(text()).toContain('Opsional.');
   });
 
@@ -189,7 +189,7 @@ describe('MateriComponent', () => {
     expect(c.formData).toEqual({ title: 'Parkir paralel', description: 'Dasar parkir', sort_order: 1 });
     expect(c.pendingFiles).toEqual([]);
     fixture.detectChanges();
-    expect(text()).toContain('Ubah Materi');
+    expect(text()).toContain('Ubah materi');
   });
 
   it('closeModal closes and drops the queue, also from the overlay', () => {
@@ -339,7 +339,7 @@ describe('MateriComponent', () => {
     att.uploadMaterialFile.and.returnValue(httpErr());
     c.pendingFiles = [pdf];
     c.save();
-    expect(c.error()).toBe('Materi tersimpan, tetapi berkas gagal diunggah. Coba unggah dari daftar.');
+    expect(c.error()).toBe('Materi sudah tersimpan, tetapi berkasnya belum terunggah. Unggah lagi dari kolom Berkas pre-read di daftar.');
   });
 
   it('a failed save keeps the modal open with the server error (no echo), or a generic one', () => {
@@ -360,7 +360,7 @@ describe('MateriComponent', () => {
 
     att.createMaterial.and.returnValue(httpErr());
     c.save();
-    expect(c.error()).toBe('Gagal menyimpan materi. Coba lagi.');
+    expect(c.error()).toBe('Materi belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   // ── Row actions ──────────────────────────────
@@ -379,7 +379,7 @@ describe('MateriComponent', () => {
     att.updateMaterial.and.returnValue(httpErr());
     c.toggleActive(MATERIALS[1] as any);
     expect(att.updateMaterial.calls.mostRecent().args[1].is_active).toBeTrue();
-    expect(c.error()).toBe('Gagal mengubah status materi.');
+    expect(c.error()).toBe('Status materi belum berubah. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   it('remove asks first, deletes and reloads; a failure shows the error', () => {
@@ -391,13 +391,39 @@ describe('MateriComponent', () => {
     confirmSpy.and.returnValue(true);
     att.deleteMaterial.and.returnValue(of({}));
     c.remove(MATERIALS[0] as any);
-    expect(confirmSpy).toHaveBeenCalledWith('Hapus materi "Parkir paralel"?');
+    expect(confirmSpy).toHaveBeenCalledWith('Hapus materi "Parkir paralel"? Murid tidak akan melihatnya lagi. Sesi yang sudah memakai materi ini tetap tercatat.');
     expect(att.deleteMaterial).toHaveBeenCalledOnceWith(11);
     expect(att.listMaterials).toHaveBeenCalledTimes(2);
 
     att.deleteMaterial.and.returnValue(httpErr());
     c.remove(MATERIALS[0] as any);
-    expect(c.error()).toBe('Gagal menghapus materi.');
+    expect(c.error()).toBe('Materi belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
+  });
+
+  // Checked before sending: a 25 MB scan used to upload in full and then
+  // meet nginx's 413, whose HTML body left only a generic error.
+  it('leaves out files over 10 MB, naming them, and uploads nothing for them', () => {
+    create();
+    const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'scan.pdf', { type: 'application/pdf' });
+    c.openAdd();
+    c.onModalFilesSelected(evt(fileInput([pdf, big])));
+    expect(c.pendingFiles).toEqual([pdf]);
+    expect(c.error()).toContain('"scan.pdf"');
+    c.onModalFilesSelected(evt(fileInput([pdf])));
+    expect(c.error()).toBe('');
+
+    const input = fileInput([big]);
+    c.onFileSelected(evt(input), MATERIALS[0] as any);
+    expect(att.uploadMaterialFile).not.toHaveBeenCalled();
+    expect(c.error()).toContain('batas 10 MB');
+    expect(input.value).toBe('');
+  });
+
+  it('names the size limit when nginx answers 413', () => {
+    create();
+    att.uploadMaterialFile.and.returnValue(throwError(() => ({ status: 413, error: '<html>' })));
+    c.onFileSelected(evt(fileInput([pdf])), MATERIALS[0] as any);
+    expect(c.error()).toContain('10 MB');
   });
 
   it('onFileSelected ignores an empty picker', () => {
@@ -438,7 +464,7 @@ describe('MateriComponent', () => {
 
     att.uploadMaterialFile.and.returnValue(httpErr());
     c.onFileSelected(evt(fileInput([pdf])), MATERIALS[0] as any);
-    expect(c.error()).toBe('Gagal mengunggah berkas.');
+    expect(c.error()).toBe('Berkas belum terunggah. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   it('removeFile asks first, deletes the file and reloads; a failure shows the error', () => {
@@ -451,13 +477,13 @@ describe('MateriComponent', () => {
     confirmSpy.and.returnValue(true);
     att.deleteMaterialFile.and.returnValue(of({}));
     (fixture.nativeElement.querySelector('.file-list .link-danger') as HTMLElement).click();
-    expect(confirmSpy).toHaveBeenCalledWith('Hapus berkas "parkir.pdf"?');
+    expect(confirmSpy).toHaveBeenCalledWith('Hapus berkas "parkir.pdf"? Murid tidak bisa membukanya lagi, dan berkas ini tidak bisa dikembalikan.');
     expect(att.deleteMaterialFile).toHaveBeenCalledOnceWith(101);
     expect(att.listMaterials).toHaveBeenCalledTimes(2);
 
     att.deleteMaterialFile.and.returnValue(httpErr());
     c.removeFile(f);
-    expect(c.error()).toBe('Gagal menghapus berkas.');
+    expect(c.error()).toBe('Berkas belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
   });
 });
 

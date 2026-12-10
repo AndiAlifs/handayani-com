@@ -433,7 +433,7 @@ func TestStuCoursesCRUD(t *testing.T) {
 		}
 		// A PDF is a fine handout but not a catalogue photo: refused, and the
 		// stored copy removed.
-		if w := upload(id, "file", "a.png", stuPDF); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Gunakan gambar PNG, JPG atau WebP" {
+		if w := upload(id, "file", "a.png", stuPDF); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Gunakan gambar berformat PNG, JPG, atau WebP." {
 			t.Fatalf("pdf: %d %s", w.Code, w.Body.String())
 		}
 		if names := stuDirNames(t, dir); len(names) != 0 {
@@ -620,13 +620,13 @@ func TestStuValidateCourseCategoryLimits(t *testing.T) {
 		mut  func(*models.CourseCategory)
 		want string
 	}{
-		"blank name":         {func(c *models.CourseCategory) { c.Name = "  " }, "Nama kategori wajib diisi"},
-		"long name":          {func(c *models.CourseCategory) { c.Name = long }, "Nama kategori terlalu panjang"},
-		"long English name":  {func(c *models.CourseCategory) { c.NameEn = long }, "Nama kategori (Inggris) terlalu panjang"},
-		"long tagline":       {func(c *models.CourseCategory) { c.Tagline = strings.Repeat("t", categoryTaglineLimit+1) }, "Tagline terlalu panjang"},
-		"long English line":  {func(c *models.CourseCategory) { c.TaglineEn = strings.Repeat("t", categoryTaglineLimit+1) }, "Tagline terlalu panjang"},
+		"blank name":         {func(c *models.CourseCategory) { c.Name = "  " }, "Isi nama kategori."},
+		"long name":          {func(c *models.CourseCategory) { c.Name = long }, "Nama kategori paling banyak 64 karakter."},
+		"long English name":  {func(c *models.CourseCategory) { c.NameEn = long }, "Nama kategori (Inggris) paling banyak 64 karakter."},
+		"long tagline":       {func(c *models.CourseCategory) { c.Tagline = strings.Repeat("t", categoryTaglineLimit+1) }, "Tagline paling banyak 160 karakter."},
+		"long English line":  {func(c *models.CourseCategory) { c.TaglineEn = strings.Repeat("t", categoryTaglineLimit+1) }, "Tagline paling banyak 160 karakter."},
 		"name at the limit":  {func(c *models.CourseCategory) { c.Name = strings.Repeat("é", categoryNameLimit) }, ""},
-		"hours over ceiling": {func(c *models.CourseCategory) { c.QuotaUnit, c.HoursPerMeeting = models.QuotaUnitHours, 60 }, "Jam per pertemuan harus antara 0 dan 12"},
+		"hours over ceiling": {func(c *models.CourseCategory) { c.QuotaUnit, c.HoursPerMeeting = models.QuotaUnitHours, 60 }, "Jam per pertemuan harus lebih dari 0 dan paling banyak 12."},
 	} {
 		c := ok
 		tc.mut(&c)
@@ -797,7 +797,7 @@ func TestStuUploadCourseImageStorageFailure(t *testing.T) {
 	body, ct := stuMultipart(t, "file", "foto.png", stuPNG)
 	w := stuDo(t, UploadCourseImage, stuReq{method: http.MethodPost, route: "/courses/:id/image",
 		path: fmt.Sprintf("/courses/%d/image", course.ID), body: body, contentType: ct, as: stuManager})
-	if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal menyimpan gambar" {
+	if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gambar belum tersimpan. Coba lagi sebentar lagi." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 }

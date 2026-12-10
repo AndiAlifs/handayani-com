@@ -19,7 +19,7 @@ func GetAllRecords(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -28,7 +28,7 @@ func GetAllRecords(c *gin.Context) {
 	if manager.IsSuperAdmin {
 		// Super admin can see all attendance records
 		if result := database.DB.Preload("User").Order("clock_in_time DESC").Find(&attendances); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch records"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data absensi tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	} else {
@@ -61,7 +61,7 @@ func GetAllRecords(c *gin.Context) {
 		}
 
 		if result := database.DB.Preload("User").Where("user_id IN ?", userIDs).Order("clock_in_time DESC").Find(&attendances); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch records"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data absensi tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	}
@@ -75,7 +75,7 @@ func GetAllLeaveRequests(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -84,7 +84,7 @@ func GetAllLeaveRequests(c *gin.Context) {
 	if manager.IsSuperAdmin {
 		// Super admin can see all leave requests
 		if result := database.DB.Preload("User").Order("created_at DESC").Find(&leaves); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch leave requests"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data pengajuan cuti tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	} else {
@@ -118,7 +118,7 @@ func GetAllLeaveRequests(c *gin.Context) {
 
 		// Not their own: a manager cannot decide it (decidesOwnRequest).
 		if result := database.DB.Preload("User").Where("user_id IN ? AND user_id <> ?", userIDs, userID).Order("created_at DESC").Find(&leaves); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch leave requests"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data pengajuan cuti tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	}
@@ -172,30 +172,30 @@ func UpdateLeaveStatus(c *gin.Context) {
 	}
 	var input UpdateLeaveInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
 	var leave models.LeaveRequest
 	if result := database.DB.First(&leave, id); result.Error != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Leave request not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Pengajuan cuti tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	// Only act on leave for a user this manager scopes (prevents cross-office IDOR).
 	var leaveUser models.User
 	if err := database.DB.First(&leaveUser, leave.UserID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Leave request not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Pengajuan cuti tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if !managerScopesUser(userID, manager, leaveUser) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengubah cuti di luar kantor Anda"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda hanya bisa memutuskan cuti karyawan di kantor Anda."})
 		return
 	}
 	if decidesOwnRequest(userID, manager, leave.UserID) {
@@ -205,7 +205,7 @@ func UpdateLeaveStatus(c *gin.Context) {
 
 	// Only pending requests can transition (mirrors UpdateClockInStatus).
 	if leave.Status != "pending" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Hanya pengajuan cuti pending yang dapat diubah"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pengajuan cuti ini sudah diputuskan, jadi tidak bisa diubah lagi."})
 		return
 	}
 
@@ -216,7 +216,7 @@ func UpdateLeaveStatus(c *gin.Context) {
 		Where("id = ? AND status = ?", leave.ID, "pending").
 		Update("status", input.Status)
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update status"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Keputusan cuti belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
@@ -225,7 +225,7 @@ func UpdateLeaveStatus(c *gin.Context) {
 	}
 	leave.Status = input.Status
 
-	c.JSON(http.StatusOK, gin.H{"message": "Leave status updated", "data": leave})
+	c.JSON(http.StatusOK, gin.H{"message": "Status cuti sudah diperbarui.", "data": leave})
 }
 
 func GetAllEmployees(c *gin.Context) {
@@ -234,7 +234,7 @@ func GetAllEmployees(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -243,7 +243,7 @@ func GetAllEmployees(c *gin.Context) {
 	// Super admin can see all users
 	if manager.IsSuperAdmin {
 		if result := database.DB.Preload("Office").Find(&users); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch employees"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data karyawan tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	} else {
@@ -263,7 +263,7 @@ func GetAllEmployees(c *gin.Context) {
 		}
 
 		if result := database.DB.Preload("Office").Where("office_id IN ?", officeIDs).Find(&users); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch employees"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data karyawan tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	}
@@ -284,7 +284,7 @@ func CreateEmployee(c *gin.Context) {
 
 	var input CreateEmployeeInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	var msg string
@@ -293,21 +293,21 @@ func CreateEmployee(c *gin.Context) {
 		return
 	}
 	if input.Username == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Username wajib diisi"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Username wajib diisi."})
 		return
 	}
 
 	// Check if username already exists
 	var existingUser models.User
 	if result := database.DB.Where("username = ?", input.Username).First(&existingUser); result.Error == nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "Username already exists"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Username ini sudah dipakai. Pilih username lain."})
 		return
 	}
 
 	// Get the manager to check their offices
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -315,7 +315,7 @@ func CreateEmployee(c *gin.Context) {
 	// super admins only. Otherwise a regular manager who may not promote
 	// anyone could simply create a second manager account instead.
 	if input.Role == "manager" && !manager.IsSuperAdmin {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat membuat akun manager"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang bisa membuat akun manajer."})
 		return
 	}
 
@@ -327,7 +327,7 @@ func CreateEmployee(c *gin.Context) {
 			// Super admin can assign to any office
 			var office models.OfficeLocation
 			if err := database.DB.Where("id = ? AND is_active = ?", *input.OfficeID, true).First(&office).Error; err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Kantor tidak ditemukan"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Kantor tidak ditemukan. Muat ulang halaman, lalu pilih kantor lagi."})
 				return
 			}
 			officeID = input.OfficeID
@@ -336,7 +336,7 @@ func CreateEmployee(c *gin.Context) {
 			var count int64
 			database.DB.Model(&models.ManagerOffice{}).Where("manager_id = ? AND office_id = ?", userID, *input.OfficeID).Count(&count)
 			if count == 0 {
-				c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat assign karyawan ke kantor yang tidak di-assign ke Anda"})
+				c.JSON(http.StatusForbidden, gin.H{"error": "Anda hanya bisa menempatkan karyawan di kantor yang Anda kelola."})
 				return
 			}
 			officeID = input.OfficeID
@@ -352,7 +352,7 @@ func CreateEmployee(c *gin.Context) {
 	// Hash password
 	hashedPassword, err := hashPassword(input.Password)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Karyawan belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -365,14 +365,14 @@ func CreateEmployee(c *gin.Context) {
 	}
 
 	if result := database.DB.Create(&user); result.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create employee"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Karyawan belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
 	// Preload office for response
 	database.DB.Preload("Office").First(&user, user.ID)
 
-	c.JSON(http.StatusCreated, gin.H{"message": "Employee created successfully", "data": user})
+	c.JSON(http.StatusCreated, gin.H{"message": "Karyawan sudah ditambahkan.", "data": user})
 }
 
 type UpdateEmployeeInput struct {
@@ -391,7 +391,7 @@ func UpdateEmployee(c *gin.Context) {
 	}
 	var input UpdateEmployeeInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	// Blank still means "unchanged" for both, as before; only what is sent is
@@ -405,13 +405,13 @@ func UpdateEmployee(c *gin.Context) {
 	// Get the manager to check permissions
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
 	var user models.User
 	if result := database.DB.First(&user, id); result.Error != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Employee not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -422,7 +422,7 @@ func UpdateEmployee(c *gin.Context) {
 	// role change needs a super admin and an office change needs an office
 	// the manager is assigned, both checked below.
 	if user.ID != userID && !managerScopesUser(userID, manager, user) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengelola karyawan di luar kantor Anda"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda hanya bisa mengelola karyawan di kantor Anda."})
 		return
 	}
 
@@ -431,7 +431,7 @@ func UpdateEmployee(c *gin.Context) {
 	// set a fellow manager's (or a super admin's) password and sign in as them
 	// — and so also sidestep CreateEmployee's super-admin-only manager rule.
 	if (user.Role == "manager" || user.IsSuperAdmin) && !manager.IsSuperAdmin && user.ID != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat mengubah akun manager lain"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang bisa mengubah akun manajer lain."})
 		return
 	}
 
@@ -445,7 +445,7 @@ func UpdateEmployee(c *gin.Context) {
 		// Check if new username already exists
 		var existingUser models.User
 		if result := database.DB.Where("username = ? AND id != ?", input.Username, id).First(&existingUser); result.Error == nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "Username already exists"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Username ini sudah dipakai. Pilih username lain."})
 			return
 		}
 		updates["username"] = input.Username
@@ -460,12 +460,12 @@ func UpdateEmployee(c *gin.Context) {
 	// binds min=6; a reset could otherwise set a one-character password.
 	if input.Password != "" {
 		if len(input.Password) < 6 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Password minimal 6 karakter"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Kata sandi minimal 6 karakter."})
 			return
 		}
 		hashedPassword, err := hashPassword(input.Password)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan data karyawan belum tersimpan. Coba lagi sebentar lagi."})
 			return
 		}
 		updates["password_hash"] = hashedPassword
@@ -475,7 +475,7 @@ func UpdateEmployee(c *gin.Context) {
 	// regular manager cannot escalate anyone (including themselves) to manager.
 	if input.Role != "" && input.Role != user.Role {
 		if !manager.IsSuperAdmin {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat mengubah peran pengguna"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang bisa mengubah peran pengguna."})
 			return
 		}
 		updates["role"] = input.Role
@@ -493,7 +493,7 @@ func UpdateEmployee(c *gin.Context) {
 			// Super admin can assign to any office
 			var office models.OfficeLocation
 			if err := database.DB.Where("id = ? AND is_active = ?", *input.OfficeID, true).First(&office).Error; err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Kantor tidak ditemukan"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Kantor tidak ditemukan. Muat ulang halaman, lalu pilih kantor lagi."})
 				return
 			}
 			updates["office_id"] = *input.OfficeID
@@ -502,7 +502,7 @@ func UpdateEmployee(c *gin.Context) {
 			var count int64
 			database.DB.Model(&models.ManagerOffice{}).Where("manager_id = ? AND office_id = ?", userID, *input.OfficeID).Count(&count)
 			if count == 0 {
-				c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat assign karyawan ke kantor yang tidak di-assign ke Anda"})
+				c.JSON(http.StatusForbidden, gin.H{"error": "Anda hanya bisa menempatkan karyawan di kantor yang Anda kelola."})
 				return
 			}
 			updates["office_id"] = *input.OfficeID
@@ -511,7 +511,7 @@ func UpdateEmployee(c *gin.Context) {
 
 	if len(updates) > 0 {
 		if result := database.DB.Model(&models.User{}).Where("id = ?", user.ID).Updates(updates); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update employee"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan data karyawan belum tersimpan. Coba lagi sebentar lagi."})
 			return
 		}
 	}
@@ -519,7 +519,7 @@ func UpdateEmployee(c *gin.Context) {
 	// Preload office for response
 	database.DB.Preload("Office").First(&user, user.ID)
 
-	c.JSON(http.StatusOK, gin.H{"message": "Employee updated successfully", "data": user})
+	c.JSON(http.StatusOK, gin.H{"message": "Data karyawan sudah diperbarui.", "data": user})
 }
 
 func DeleteEmployee(c *gin.Context) {
@@ -531,19 +531,19 @@ func DeleteEmployee(c *gin.Context) {
 
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
 	var user models.User
 	if result := database.DB.First(&user, id); result.Error != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Employee not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	// Prevent deleting managers/super admins through this endpoint
 	if user.Role == "manager" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Tidak dapat menghapus akun manager"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Akun manajer tidak bisa dihapus."})
 		return
 	}
 
@@ -554,7 +554,7 @@ func DeleteEmployee(c *gin.Context) {
 	// role change needs a super admin and an office change needs an office
 	// the manager is assigned, both checked below.
 	if user.ID != userID && !managerScopesUser(userID, manager, user) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat menghapus karyawan di luar kantor Anda"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda hanya bisa menghapus karyawan di kantor Anda."})
 		return
 	}
 
@@ -564,7 +564,7 @@ func DeleteEmployee(c *gin.Context) {
 	// schedule and course rows left behind.
 	if user.Role == "instructor" {
 		if deleteInstructorAccount(c, user) {
-			c.JSON(http.StatusOK, gin.H{"message": "Employee deleted successfully"})
+			c.JSON(http.StatusOK, gin.H{"message": "Karyawan sudah dihapus."})
 		}
 		return
 	}
@@ -572,26 +572,26 @@ func DeleteEmployee(c *gin.Context) {
 	// One transaction for the user and everything that refers to them. Run
 	// through DB.Transaction rather than Begin/Commit: the commit's own error
 	// was ignored, so a commit that failed still answered "deleted".
-	failMsg := "Failed to delete employee"
+	failMsg := "Karyawan belum terhapus. Coba lagi sebentar lagi."
 	err := database.DB.Transaction(func(tx *gorm.DB) error {
 		steps := []struct {
 			msg string
 			run func() error
 		}{
-			{"Failed to delete employee attendance records", func() error {
+			{"Karyawan belum terhapus karena riwayat absensinya tidak bisa dihapus. Coba lagi sebentar lagi.", func() error {
 				return tx.Where("user_id = ?", user.ID).Delete(&models.Attendance{}).Error
 			}},
-			{"Failed to delete employee leave requests", func() error {
+			{"Karyawan belum terhapus karena riwayat cutinya tidak bisa dihapus. Coba lagi sebentar lagi.", func() error {
 				return tx.Where("user_id = ?", user.ID).Delete(&models.LeaveRequest{}).Error
 			}},
 			// In case the role was changed from manager.
-			{"Failed to delete employee office assignments", func() error {
+			{"Karyawan belum terhapus karena penugasan kantornya tidak bisa dilepas. Coba lagi sebentar lagi.", func() error {
 				return tx.Where("manager_id = ?", user.ID).Delete(&models.ManagerOffice{}).Error
 			}},
-			{"Failed to delete employee payroll data", func() error {
+			{"Karyawan belum terhapus karena data penggajiannya tidak bisa dihapus. Coba lagi sebentar lagi.", func() error {
 				return deletePayrollRows(tx, user.ID)
 			}},
-			{"Failed to delete employee", func() error { return tx.Delete(&user).Error }},
+			{"Karyawan belum terhapus. Coba lagi sebentar lagi.", func() error { return tx.Delete(&user).Error }},
 		}
 		for _, step := range steps {
 			if err := step.run(); err != nil {
@@ -605,7 +605,7 @@ func DeleteEmployee(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": failMsg})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Employee deleted successfully"})
+	c.JSON(http.StatusOK, gin.H{"message": "Karyawan sudah dihapus."})
 }
 
 // managerScopesUser reports whether the acting manager may manage the target
@@ -683,7 +683,7 @@ func GetDailyAttendanceDashboard(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -692,7 +692,7 @@ func GetDailyAttendanceDashboard(c *gin.Context) {
 	if manager.IsSuperAdmin {
 		// Super admin can see all employees
 		if result := database.DB.Find(&users); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch employees"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data karyawan tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	} else {
@@ -714,7 +714,7 @@ func GetDailyAttendanceDashboard(c *gin.Context) {
 		}
 
 		if result := database.DB.Where("office_id IN ?", officeIDs).Find(&users); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch employees"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data karyawan tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	}
@@ -818,7 +818,7 @@ func GetPendingClockIns(c *gin.Context) {
 	// Get current manager
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
@@ -827,7 +827,7 @@ func GetPendingClockIns(c *gin.Context) {
 	if manager.IsSuperAdmin {
 		// Super admin can see all pending clock-ins
 		if result := database.DB.Preload("User").Where("status = ?", "pending").Order("clock_in_time DESC").Find(&attendances); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch pending clock-ins"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Daftar absen masuk yang menunggu persetujuan tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	} else {
@@ -861,7 +861,7 @@ func GetPendingClockIns(c *gin.Context) {
 
 		// Not their own: a manager cannot decide it (decidesOwnRequest).
 		if result := database.DB.Preload("User").Where("status = ? AND user_id IN ? AND user_id <> ?", "pending", userIDs, userID).Order("clock_in_time DESC").Find(&attendances); result.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch pending clock-ins"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Daftar absen masuk yang menunggu persetujuan tidak bisa dimuat. Coba lagi sebentar lagi."})
 			return
 		}
 	}
@@ -881,19 +881,19 @@ func UpdateClockInStatus(c *gin.Context) {
 	}
 	var input UpdateClockInStatusInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	var manager models.User
 	if err := database.DB.First(&manager, userID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return
 	}
 
 	var attendance models.Attendance
 	if result := database.DB.First(&attendance, id); result.Error != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Clock-in record not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Data absen masuk tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -902,11 +902,11 @@ func UpdateClockInStatus(c *gin.Context) {
 	// is the client's to choose.
 	var attendanceUser models.User
 	if err := database.DB.First(&attendanceUser, attendance.UserID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Clock-in record not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Data absen masuk tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if !managerScopesUser(userID, manager, attendanceUser) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengubah absensi di luar kantor Anda"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda hanya bisa memutuskan absensi karyawan di kantor Anda."})
 		return
 	}
 	if decidesOwnRequest(userID, manager, attendance.UserID) {
@@ -915,7 +915,7 @@ func UpdateClockInStatus(c *gin.Context) {
 	}
 
 	if attendance.Status != "pending" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Only pending clock-ins can be updated"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Absen masuk ini sudah diputuskan, jadi tidak bisa diubah lagi."})
 		return
 	}
 
@@ -927,14 +927,14 @@ func UpdateClockInStatus(c *gin.Context) {
 		Where("id = ? AND status = ?", attendance.ID, "pending").
 		Update("status", input.Status)
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update clock-in status"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Keputusan absen masuk belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Clock-in ini sudah diputuskan. Muat ulang halaman."})
+		c.JSON(http.StatusConflict, gin.H{"error": "Absen masuk ini sudah diputuskan. Muat ulang halaman."})
 		return
 	}
 	database.DB.First(&attendance, attendance.ID)
 
-	c.JSON(http.StatusOK, gin.H{"message": "Clock-in status updated successfully", "data": attendance})
+	c.JSON(http.StatusOK, gin.H{"message": "Status absen masuk sudah diperbarui.", "data": attendance})
 }

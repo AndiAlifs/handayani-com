@@ -9,8 +9,8 @@ function rec(over: Record<string, unknown> = {}): any {
   return {
     id: 1,
     user_id: 10,
-    clock_in_time: '2026-10-01T07:05:00',
-    clock_out_time: '2026-10-01T15:35:00',
+    clock_in_time: '2026-10-01T07:05:00+08:00',
+    clock_out_time: '2026-10-01T15:35:00+08:00',
     status: 'approved',
     distance: 50,
     work_hours: 8.5,
@@ -27,29 +27,29 @@ function rec(over: Record<string, unknown> = {}): any {
 const A = rec();
 // B: in radius, late, short of the minimum.
 const B = rec({
-  id: 2, user_id: 11, clock_in_time: '2026-10-06T08:15:00', clock_out_time: '2026-10-06T15:30:00',
+  id: 2, user_id: 11, clock_in_time: '2026-10-06T08:15:00+08:00', clock_out_time: '2026-10-06T15:30:00+08:00',
   distance: 30, work_hours: 7.25, is_late: true, minutes_late: 15, approved_office_id: 2,
   user: { id: 11, username: 'ani', full_name: 'Ani Wijaya', role: 'employee', office_id: 2 },
 });
 // C: same employee as A, out of radius, still clocked in, pending. Belongs to
 // office 1 only through the employee's home office.
 const C = rec({
-  id: 3, clock_in_time: '2026-10-07T09:00:00', clock_out_time: null, distance: 2400,
+  id: 3, clock_in_time: '2026-10-07T09:00:00+08:00', clock_out_time: null, distance: 2400,
   work_hours: null, status: 'pending', approved_office_id: null,
 });
 // D: an instructor (no radius check) with no GPS, home office 3 that the
 // manager's office list does not carry, rejected.
 const D = rec({
-  id: 4, user_id: 12, clock_in_time: '2026-10-08T10:00:00', clock_out_time: '2026-10-08T16:00:00',
+  id: 4, user_id: 12, clock_in_time: '2026-10-08T10:00:00+08:00', clock_out_time: '2026-10-08T16:00:00+08:00',
   distance: -1, work_hours: 6, status: 'rejected', approved_office_id: null,
   user: { id: 12, username: 'rudi', role: 'instructor', office_id: 3 },
 });
 // E: the day before the range, no user preloaded, no office at all.
 const E = rec({
-  id: 5, user_id: 11, clock_in_time: '2026-09-30T23:00:00', approved_office_id: null, user: undefined,
+  id: 5, user_id: 11, clock_in_time: '2026-09-30T23:00:00+08:00', approved_office_id: null, user: undefined,
 });
 // F: the day after "today".
-const F = rec({ id: 6, clock_in_time: '2026-10-29T08:00:00', clock_out_time: '2026-10-29T16:00:00' });
+const F = rec({ id: 6, clock_in_time: '2026-10-29T08:00:00+08:00', clock_out_time: '2026-10-29T16:00:00+08:00' });
 
 const ALL = [A, B, C, D, E, F];
 
@@ -60,8 +60,10 @@ function cells(line: string): string[] {
   return (line.match(/"(?:[^"]|"")*"/g) ?? []).map(c => c.slice(1, -1).replace(/""/g, '"'));
 }
 
+/** The expected clock time: WITA, as the screen shows it, whatever the zone
+ *  of the machine running the tests. */
 function time(value: string): string {
-  return new Date(value).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' });
 }
 
 describe('LaporanAbsensiComponent', () => {
@@ -117,13 +119,13 @@ describe('LaporanAbsensiComponent', () => {
       expect(rows[0].textContent).toContain('Budi Santoso');
       expect(rows[0].textContent).toContain('Cukup');
       expect(rows[1].textContent).toContain('Kurang 0,75 jam');
-      expect(rows[1].textContent).toContain('Terlambat 15 mnt');
+      expect(rows[1].textContent).toContain('Terlambat 15 menit');
       expect(rows[2].textContent).toContain('Di luar radius');
       expect(rows[2].textContent).toContain('Menunggu');
       expect(rows[3].textContent).toContain('Instruktur, tanpa cek radius');
       expect(rows[3].textContent).toContain('Ditolak');
       expect(text()).toContain('Menampilkan 4 dari 6 catatan absensi.');
-      expect(text()).toContain('2 absensi di luar radius');
+      expect(text()).toContain('2 absensi tidak dinilai ketepatan waktunya');
     });
 
     it('keeps the table on "Memuat…" until both records and the minimum have arrived', () => {
@@ -170,7 +172,7 @@ describe('LaporanAbsensiComponent', () => {
     it('falls back to a generic message when a records failure carries none', () => {
       api.getAllRecords.and.returnValue(throwError(() => ({ status: 0 })));
       create();
-      expect(c.error()).toBe('Gagal memuat data absensi.');
+      expect(c.error()).toBe('Data absensi tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('treats an office response without a data array as no offices', () => {
@@ -190,7 +192,7 @@ describe('LaporanAbsensiComponent', () => {
     it('falls back to a generic message when an office failure carries none', () => {
       api.getAllOffices.and.returnValue(throwError(() => undefined));
       create();
-      expect(c.error()).toBe('Gagal memuat daftar kantor.');
+      expect(c.error()).toBe('Daftar kantor tidak bisa dimuat, jadi sebagian kantor tampil sebagai nomor. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('uses the default 8 hours when the stored minimum is missing or not positive', () => {
@@ -218,7 +220,7 @@ describe('LaporanAbsensiComponent', () => {
     it('explains the default when a minimum failure carries no message', () => {
       api.getMinimumWorkHours.and.returnValue(throwError(() => ({})));
       create();
-      expect(c.error()).toBe('Gagal memuat minimum jam kerja. Penilaian sementara memakai 8 jam.');
+      expect(c.error()).toBe('Minimum jam kerja tidak bisa dimuat. Untuk sementara, penilaian memakai 8 jam.');
     });
 
     it('reload clears the error and requests everything again', () => {
@@ -272,7 +274,7 @@ describe('LaporanAbsensiComponent', () => {
       fixture.detectChanges();
       expect(c.rangeInvalid()).toBeTrue();
       expect(c.filtered()).toEqual([]);
-      expect(text()).toContain('Tanggal awal jatuh setelah tanggal akhir.');
+      expect(text()).toContain('"Dari tanggal" lebih lambat dari "Sampai tanggal". Ubah salah satunya.');
       expect(text()).toContain('Tidak ada absensi yang cocok dengan filter ini.');
     });
 
@@ -429,7 +431,7 @@ describe('LaporanAbsensiComponent', () => {
       api.updateMinimumWorkHours.and.returnValue(throwError(() => null));
       c.minimumDraft.set(9);
       c.saveMinimum();
-      expect(c.minimumError()).toBe('Gagal menyimpan minimum jam kerja.');
+      expect(c.minimumError()).toBe('Minimum jam kerja belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     });
 
     it('ignores a second save while one is in flight', () => {
@@ -500,6 +502,14 @@ describe('LaporanAbsensiComponent', () => {
       expect(c.dateText(A.clock_in_time)).toBe(expected);
       expect(c.dateText(null)).toBe('—');
       expect(c.dateText('garbage')).toBe('—');
+    });
+
+    // The CSV's date column follows the table and the filter (WITA), not the
+    // machine's zone: 00:30 WITA on 1 Oct is still 30 Sep in WIB and UTC.
+    it('csvDate names the WITA day and its weekday', () => {
+      expect((c as any).csvDate('2026-10-01T00:30:00+08:00')).toBe('Kamis, 01/10/2026');
+      expect((c as any).csvDate('2026-09-30T23:59:00+08:00')).toBe('Rabu, 30/09/2026');
+      expect((c as any).csvDate('')).toBe('');
     });
 
     it('timeText formats a time and uses the given placeholder otherwise', () => {

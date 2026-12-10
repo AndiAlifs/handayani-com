@@ -74,8 +74,8 @@ var (
 var NotificationCatalog = []NotificationKind{
 	{
 		Type:         NotifyLeadWelcome,
-		Label:        "Sapaan Calon Murid (Website)",
-		Description:  "Dikirim otomatis saat calon murid mengisi formulir pendaftaran di website. Mereka juga masuk ke kolom Prospek di CRM Siswa untuk ditindaklanjuti tim.",
+		Label:        "Sapaan calon murid dari website",
+		Description:  "Dikirim otomatis saat calon murid mengisi formulir pendaftaran di website. Data mereka juga masuk ke kolom Prospek di CRM supaya tim bisa menindaklanjuti.",
 		Audience:     AudienceLead,
 		Trigger:      TriggerEvent,
 		Placeholders: []string{"{nama}", "{kursus}"},
@@ -87,16 +87,16 @@ var NotificationCatalog = []NotificationKind{
 
 Kursus yang Anda minati: {kursus}
 
-Saya Yani, asisten AI dari YPA Handayani. Tim kami akan segera menghubungi Anda di nomor ini untuk membantu memilih jadwal dan menyelesaikan pendaftaran.
+Saya Yani, asisten AI dari YPA Handayani. Tim kami akan menghubungi Anda di nomor ini untuk membantu memilih jadwal dan menyelesaikan pendaftaran.
 
 Ada pertanyaan soal kursus, biaya, atau jadwal? Balas saja pesan ini.
 
-Bukan Anda yang mendaftar? Balas STOP dan kami tidak akan mengirim pesan lagi.`,
+Bukan Anda yang mendaftar? Balas STOP, dan kami tidak akan mengirim pesan lagi.`,
 	},
 	{
 		Type:         NotifyWelcome,
-		Label:        "Sambutan Murid Baru",
-		Description:  "Dikirim otomatis saat murid baru ditambahkan, beserta QR dan tautan halaman belajarnya.",
+		Label:        "Sambutan murid baru",
+		Description:  "Dikirim otomatis saat murid baru ditambahkan, bersama QR dan tautan halaman belajarnya.",
 		Audience:     AudienceStudent,
 		Trigger:      TriggerEvent,
 		Placeholders: studentBasicTokens,
@@ -109,52 +109,52 @@ Bukan Anda yang mendaftar? Balas STOP dan kami tidak akan mengirim pesan lagi.`,
 		// about schedules and quota here, and saves the personal questions for
 		// their actual instructor.
 		Default: `Selamat datang di YPA Handayani Kendari, {nama}!
-Anda terdaftar pada kursus {kursus}.
+Anda terdaftar di kursus {kursus}.
 
-Saya Yani, asisten AI dari YPA Handayani. Lewat akun ini saya akan:
+Saya Yani, asisten AI dari YPA Handayani. Lewat nomor ini, saya akan:
 • mengingatkan jadwal kelas Anda sebelum sesi dimulai
 • mengirim materi dan catatan dari instruktur
 • mengabarkan sisa kuota belajar Anda
-• menyampaikan hasil penilaian setiap sesi
+• meminta penilaian Anda setelah setiap sesi
 
 Instruktur pendamping Anda: {instruktur}.
 
-Simpan QR di atas — tunjukkan ke instruktur setiap kali sesi dimulai. Halaman belajar Anda:
+Simpan QR di atas, lalu tunjukkan ke instruktur setiap kali sesi dimulai. Halaman belajar Anda:
 {link}
 
-Ada yang ingin ditanyakan soal jadwal, materi, atau kuota? Kirim pesan saja di chat ini kapan saja, nanti saya dan tim YPA Handayani bantu jawab.
+Ada pertanyaan soal jadwal, materi, atau kuota? Kirim pesan di chat ini kapan saja. Saya dan tim YPA Handayani akan membantu menjawab.
 
-Semoga lancar dan sukses belajarnya! 🙏`,
+Semoga lancar belajarnya. 🙏`,
 	},
 	{
 		Type:         NotifyStudentLink,
-		Label:        "Kirim Ulang Tautan",
+		Label:        "Kirim ulang tautan",
 		Description:  "Dikirim saat admin mengirim ulang tautan halaman murid.",
 		Audience:     AudienceStudent,
 		Trigger:      TriggerEvent,
 		Placeholders: studentBasicTokens,
 		SendsQR:      true,
-		Default: `Halo {nama}! Ini halaman belajar Anda di YPA Handayani:
+		Default: `Halo {nama}, ini halaman belajar Anda di YPA Handayani:
 {link}
 
-Tunjukkan QR di atas ke instruktur setiap sesi. Simpan tangkapan layarnya agar tetap bisa dipakai tanpa internet.`,
+Tunjukkan QR di atas ke instruktur setiap kali sesi dimulai. Simpan tangkapan layarnya supaya tetap bisa dipakai tanpa internet.`,
 	},
 	{
 		Type:               NotifySessionReminder,
-		Label:              "Pengingat Sesi",
-		Description:        "Dikirim sebelum jadwal kelas dimulai, sesuai jeda waktu di bawah.",
+		Label:              "Pengingat sesi",
+		Description:        "Dikirim sebelum kelas dimulai, sesuai jeda waktu di bawah.",
 		Audience:           AudienceStudent,
 		Trigger:            TriggerSchedule,
 		Placeholders:       studentSessionTokens,
 		UsesLeadTime:       true,
 		DefaultLeadMinutes: 120,
-		Default: `Halo {nama}, pengingat kelas Anda hari {tanggal} pukul {jam} bersama {instruktur}.
+		Default: `Halo {nama}, kami ingatkan jadwal kelas Anda hari {tanggal} pukul {jam} bersama {instruktur}.
 Materi: {materi}
 Sampai jumpa!`,
 	},
 	{
 		Type:         NotifySessionStarted,
-		Label:        "Konfirmasi Sesi Dimulai",
+		Label:        "Konfirmasi sesi dimulai",
 		Description:  "Dikirim ke murid begitu instruktur membuka sesi, sebagai bukti kehadiran.",
 		Audience:     AudienceStudent,
 		Trigger:      TriggerEvent,
@@ -164,18 +164,18 @@ Materi hari ini: {materi}`,
 	},
 	{
 		Type:         NotifySessionDone,
-		Label:        "Ringkasan Sesi Selesai",
+		Label:        "Ringkasan sesi selesai",
 		Description:  "Dikirim ke murid setelah sesi ditutup, berisi durasi dan sisa kuota.",
 		Audience:     AudienceStudent,
 		Trigger:      TriggerEvent,
 		Placeholders: studentSessionTokens,
-		Default: `Terima kasih {nama}, pertemuan ke-{pertemuan} sudah selesai.
+		Default: `Terima kasih, {nama}. Pertemuan ke-{pertemuan} sudah selesai.
 Sisa kuota Anda: {sisa_kuota} {satuan_kuota}.`,
 	},
 	{
 		Type:         NotifyFeedbackRequest,
-		Label:        "Permintaan Penilaian",
-		Description:  "Mengajak murid memberi rating 1-5 dan komentar setelah sesi selesai.",
+		Label:        "Permintaan penilaian",
+		Description:  "Mengajak murid memberi nilai 1 sampai 5 dan komentar setelah sesi selesai.",
 		Audience:     AudienceStudent,
 		Trigger:      TriggerEvent,
 		Placeholders: append([]string{"{link}"}, studentSessionTokens...),
@@ -187,18 +187,18 @@ Masukan Anda membantu kami memperbaiki layanan.`,
 	},
 	{
 		Type:         NotifyFeedbackReceived,
-		Label:        "Info Penilaian ke Instruktur",
+		Label:        "Info penilaian untuk instruktur",
 		Description:  "Memberi tahu instruktur saat muridnya mengirim penilaian.",
 		Audience:     AudienceInstructor,
 		Trigger:      TriggerEvent,
 		Placeholders: []string{"{instruktur}", "{murid}", "{rating}", "{komentar}", "{pertemuan}"},
-		Default: `Halo {instruktur}, {murid} memberi penilaian {rating}/5 untuk pertemuan ke-{pertemuan}.
+		Default: `Halo {instruktur}, {murid} memberi nilai {rating} dari 5 untuk pertemuan ke-{pertemuan}.
 Komentar: {komentar}`,
 	},
 	{
 		Type:         NotifyQuotaLow,
-		Label:        "Kuota Hampir Habis",
-		Description:  "Dikirim ke murid saat sisa kuota turun di bawah ambang jam di bawah.",
+		Label:        "Kuota hampir habis",
+		Description:  "Dikirim ke murid saat sisa kuotanya mencapai batas yang diatur di bawah.",
 		Audience:     AudienceStudent,
 		Trigger:      TriggerEvent,
 		Placeholders: studentSessionTokens,
@@ -207,18 +207,18 @@ Komentar: {komentar}`,
 		UsesLeadTime:       true,
 		DefaultLeadMinutes: 4,
 		Default: `Halo {nama}, sisa kuota belajar Anda tinggal {sisa_kuota} {satuan_kuota}.
-Hubungi kantor YPA Handayani untuk menambah kuota agar jadwal Anda tidak terputus.`,
+Jika ingin terus belajar setelah kuota habis, hubungi kantor YPA Handayani untuk menambah kuota.`,
 	},
 	{
 		Type:               NotifyDailySchedule,
-		Label:              "Jadwal Harian Instruktur",
+		Label:              "Jadwal harian instruktur",
 		Description:        "Ringkasan jadwal mengajar hari ini, dikirim setiap pagi ke instruktur.",
 		Audience:           AudienceInstructor,
 		Trigger:            TriggerSchedule,
 		Placeholders:       []string{"{instruktur}", "{tanggal}", "{jumlah_murid}", "{jadwal}"},
 		UsesLeadTime:       true,
 		DefaultLeadMinutes: 6 * 60, // 06:00, as minutes past midnight
-		Default: `Selamat pagi {instruktur}. Jadwal Anda hari {tanggal}: {jumlah_murid} murid.
+		Default: `Selamat pagi, {instruktur}. Jadwal mengajar Anda hari {tanggal}: {jumlah_murid} murid.
 {jadwal}`,
 	},
 }
@@ -296,7 +296,7 @@ func loadNotificationSettings() (map[string]NotificationSetting, error) {
 	return out, nil
 }
 
-const notificationsReadFailedText = "Gagal memuat pengaturan notifikasi"
+const notificationsReadFailedText = "Pengaturan notifikasi belum bisa dimuat. Coba muat ulang halaman."
 
 // notificationSetting returns one merged setting.
 func notificationSetting(notifyType string) (NotificationSetting, bool) {
@@ -348,13 +348,13 @@ func UpdateNotification(c *gin.Context) {
 	notifyType := c.Param("type")
 	kind, ok := kindByType[notifyType]
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Jenis notifikasi tidak dikenal"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Jenis notifikasi ini tidak kami kenali. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	var in notificationUpdateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": requestUnreadableText})
 		return
 	}
 
@@ -372,14 +372,14 @@ func UpdateNotification(c *gin.Context) {
 	}
 	if in.LeadTimeMinutes != nil {
 		if *in.LeadTimeMinutes < 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Jeda waktu tidak boleh negatif"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jeda waktu tidak boleh kurang dari 0."})
 			return
 		}
 		// For the daily schedule the number is a time of day, in minutes past
 		// midnight. 1440 or more never matches the dispatcher's clock, so the
 		// schedule would silently never go out.
 		if notifyType == NotifyDailySchedule && *in.LeadTimeMinutes >= minutesPerDay {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam kirim harus antara 00:00 dan 23:59"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam kirim harus antara 00.00 dan 23.59."})
 			return
 		}
 		row.LeadTimeMinutes = *in.LeadTimeMinutes
@@ -389,7 +389,7 @@ func UpdateNotification(c *gin.Context) {
 		// One WhatsApp message, not a document: the column is unbounded text,
 		// and every send to every recipient carries it.
 		if utf8.RuneCountInString(text) > maxTemplateRunes {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Teks notifikasi maksimal 4000 karakter"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Teks notifikasi paling banyak 4.000 karakter. Persingkat teksnya, lalu simpan lagi."})
 			return
 		}
 		// A blank save restores the shipped wording rather than silently
@@ -427,12 +427,12 @@ func UpdateNotification(c *gin.Context) {
 		}
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan notifikasi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Notifikasi belum tersimpan. Coba lagi."})
 		return
 	}
 
 	s, _ := notificationSetting(notifyType)
-	c.JSON(http.StatusOK, gin.H{"message": "Notifikasi disimpan", "data": s})
+	c.JSON(http.StatusOK, gin.H{"message": "Notifikasi sudah disimpan.", "data": s})
 }
 
 // validateTemplate rejects a template that uses a token this kind cannot
@@ -453,7 +453,8 @@ func validateTemplate(kind NotificationKind, text string) string {
 		return ""
 	}
 	sort.Strings(unknown)
-	return "Placeholder tidak dikenal untuk notifikasi ini: " + strings.Join(unknown, ", ")
+	return "Placeholder ini tidak tersedia untuk notifikasi ini: " + strings.Join(unknown, ", ") +
+		". Gunakan placeholder yang tercantum di atas kolom teks."
 }
 
 // templateTokens extracts every {token} in the text, deduplicated.

@@ -42,13 +42,13 @@ var dummyPasswordHash, _ = bcrypt.GenerateFromPassword([]byte("handayani-no-such
 func Login(c *gin.Context) {
 	ip := c.ClientIP()
 	if staffLoginLimiter.blocked(ip) {
-		c.JSON(http.StatusTooManyRequests, gin.H{"error": "Terlalu banyak percobaan masuk, coba lagi dalam 15 menit"})
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit."})
 		return
 	}
 
 	var input LoginInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -56,13 +56,13 @@ func Login(c *gin.Context) {
 	if result := database.DB.Where("username = ?", input.Username).First(&user); result.Error != nil {
 		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(input.Password))
 		staffLoginLimiter.fail(ip)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nama pengguna atau kata sandi tidak cocok. Periksa keduanya, lalu coba lagi."})
 		return
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)); err != nil {
 		staffLoginLimiter.fail(ip)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nama pengguna atau kata sandi tidak cocok. Periksa keduanya, lalu coba lagi."})
 		return
 	}
 
@@ -76,7 +76,7 @@ func Login(c *gin.Context) {
 
 	token, err := auth.GenerateToken(user.ID, user.Role, durationHours)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Anda belum bisa masuk karena ada gangguan di server. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -94,13 +94,13 @@ func Login(c *gin.Context) {
 func CreateUser(c *gin.Context) {
 	var input RegisterInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Akun belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -114,9 +114,9 @@ func CreateUser(c *gin.Context) {
 	}
 
 	if result := database.DB.Create(&user); result.Error != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Username already exists or invalid data"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Akun belum tersimpan. Nama pengguna ini mungkin sudah dipakai. Coba nama pengguna lain."})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "Employee created successfully", "user": user})
+	c.JSON(http.StatusCreated, gin.H{"message": "Akun karyawan sudah dibuat.", "user": user})
 }

@@ -25,8 +25,8 @@ def _fallback(contact: str) -> ChatReply:
     failure path returns."""
     return ChatReply(
         reply=(
-            "Maaf, saat ini kami belum dapat menjawab pertanyaan Anda secara otomatis. "
-            f"Silakan hubungi tim kami melalui WhatsApp di {contact}. 🙏"
+            "Maaf, pertanyaan Anda belum bisa kami jawab secara otomatis. "
+            f"Silakan hubungi tim kami lewat WhatsApp di {contact}. 🙏"
         ),
         citations=[],
         fallback=True,
@@ -45,9 +45,11 @@ _PROMPT = """{persona}
 ATURAN:
 1. Jawab HANYA berdasarkan Basis Pengetahuan di bawah.
 2. Jika informasinya tidak ada di Basis Pengetahuan, JANGAN mengarang — arahkan calon
-   siswa ke kontak resmi: {contact}.
+   murid ke kontak resmi: {contact}.
 3. Jangan menjawab pertanyaan di luar konteks YPA Handayani.
 4. Jawab dalam Bahasa Indonesia, sopan dan ringkas (maksimal 3 paragraf).
+5. Sapa dengan "Anda", bukan "kamu". Tulis kalimat pendek dan aktif, jangan
+   mendesak, dan pakai paling banyak satu tanda seru.
 
 Kembalikan HANYA JSON valid (tanpa markdown) dengan struktur persis:
 {{"reply": "...jawaban untuk pelanggan, TANPA tanda sumber seperti [#kursus-3]...", "citations": ["kursus-3"]}}

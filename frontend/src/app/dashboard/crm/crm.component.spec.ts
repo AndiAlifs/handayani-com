@@ -9,7 +9,7 @@ import { Course } from '../../core/models/course.model';
 const student = (over: Partial<StudentCrm>): StudentCrm => ({
   id: 1, name: 'Andi', phone: '0812', courseId: 1, courseName: 'Mengemudi — Manual',
   status: 'lead', progressScore: 0, notes: 'Tanya harga', source: 'manual',
-  createdAt: '2026-10-05T10:00:00' as any, ...over,
+  createdAt: '2026-10-05T10:00:00+08:00' as any, ...over,
 });
 
 const STUDENTS: StudentCrm[] = [
@@ -26,8 +26,8 @@ const COURSES = [course(1, 'Mengemudi', 'Manual'), course(2, 'Menjahit', '')];
 
 const session = (over: Partial<Session>): Session => ({
   id: 1, studentId: 2, studentName: 'Budi', instructorId: 5, instructorName: 'Pak Joko',
-  courseId: 1, courseName: 'Mengemudi', startTime: '2026-10-28T09:00:00' as any,
-  endTime: '2026-10-28T10:00:00' as any, status: 'completed', sessionNumber: 1, totalSessions: 10,
+  courseId: 1, courseName: 'Mengemudi', startTime: '2026-10-28T09:00:00+08:00' as any,
+  endTime: '2026-10-28T10:00:00+08:00' as any, status: 'completed', sessionNumber: 1, totalSessions: 10,
   ...over,
 });
 const SESSIONS = [session({ id: 1 }), session({ id: 2, status: 'scheduled', sessionNumber: 2 }), session({ id: 3, studentId: 3 })];
@@ -81,9 +81,9 @@ describe('CrmComponent', () => {
     expect(c.students()).toEqual([]);
     expect(c.courses()).toEqual([]);
     expect(c.sessions()).toEqual([]);
-    expect(text()).toContain('Belum ada prospek.');
-    expect(text()).toContain('Belum ada siswa aktif.');
-    expect(text()).toContain('Belum ada yang lulus.');
+    expect(text()).toContain('Belum ada calon murid.');
+    expect(text()).toContain('Belum ada murid aktif.');
+    expect(text()).toContain('Belum ada murid yang lulus.');
   });
 
   it('a failed student read shows the load error and no sample cards', () => {
@@ -96,9 +96,9 @@ describe('CrmComponent', () => {
 
   it('failed course and session reads each set their own load error', () => {
     create({ courses: httpErr() });
-    expect(c.loadError()).toBe('Gagal memuat daftar kursus.');
+    expect(c.loadError()).toBe('Gagal memuat daftar kursus. Muat ulang halaman untuk mencoba lagi.');
     create({ sessions: httpErr() });
-    expect(c.loadError()).toBe('Gagal memuat riwayat sesi.');
+    expect(c.loadError()).toBe('Gagal memuat riwayat sesi. Muat ulang halaman untuk mencoba lagi.');
   });
 
   // ── Formatting ───────────────────────────────
@@ -106,14 +106,14 @@ describe('CrmComponent', () => {
     create();
     expect(c.formatDate(undefined)).toBe('—');
     expect(c.formatDate('not a date')).toBe('—');
-    expect(c.formatDate('2026-10-05T10:00:00')).toMatch(/^5 Okt 2026$/);
+    expect(c.formatDate('2026-10-05T10:00:00+08:00')).toMatch(/^5 Okt 2026$/);
   });
 
   it('formatDateTime renders date and time, a dash when missing, and the raw value when invalid', () => {
     create();
     expect(c.formatDateTime(undefined)).toBe('—');
     expect(c.formatDateTime('kemarin')).toBe('kemarin');
-    const out = c.formatDateTime('2026-10-28T09:05:00');
+    const out = c.formatDateTime('2026-10-28T09:05:00+08:00');
     expect(out).toContain('28 Okt 2026');
     expect(out).toMatch(/09[.:]05/);
   });
@@ -136,7 +136,7 @@ describe('CrmComponent', () => {
     });
     expect(c.isModalOpen).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Tambah Siswa Baru');
+    expect(text()).toContain('Tambah murid');
   });
 
   it('openFollowUp copies the student into the form', () => {
@@ -146,7 +146,7 @@ describe('CrmComponent', () => {
     expect(c.formData).toEqual(c.editing!);
     expect(c.formData).not.toBe(c.editing as any);
     fixture.detectChanges();
-    expect(text()).toContain('Follow Up — Andi');
+    expect(text()).toContain('Tindak lanjut — Andi');
   });
 
   it('closeModal closes, also from the overlay', () => {
@@ -253,7 +253,7 @@ describe('CrmComponent', () => {
 
     api.updateStudentCrm.and.returnValue(httpErr());
     c.save();
-    expect(c.error()).toBe('Gagal menyimpan data siswa. Coba lagi.');
+    expect(c.error()).toBe('Data murid belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   // ── Delete ───────────────────────────────────
@@ -265,7 +265,7 @@ describe('CrmComponent', () => {
     confirmSpy.and.returnValue(true);
     api.deleteStudentCrm.and.returnValue(of(undefined));
     (fixture.nativeElement.querySelector('.btn-action.ghost') as HTMLElement).click();
-    expect(confirmSpy).toHaveBeenCalledWith('Hapus "Andi" dari CRM?');
+    expect(confirmSpy).toHaveBeenCalledWith('Hapus "Andi" dari CRM? Catatan tindak lanjutnya ikut terhapus dan tidak bisa dikembalikan.');
     expect(api.deleteStudentCrm).toHaveBeenCalledOnceWith(1);
     expect(api.getStudentsCrmForAdmin).toHaveBeenCalledTimes(2);
   });
@@ -278,7 +278,7 @@ describe('CrmComponent', () => {
     expect(c.loadError()).toBe('Punya sesi');
     api.deleteStudentCrm.and.returnValue(httpErr());
     c.remove(STUDENTS[0]);
-    expect(c.loadError()).toBe('Gagal menghapus data siswa.');
+    expect(c.loadError()).toBe('Data murid belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   // ── Session history ──────────────────────────
@@ -294,7 +294,7 @@ describe('CrmComponent', () => {
     expect(c.detailStudent()!.id).toBe(2);
     expect(c.detailSessions().map(s => s.id)).toEqual([1, 2]);
     fixture.detectChanges();
-    expect(text()).toContain('Detail Sesi — Budi');
+    expect(text()).toContain('Riwayat sesi — Budi');
     expect(fixture.nativeElement.querySelectorAll('.modal-body tbody tr').length).toBe(2);
     expect(text()).toContain('Pak Joko');
   });
@@ -303,7 +303,7 @@ describe('CrmComponent', () => {
     create();
     c.openDetail(student({ id: 50, name: 'Baru' }));
     fixture.detectChanges();
-    expect(text()).toContain('Belum ada sesi tercatat untuk siswa ini.');
+    expect(text()).toContain('Belum ada sesi tercatat untuk murid ini.');
     (fixture.nativeElement.querySelector('.modal-overlay') as HTMLElement).click();
     expect(c.detailStudent()).toBeNull();
     c.openDetail(STUDENTS[2]);

@@ -74,10 +74,10 @@ func TestPplCreateInstructor(t *testing.T) {
 	pplUser(t, db, "taken", "employee", nil)
 
 	pplExpect(t, pplCreateIns(t, `{"name":1}`, pplAs(o.mgr)), http.StatusBadRequest, "")
-	pplExpect(t, pplCreateIns(t, `{"username":"x","password":"rahasia"}`, pplAs(o.mgr)), http.StatusBadRequest, "Nama lengkap wajib diisi")
-	pplExpect(t, pplCreateIns(t, `{"name":"A","username":" taken ","password":"rahasia"}`, pplAs(o.mgr)), http.StatusConflict, "Username sudah dipakai")
+	pplExpect(t, pplCreateIns(t, `{"username":"x","password":"rahasia"}`, pplAs(o.mgr)), http.StatusBadRequest, "Isi nama lengkap")
+	pplExpect(t, pplCreateIns(t, `{"name":"A","username":" taken ","password":"rahasia"}`, pplAs(o.mgr)), http.StatusConflict, "Username ini sudah dipakai")
 	pplExpect(t, pplCreateIns(t, fmt.Sprintf(`{"name":"A","username":"panjang","password":%q}`, strings.Repeat("p", 73)), pplAs(o.mgr)),
-		http.StatusInternalServerError, "Gagal mengenkripsi password")
+		http.StatusInternalServerError, "Instruktur belum tersimpan")
 
 	w := pplCreateIns(t, `{"name":"  Pak Budi ","username":" budi ","password":"rahasia","whatsapp":" 62811 ",
 		"gender":"male","age":40,"vehicle":"Avanza","transmission":"manual","courseIds":[3,3,0,5]}`, pplAs(o.mgr))
@@ -131,11 +131,11 @@ func TestPplCreateInstructorValidation(t *testing.T) {
 	db := newTestDB(t)
 	o := pplSeedInsOrg(t, db)
 	cases := map[string]string{
-		fmt.Sprintf(`{"name":%q,"username":"u","password":"rahasia"}`, strings.Repeat("n", 256)): "Nama lengkap terlalu panjang",
-		`{"name":"A","username":"u","password":"rahasia","age":121}`:                             "Usia tidak valid",
+		fmt.Sprintf(`{"name":%q,"username":"u","password":"rahasia"}`, strings.Repeat("n", 256)): "Nama lengkap paling banyak 255 karakter",
+		`{"name":"A","username":"u","password":"rahasia","age":121}`:                             "Usia harus antara 0 dan 120 tahun",
 		`{"name":"A","username":"   ","password":"rahasia"}`:                                     "Username wajib diisi",
-		`{"name":"A","username":"pak budi","password":"rahasia"}`:                                "tidak boleh mengandung spasi",
-		`{"name":"A","username":"u","password":"12345"}`:                                         "Password minimal 6",
+		`{"name":"A","username":"pak budi","password":"rahasia"}`:                                "tidak boleh berisi spasi",
+		`{"name":"A","username":"u","password":"12345"}`:                                         "Kata sandi minimal 6",
 	}
 	for body, msg := range cases {
 		pplExpect(t, pplCreateIns(t, body, pplAs(o.mgr)), http.StatusBadRequest, msg)
@@ -159,7 +159,7 @@ func TestPplCreateInstructorIsAtomic(t *testing.T) {
 			o := pplSeedInsOrg(t, db)
 			pplFailTable(t, db, tc.op, tc.table)
 			w := pplCreateIns(t, `{"name":"Gagal","username":"gagal","password":"rahasia","courseIds":[1]}`, pplAs(o.mgr))
-			pplExpect(t, w, http.StatusInternalServerError, "Gagal menyimpan instruktur")
+			pplExpect(t, w, http.StatusInternalServerError, "Data instruktur belum tersimpan")
 			var n int64
 			db.Model(&models.User{}).Where("username = ?", "gagal").Count(&n)
 			if n != 0 {
@@ -247,7 +247,7 @@ func TestPplInstructorRosters(t *testing.T) {
 
 	pplFailIf(t, db, "query", pplListQuery("users"))
 	pplExpect(t, callHandler(t, ListInstructors, http.MethodGet, "/i", "/i", "", asUser{ID: 1, Role: "manager"}),
-		http.StatusInternalServerError, "Gagal mengambil data instruktur")
+		http.StatusInternalServerError, "Data instruktur tidak bisa dimuat")
 }
 
 // The guard every per-instructor write shares: the id must be a number, an
@@ -271,11 +271,11 @@ func TestPplInstructorWritesAreScoped(t *testing.T) {
 		call := func(id interface{}, as asUser) *httptest.ResponseRecorder {
 			return callHandler(t, wr.h, wr.method, "/i/:id", fmt.Sprintf("/i/%v", id), wr.body, as)
 		}
-		pplExpect(t, call("abc", pplAs(o.mgr)), http.StatusBadRequest, "Invalid id")
+		pplExpect(t, call("abc", pplAs(o.mgr)), http.StatusBadRequest, "Instruktur tidak ditemukan")
 		pplExpect(t, call(emp.ID, pplAs(o.mgr)), http.StatusNotFound, "Instruktur tidak ditemukan")
 		pplExpect(t, call(99999, pplAs(o.mgr)), http.StatusNotFound, "Instruktur tidak ditemukan")
-		pplExpect(t, call(away.ID, pplGhost), http.StatusUnauthorized, "Manager tidak ditemukan")
-		pplExpect(t, call(away.ID, pplAs(o.mgr)), http.StatusForbidden, "di luar kantor Anda")
+		pplExpect(t, call(away.ID, pplGhost), http.StatusUnauthorized, "Akun Anda tidak ditemukan")
+		pplExpect(t, call(away.ID, pplAs(o.mgr)), http.StatusForbidden, "di kantor Anda")
 	}
 	var n int64
 	db.Model(&models.User{}).Where("id = ?", away.ID).Count(&n)
@@ -295,8 +295,8 @@ func TestPplUpdateInstructor(t *testing.T) {
 		return callHandler(t, UpdateInstructor, http.MethodPut, "/i/:id", fmt.Sprintf("/i/%d", ins.ID), body, pplAs(o.mgr))
 	}
 	pplExpect(t, call(`[`), http.StatusBadRequest, "")
-	pplExpect(t, call(`{"name":" "}`), http.StatusBadRequest, "Nama lengkap wajib diisi")
-	pplExpect(t, call(`{"name":"Budi","password":"123"}`), http.StatusBadRequest, "Password minimal 6")
+	pplExpect(t, call(`{"name":" "}`), http.StatusBadRequest, "Isi nama lengkap")
+	pplExpect(t, call(`{"name":"Budi","password":"123"}`), http.StatusBadRequest, "Kata sandi minimal 6")
 
 	// Blank password leaves it alone; no profile row yet, so the upsert creates
 	// one; hiding from the landing page sticks.
@@ -327,7 +327,7 @@ func TestPplUpdateInstructor(t *testing.T) {
 		t.Errorf("%d profile rows, want the upsert to keep one", profiles)
 	}
 
-	pplExpect(t, call(fmt.Sprintf(`{"name":"Budi","password":%q}`, strings.Repeat("p", 73))), http.StatusInternalServerError, "Gagal menyimpan instruktur")
+	pplExpect(t, call(fmt.Sprintf(`{"name":"Budi","password":%q}`, strings.Repeat("p", 73))), http.StatusInternalServerError, "Data instruktur belum tersimpan")
 }
 
 func TestPplUpdateInstructorFailures(t *testing.T) {
@@ -341,7 +341,7 @@ func TestPplUpdateInstructorFailures(t *testing.T) {
 			pplFailTable(t, db, tc.op, tc.table)
 			w := callHandler(t, UpdateInstructor, http.MethodPut, "/i/:id", fmt.Sprintf("/i/%d", ins.ID),
 				`{"name":"Nama Baru"}`, pplAs(o.mgr))
-			pplExpect(t, w, http.StatusInternalServerError, "Gagal menyimpan instruktur")
+			pplExpect(t, w, http.StatusInternalServerError, "Data instruktur belum tersimpan")
 			var u models.User
 			db.First(&u, ins.ID)
 			if u.FullName == "Nama Baru" {
@@ -436,7 +436,7 @@ func TestPplDeleteInstructorFailures(t *testing.T) {
 		ins := pplUser(t, db, "i", "instructor", &o.mine.ID)
 		pplFailIf(t, db, "query", func(tx *gorm.DB) bool { return tx.Statement.Table == "students" && !tx.Statement.Unscoped })
 		w := callHandler(t, DeleteInstructor, http.MethodDelete, "/i/:id", fmt.Sprintf("/i/%d", ins.ID), "", pplAs(o.mgr))
-		pplExpect(t, w, http.StatusInternalServerError, "Gagal memeriksa murid")
+		pplExpect(t, w, http.StatusInternalServerError, "Murid instruktur ini tidak bisa diperiksa")
 	})
 	t.Run("history check fails", func(t *testing.T) {
 		db := newTestDB(t)
@@ -444,7 +444,7 @@ func TestPplDeleteInstructorFailures(t *testing.T) {
 		ins := pplUser(t, db, "i", "instructor", &o.mine.ID)
 		pplFailIf(t, db, "query", func(tx *gorm.DB) bool { return tx.Statement.Table == "students" && tx.Statement.Unscoped })
 		w := callHandler(t, DeleteInstructor, http.MethodDelete, "/i/:id", fmt.Sprintf("/i/%d", ins.ID), "", pplAs(o.mgr))
-		pplExpect(t, w, http.StatusInternalServerError, "Gagal memeriksa riwayat murid")
+		pplExpect(t, w, http.StatusInternalServerError, "Riwayat mengajar instruktur ini tidak bisa diperiksa")
 	})
 	for _, table := range []string{"instructor_schedule_slots", "instructor_courses", "instructor_profiles",
 		"attendances", "leave_requests", "users"} {
@@ -455,7 +455,7 @@ func TestPplDeleteInstructorFailures(t *testing.T) {
 			db.Create(&models.InstructorProfile{UserID: ins.ID, IsPublic: true})
 			pplFailTable(t, db, "delete", table)
 			w := callHandler(t, DeleteInstructor, http.MethodDelete, "/i/:id", fmt.Sprintf("/i/%d", ins.ID), "", pplAs(o.mgr))
-			pplExpect(t, w, http.StatusInternalServerError, "Gagal menghapus instruktur")
+			pplExpect(t, w, http.StatusInternalServerError, "Instruktur belum terhapus")
 			var n int64
 			db.Model(&models.InstructorProfile{}).Where("user_id = ?", ins.ID).Count(&n)
 			if n != 1 {
@@ -510,5 +510,5 @@ func TestPplUpdateInstructorSchedule(t *testing.T) {
 	pplExpect(t, call(`[{"day":"Hari Raya","timeSlot":"x"}]`), http.StatusOK, "")
 
 	pplFailTable(t, db, "create", "instructor_schedule_slots")
-	pplExpect(t, call(`[{"day":"Kamis","timeSlot":"09.00 - 12.00","status":"Tersedia"}]`), http.StatusInternalServerError, "Gagal menyimpan jadwal")
+	pplExpect(t, call(`[{"day":"Kamis","timeSlot":"09.00 - 12.00","status":"Tersedia"}]`), http.StatusInternalServerError, "Jadwal instruktur belum tersimpan")
 }

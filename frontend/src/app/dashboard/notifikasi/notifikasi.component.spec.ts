@@ -89,12 +89,12 @@ describe('NotifikasiComponent', () => {
 
       expect(card('daily_schedule').textContent).toContain('Jam kirim: 07:30');
       expect(card('quota_low').textContent).toContain('Ambang sisa kuota (jam): 2 jam');
-      expect(card('lead_welcome').textContent).toContain('Calon Murid');
+      expect(card('lead_welcome').textContent).toContain('Calon murid');
 
       // The throttle and AI panels are part of the page.
       expect(el().querySelector('app-batas-kirim')).not.toBeNull();
       expect(el().querySelector('app-asisten-ai')).not.toBeNull();
-      expect(text()).toContain('Batas Pengiriman WhatsApp');
+      expect(text()).toContain('Batas pengiriman WhatsApp');
       expect(text()).toContain('Asisten AI');
     });
 
@@ -104,13 +104,13 @@ describe('NotifikasiComponent', () => {
       create();
       expect(c.loading()).toBeTrue();
       expect(text()).toContain('Memuat…');
-      expect(text()).not.toContain('Tidak ada jenis notifikasi');
+      expect(text()).not.toContain('Belum ada jenis notifikasi');
 
       pending.next({ data: [] });
       fixture.detectChanges();
       expect(c.loading()).toBeFalse();
       expect(text()).not.toContain('Memuat…');
-      expect(text()).toContain('Tidak ada jenis notifikasi yang terdaftar.');
+      expect(text()).toContain('Belum ada jenis notifikasi yang tersedia.');
     });
 
     it('treats a missing data field or a null body as an empty list', () => {
@@ -128,8 +128,8 @@ describe('NotifikasiComponent', () => {
       api.listNotifications.and.returnValue(throwError(() => ({ status: 500 })));
       create();
       expect(c.loading()).toBeFalse();
-      expect(c.error()).toBe('Gagal memuat daftar notifikasi. Muat ulang halaman untuk mencoba lagi.');
-      expect(el().querySelector('.form-error')?.textContent).toContain('Gagal memuat daftar notifikasi');
+      expect(c.error()).toBe('Daftar notifikasi tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
+      expect(el().querySelector('.form-error')?.textContent).toContain('Daftar notifikasi tidak bisa dimuat');
     });
   });
 
@@ -138,7 +138,7 @@ describe('NotifikasiComponent', () => {
 
     it('audienceLabel', () => {
       expect(c.audienceLabel('instructor')).toBe('Instruktur');
-      expect(c.audienceLabel('lead')).toBe('Calon Murid');
+      expect(c.audienceLabel('lead')).toBe('Calon murid');
       expect(c.audienceLabel('student')).toBe('Murid');
       expect(c.audienceLabel('anything')).toBe('Murid');
     });
@@ -170,7 +170,7 @@ describe('NotifikasiComponent', () => {
 
     it('"Ubah Pesan" opens one editor at a time, seeded with the stored values', () => {
       c.error.set('old');
-      buttonIn(card('lesson_reminder'), 'Ubah Pesan').click();
+      buttonIn(card('lesson_reminder'), 'Ubah pesan').click();
       fixture.detectChanges();
 
       expect(c.editing()).toBe('lesson_reminder');
@@ -182,7 +182,7 @@ describe('NotifikasiComponent', () => {
       expect(editor.querySelector('input[type=number]')).not.toBeNull();
       expect(card('lesson_reminder').querySelector('.notif-preview')).toBeNull();
 
-      buttonIn(card('welcome'), 'Ubah Pesan').click();
+      buttonIn(card('welcome'), 'Ubah pesan').click();
       fixture.detectChanges();
       expect(c.editing()).toBe('welcome');
       expect(el().querySelectorAll('.notif-editor').length).toBe(1);
@@ -222,10 +222,10 @@ describe('NotifikasiComponent', () => {
       expect(c.draftTemplate).toBe('{jam}');
     });
 
-    it('"Teks Bawaan" restores the shipped wording into the draft only', () => {
+    it('"Pakai teks bawaan" restores the shipped wording into the draft only', () => {
       c.openEditor(c.items()[0]);
       fixture.detectChanges();
-      buttonIn(card('welcome'), 'Teks Bawaan').click();
+      buttonIn(card('welcome'), 'Pakai teks bawaan').click();
       expect(c.draftTemplate).toBe('Default welcome');
       expect(c.items()[0].templateText).toBe('Template welcome');
     });
@@ -326,10 +326,23 @@ describe('NotifikasiComponent', () => {
       fixture.detectChanges();
       expect(c.saving()).toBe('welcome');
       expect((card('welcome').querySelector('input[type=checkbox]') as HTMLInputElement).disabled).toBeTrue();
-      expect((card('quota_low').querySelector('input[type=checkbox]') as HTMLInputElement).disabled).toBeFalse();
+      // Every switch waits: a refused click used to leave its switch flipped.
+      expect((card('quota_low').querySelector('input[type=checkbox]') as HTMLInputElement).disabled).toBeTrue();
 
-      c.toggle(c.items()[1]);
+      const box = { checked: !c.items()[1].enabled } as HTMLInputElement;
+      c.toggle(c.items()[1], box);
       expect(api.updateNotification).toHaveBeenCalledTimes(1);
+      expect(box.checked).toBe(c.items()[1].enabled);
+    });
+
+    it('puts the switch back when the save fails', () => {
+      create();
+      api.updateNotification.and.returnValue(throwError(() => ({ status: 500 })));
+      const item = c.items()[0];
+      const box = { checked: !item.enabled } as HTMLInputElement;
+      c.toggle(item, box);
+      expect(box.checked).toBe(item.enabled);
+      expect(c.error()).toBe('Perubahan notifikasi belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     });
 
     it('a failed save shows the server message, or a generic one, and keeps the editor open', () => {
@@ -345,11 +358,11 @@ describe('NotifikasiComponent', () => {
 
       api.updateNotification.and.returnValue(throwError(() => ({ status: 500 })));
       c.toggle(c.items()[0]);
-      expect(c.error()).toBe('Gagal menyimpan notifikasi.');
+      expect(c.error()).toBe('Perubahan notifikasi belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
 
       api.updateNotification.and.returnValue(throwError(() => undefined));
       c.toggle(c.items()[0]);
-      expect(c.error()).toBe('Gagal menyimpan notifikasi.');
+      expect(c.error()).toBe('Perubahan notifikasi belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     });
   });
 });

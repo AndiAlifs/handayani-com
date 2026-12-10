@@ -5,7 +5,7 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Kehadiran Tim</h1>
+      <h1 class="page-title">Kehadiran tim</h1>
       <p class="page-subtitle">
         Status kehadiran seluruh pegawai hari ini. Jam kerja dibandingkan dengan
         minimum {{ minimumWorkHours }} jam.
@@ -13,7 +13,7 @@
     </div>
     <div class="header-actions">
       <button type="button" class="btn-secondary" (click)="loadDailyAttendance()" [disabled]="loading">
-        {{ loading ? 'Memuat…' : 'Muat Ulang' }}
+        {{ loading ? 'Memuat…' : 'Muat ulang' }}
       </button>
     </div>
   </header>
@@ -27,11 +27,11 @@
   <div class="summary-row">
     <div class="summary-tile glass-card">
       <span class="tile-value">{{ dailySummary.total }}</span>
-      <span class="tile-label">Total Pegawai</span>
+      <span class="tile-label">Total pegawai</span>
     </div>
     <div class="summary-tile glass-card is-ok">
       <span class="tile-value">{{ dailySummary.present_ontime }}</span>
-      <span class="tile-label">Tepat Waktu</span>
+      <span class="tile-label">Tepat waktu</span>
     </div>
     <div class="summary-tile glass-card is-warn">
       <span class="tile-value">{{ dailySummary.present_late }}</span>
@@ -41,7 +41,7 @@
          so it is neither of the two tiles above. -->
     <div class="summary-tile glass-card is-warn">
       <span class="tile-value">{{ dailySummary.present_outside ?? 0 }}</span>
-      <span class="tile-label">Di Luar Radius</span>
+      <span class="tile-label">Di luar radius</span>
     </div>
     <div class="summary-tile glass-card is-info">
       <span class="tile-value">{{ dailySummary.on_leave }}</span>
@@ -49,7 +49,7 @@
     </div>
     <div class="summary-tile glass-card is-danger">
       <span class="tile-value">{{ dailySummary.absent }}</span>
-      <span class="tile-label">Belum Absen</span>
+      <span class="tile-label">Belum absen</span>
     </div>
   </div>
 
@@ -60,9 +60,9 @@
           <tr>
             <th class="name-col">Pegawai</th>
             <th>Status</th>
-            <th>Clock-In</th>
-            <th>Clock-Out</th>
-            <th class="num">Jam Kerja</th>
+            <th>Masuk</th>
+            <th>Pulang</th>
+            <th class="num">Jam kerja</th>
             <th>Keterangan</th>
           </tr>
         </thead>
@@ -84,7 +84,7 @@
                     <span class="status-pill is-ok">Tepat waktu</span>
                   }
                   @case ('present_late') {
-                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} mnt</span>
+                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} menit</span>
                   }
                   @case ('present_outside') {
                     <span class="status-pill is-warn">Di luar radius</span>
@@ -127,7 +127,7 @@
                 @if (row.leave_reason) {
                   {{ row.leave_reason }}
                   @if (row.leave_status) {
-                    <span class="sub-line">Status cuti: {{ row.leave_status }}</span>
+                    <span class="sub-line">Status cuti: {{ approvalLabel(row.leave_status) | lowercase }}</span>
                   }
                 } @else {
                   <span class="text-muted">—</span>

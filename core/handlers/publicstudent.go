@@ -284,14 +284,14 @@ func studentForToken(c *gin.Context, token string) (models.Student, bool) {
 	case err == nil:
 		return student, true
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman ini tidak ditemukan. Periksa lagi tautan yang kami kirim lewat WhatsApp."})
 	default:
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": studentPageUnavailable})
 	}
 	return student, false
 }
 
-const studentPageUnavailable = "Halaman sedang tidak dapat dimuat. Coba lagi sebentar lagi."
+const studentPageUnavailable = "Halaman belum bisa dimuat. Coba lagi sebentar lagi."
 
 // isUnlocked verifies the cookie is well-formed, unexpired, and signed for
 // THIS token. hmac.Equal, not ==, so the comparison is constant-time.
@@ -448,13 +448,13 @@ func PublicStudentUnlock(c *gin.Context) {
 	// response timing or shape to learn anything either.
 	if unlockLimiter.exceeded(token) {
 		c.JSON(http.StatusTooManyRequests,
-			gin.H{"error": "Terlalu banyak percobaan, coba lagi dalam satu jam"})
+			gin.H{"error": "Terlalu banyak percobaan. Coba lagi dalam satu jam."})
 		return
 	}
 
 	var in unlockInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Masukkan 4 angka terakhir nomor WhatsApp Anda"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Masukkan 4 angka terakhir nomor WhatsApp Anda."})
 		return
 	}
 
@@ -465,7 +465,7 @@ func PublicStudentUnlock(c *gin.Context) {
 
 	wa := student.WhatsApp
 	if len(wa) < 4 || strings.TrimSpace(in.Last4) != wa[len(wa)-4:] {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor tidak cocok"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Angka belum cocok. Periksa lagi 4 angka terakhir nomor WhatsApp Anda."})
 		return
 	}
 
@@ -509,13 +509,13 @@ func PublicStudentLogin(c *gin.Context) {
 	ip := c.ClientIP()
 	if loginLimiter.blocked(ip) {
 		c.JSON(http.StatusTooManyRequests,
-			gin.H{"error": "Terlalu banyak percobaan, coba lagi nanti"})
+			gin.H{"error": "Terlalu banyak percobaan. Coba lagi beberapa saat lagi."})
 		return
 	}
 
 	var in studentLoginInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Masukkan nomor WhatsApp Anda"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Masukkan nomor WhatsApp Anda."})
 		return
 	}
 
@@ -529,7 +529,7 @@ func PublicStudentLogin(c *gin.Context) {
 	}
 	if digits < 8 {
 		loginLimiter.fail(ip)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp tidak ditemukan"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp ini belum terdaftar. Periksa lagi nomornya, atau hubungi kantor YPA Handayani."})
 		return
 	}
 
@@ -550,7 +550,7 @@ func PublicStudentLogin(c *gin.Context) {
 	}
 	if len(students) == 0 {
 		loginLimiter.fail(ip)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp tidak ditemukan"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Nomor WhatsApp ini belum terdaftar. Periksa lagi nomornya, atau hubungi kantor YPA Handayani."})
 		return
 	}
 
@@ -593,12 +593,12 @@ func PublicStudentQR(c *gin.Context) {
 		return
 	}
 	if student.QRCode == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Halaman ini tidak ditemukan. Periksa lagi tautan yang kami kirim lewat WhatsApp."})
 		return
 	}
 	png, err := qrcode.Encode(*student.QRCode, qrcode.Medium, 512)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat QR"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "QR belum bisa dibuat. Coba lagi."})
 		return
 	}
 	// qr_code is permanent, so this is safely cacheable — which is also what

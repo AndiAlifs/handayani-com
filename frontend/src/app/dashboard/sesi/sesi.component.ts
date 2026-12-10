@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { BUSINESS_TIME_ZONE } from '../../core/utils/business-time';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
@@ -62,11 +63,11 @@ export class SesiComponent implements OnInit {
       // session, and the bundled rows reuse ids of real students and courses.
       this.api.getStudentsCrmForAdmin().subscribe({
         next: list => (this.students = list ?? []),
-        error: () => (this.pageError = 'Gagal memuat daftar siswa CRM untuk formulir sesi.'),
+        error: () => (this.pageError = 'Gagal memuat daftar murid CRM untuk formulir sesi. Muat ulang halaman untuk mencoba lagi.'),
       });
       this.api.getCoursesForAdmin().subscribe({
         next: list => (this.courses = list ?? []),
-        error: () => (this.pageError = 'Gagal memuat daftar kursus untuk formulir sesi.'),
+        error: () => (this.pageError = 'Gagal memuat daftar kursus untuk formulir sesi. Muat ulang halaman untuk mencoba lagi.'),
       });
       this.api.getInstructorSchedules().subscribe({
         next: list => (this.instructors = list ?? []),
@@ -116,14 +117,16 @@ export class SesiComponent implements OnInit {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
-      year: 'numeric'
+      year: 'numeric',
+      timeZone: BUSINESS_TIME_ZONE,
     });
   }
 
   formatTime(dateStr: Date | string): string {
     return new Date(dateStr).toLocaleTimeString('id-ID', {
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: BUSINESS_TIME_ZONE,
     });
   }
 
@@ -164,7 +167,7 @@ export class SesiComponent implements OnInit {
         }
         this.fillForm(fresh);
       },
-      error: () => (this.pageError = 'Gagal memuat ulang sesi sebelum diubah. Coba lagi.'),
+      error: () => (this.pageError = 'Data terbaru sesi ini belum bisa dimuat. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 
@@ -207,7 +210,7 @@ export class SesiComponent implements OnInit {
     const instructor = this.instructors.find(i => i.id === Number(f.instructorId));
     const course = this.courses.find(c => c.id === Number(f.courseId));
     if (!student || !instructor || !course) {
-      this.formError = 'Pilih siswa, instruktur, dan kursus.';
+      this.formError = 'Pilih murid, instruktur, dan kursus.';
       return;
     }
 
@@ -240,17 +243,17 @@ export class SesiComponent implements OnInit {
       },
       error: (e) => {
         this.saving = false;
-        this.formError = e?.error?.error || 'Gagal menyimpan sesi. Coba lagi.';
+        this.formError = e?.error?.error || 'Sesi belum tersimpan. Periksa koneksi Anda, lalu coba lagi.';
       },
     });
   }
 
   deleteSession(session: Session) {
-    if (!confirm(`Hapus sesi ${session.sessionNumber} untuk "${session.studentName}"?`)) return;
+    if (!confirm(`Hapus sesi ke-${session.sessionNumber} milik "${session.studentName}"? Catatan dan analisis AI-nya ikut terhapus dan tidak bisa dikembalikan.`)) return;
     this.pageError = '';
     this.api.deleteSession(session.id).subscribe({
       next: () => (this.sessions = this.sessions.filter(s => s.id !== session.id)),
-      error: (e) => (this.pageError = e?.error?.error || 'Gagal menghapus sesi.'),
+      error: (e) => (this.pageError = e?.error?.error || 'Sesi belum terhapus. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 
@@ -271,7 +274,7 @@ export class SesiComponent implements OnInit {
       // answers { error }, the AI service (a 403) { detail }.
       error: e => {
         this.isAnalyzing = false;
-        this.analyzeError = e?.error?.error || e?.error?.detail || 'Gagal menganalisis catatan. Coba lagi.';
+        this.analyzeError = e?.error?.error || e?.error?.detail || 'Catatan belum berhasil dianalisis. Catatan Anda masih ada di kotak ini, jadi Anda bisa mencoba lagi.';
       },
     });
   }

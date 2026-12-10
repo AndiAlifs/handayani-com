@@ -50,11 +50,11 @@ func cleanCrmInput(s *models.StudentCrm) string {
 	case utf8.RuneCountInString(s.Name) > 128:
 		return "Nama terlalu panjang (maksimal 128 karakter)"
 	case utf8.RuneCountInString(s.Phone) > 32:
-		return "Nomor telepon terlalu panjang"
+		return "Nomor telepon terlalu panjang. Periksa lagi nomornya."
 	case utf8.RuneCountInString(s.CourseName) > maxCourseNameRunes:
 		return fmt.Sprintf("Nama kursus terlalu panjang (maksimal %d karakter)", maxCourseNameRunes)
 	case s.Status != "" && !crmStatuses[s.Status]:
-		return "Status tidak valid"
+		return "Status tidak dikenal. Pilih status yang tersedia."
 	case s.ProgressScore < 0 || s.ProgressScore > 100:
 		return "Progres harus antara 0 dan 100"
 	}
@@ -71,7 +71,7 @@ func ListStudentsCrm(c *gin.Context) {
 			"to_char(created_at, 'YYYY-MM-DD') AS created_at").
 		Order("students_crm.created_at DESC, id DESC").
 		Find(&students).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list students"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data murid tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, students)
@@ -80,7 +80,7 @@ func ListStudentsCrm(c *gin.Context) {
 func CreateStudentCrm(c *gin.Context) {
 	var student models.StudentCrm
 	if err := c.ShouldBindJSON(&student); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	if msg := cleanCrmInput(&student); msg != "" {
@@ -98,7 +98,7 @@ func CreateStudentCrm(c *gin.Context) {
 	if err := database.DB.Select(
 		"name", "phone", "course_id", "course_name", "status", "progress_score", "notes", "source",
 	).Create(&student).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create student"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data murid belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusCreated, student)
@@ -107,17 +107,17 @@ func CreateStudentCrm(c *gin.Context) {
 func UpdateStudentCrm(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Data murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	raw, err := c.GetRawData()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": requestUnreadableText})
 		return
 	}
 	var student models.StudentCrm
 	if err := json.Unmarshal(raw, &student); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	var sent map[string]json.RawMessage
@@ -127,7 +127,7 @@ func UpdateStudentCrm(c *gin.Context) {
 	if err := database.DB.Model(&models.StudentCrm{}).
 		Select("id, name, phone, course_id, course_name, status, progress_score, notes, source").
 		Where("id = ?", id).Limit(1).Find(&current).Error; err != nil || current.ID == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Student not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Data murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -176,7 +176,7 @@ func UpdateStudentCrm(c *gin.Context) {
 		return
 	}
 	if err := database.DB.Model(&models.StudentCrm{}).Where("id = ?", id).Updates(updates).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update student"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan data murid belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, student)
@@ -185,16 +185,16 @@ func UpdateStudentCrm(c *gin.Context) {
 func DeleteStudentCrm(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Data murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	res := database.DB.Delete(&models.StudentCrm{}, id)
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete student"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data murid belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Student not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Data murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	c.Status(http.StatusNoContent)

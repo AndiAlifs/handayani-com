@@ -248,7 +248,9 @@
 }
 
 /* Belt and braces for the resize handler: the mobile menu never shows at
-   desktop width, where its toggle is hidden. */
-@media (min-width: 1161px) {
+   desktop width, where its toggle is hidden. Written as the exact negation of
+   the query above, not min-width: 1161px, so a zoomed fractional width such
+   as 1160.5px cannot fall between the two. */
+@media not all and (max-width: 1160px) {
   .mobile-menu { display: none; }
 }

@@ -122,7 +122,7 @@ func unlockedStudent(c *gin.Context) (models.Student, bool) {
 		return student, false
 	}
 	if !isUnlocked(c, token) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Sesi Anda berakhir, buka ulang halaman"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Sesi Anda sudah berakhir. Buka ulang halaman ini."})
 		return student, false
 	}
 	return student, true
@@ -194,10 +194,10 @@ func PublicStudentStartSession(c *gin.Context) {
 		// student can act on.
 		if isDuplicateKey(err, "uniq_open_session_per_instructor") {
 			c.JSON(http.StatusConflict, gin.H{
-				"error": "Instruktur Anda sedang mengajar murid lain. Coba lagi sebentar lagi"})
+				"error": "Instruktur Anda sedang mengajar murid lain. Coba lagi setelah sesi itu selesai."})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memulai sesi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Sesi belum bisa dimulai. Coba lagi."})
 		return
 	}
 
@@ -286,7 +286,7 @@ func PublicStudentSubmitFeedback(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, feedbackBodyLimit)
 	var in studentFeedbackInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih penilaian 1 sampai 5"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih penilaian dari 1 sampai 5."})
 		return
 	}
 	if err := ValidateRating(in.Rating); err != nil {
@@ -304,11 +304,11 @@ func PublicStudentSubmitFeedback(c *gin.Context) {
 	var session models.StudentSession
 	if err := database.DB.Where("id = ? AND student_id = ?", c.Param("id"), student.ID).
 		First(&session).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if session.CheckOutTime == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Sesi ini belum selesai"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Sesi ini belum selesai. Anda bisa memberi penilaian setelah sesi ditutup."})
 		return
 	}
 
@@ -322,14 +322,14 @@ func PublicStudentSubmitFeedback(c *gin.Context) {
 	// would race two rapid submissions past each other.
 	res := database.DB.Clauses(clause.OnConflict{DoNothing: true}).Create(&feedback)
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan penilaian"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Penilaian belum tersimpan. Coba lagi."})
 		return
 	}
 	// RowsAffected, not feedback.ID == 0: the id GORM leaves after a
 	// DoNothing insert is not promised, and a discarded second rating must
 	// never be reported to the student as saved.
 	if res.RowsAffected == 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah menilai sesi ini"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah memberi penilaian untuk sesi ini."})
 		return
 	}
 
@@ -352,25 +352,25 @@ func PublicStudentMaterialFile(c *gin.Context) {
 		return
 	}
 	if student.CourseID == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan. Mungkin sudah dihapus."})
 		return
 	}
 
 	file, ok := findMaterialFile(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan. Mungkin sudah dihapus."})
 		return
 	}
 
 	var material models.CourseMaterial
 	if err := database.DB.First(&material, file.MaterialID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan. Mungkin sudah dihapus."})
 		return
 	}
 	// Same generic 404 as a missing file, so this cannot be used to probe which
 	// file ids exist in other courses.
 	if material.CourseID != *student.CourseID || !material.IsActive {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Berkas tidak ditemukan. Mungkin sudah dihapus."})
 		return
 	}
 
@@ -416,7 +416,7 @@ func ListSessionFeedback(c *gin.Context) {
 
 	rows := make([]feedbackRow, 0)
 	if err := query.Scan(&rows).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil penilaian"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Penilaian belum bisa dimuat. Coba lagi."})
 		return
 	}
 

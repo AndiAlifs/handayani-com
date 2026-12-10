@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { BUSINESS_TIME_ZONE, businessDayKey } from '../../core/utils/business-time';
 import { FormsModule } from '@angular/forms';
 import { AttendanceService } from '../../core/services/attendance.service';
 
@@ -215,7 +216,7 @@ export class LaporanAbsensiComponent implements OnInit {
       },
       error: e => {
         this.loadingRecords.set(false);
-        this.error.set(e?.error?.error || 'Gagal memuat data absensi.');
+        this.error.set(e?.error?.error || 'Data absensi tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
       },
     });
   }
@@ -225,7 +226,7 @@ export class LaporanAbsensiComponent implements OnInit {
   loadOffices(): void {
     this.api.getAllOffices().subscribe({
       next: r => this.offices.set(Array.isArray(r?.data) ? r.data : []),
-      error: e => this.error.set(e?.error?.error || 'Gagal memuat daftar kantor.'),
+      error: e => this.error.set(e?.error?.error || 'Daftar kantor tidak bisa dimuat, jadi sebagian kantor tampil sebagai nomor. Pilih Muat ulang untuk mencoba lagi.'),
     });
   }
 
@@ -243,7 +244,7 @@ export class LaporanAbsensiComponent implements OnInit {
         this.loadingMinimum.set(false);
         this.error.set(
           e?.error?.error ||
-          `Gagal memuat minimum jam kerja. Penilaian sementara memakai ${DEFAULT_MINIMUM_HOURS} jam.`,
+          `Minimum jam kerja tidak bisa dimuat. Untuk sementara, penilaian memakai ${DEFAULT_MINIMUM_HOURS} jam.`,
         );
       },
     });
@@ -288,7 +289,7 @@ export class LaporanAbsensiComponent implements OnInit {
       },
       error: e => {
         this.savingMinimum.set(false);
-        this.minimumError.set(e?.error?.error || 'Gagal menyimpan minimum jam kerja.');
+        this.minimumError.set(e?.error?.error || 'Minimum jam kerja belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
@@ -364,13 +365,13 @@ export class LaporanAbsensiComponent implements OnInit {
   dateText(value: string | null | undefined): string {
     const d = this.parse(value);
     if (!d) return '—';
-    return d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    return d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE });
   }
 
   timeText(value: string | null | undefined, empty = '—'): string {
     const d = this.parse(value);
     if (!d) return empty;
-    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE });
   }
 
   /** "8", "7,5", "7,99" — up to two decimals, because the column is
@@ -450,9 +451,12 @@ export class LaporanAbsensiComponent implements OnInit {
   private csvDate(value: string): string {
     const d = this.parse(value);
     if (!d) return '';
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    return `${DAY_NAMES[d.getDay()]}, ${dd}/${mm}/${d.getFullYear()}`;
+    // The WITA day, like the table and the date filter: built from the
+    // browser's getDate() a WIB laptop filed 00:30 WITA under the day before.
+    const key = businessDayKey(d);
+    const [y, m, day] = key.split('-');
+    const weekday = new Date(Date.UTC(+y, +m - 1, +day)).getUTCDay();
+    return `${DAY_NAMES[weekday]}, ${day}/${m}/${y}`;
   }
 
   /** Same wording as the gateway's getWorkHoursStatus and absence_alip. */
@@ -489,7 +493,8 @@ export class LaporanAbsensiComponent implements OnInit {
   }
 
   /**
-   * The record's calendar day in the browser's timezone, compared against
+   * The record's calendar day in WITA — the zone the table shows it in —
+   * compared against
    * the date inputs as strings. Never `new Date('YYYY-MM-DD')`: that parses
    * as UTC midnight, which is 08:00 in WITA, so every clock-in before 08:00
    * on the first day fell out of the range — the bug absence_alip fixed in
@@ -501,13 +506,12 @@ export class LaporanAbsensiComponent implements OnInit {
   }
 
   private monthStartKey(): string {
-    const now = new Date();
-    return this.dayKeyOf(new Date(now.getFullYear(), now.getMonth(), 1));
+    return `${this.dayKeyOf(new Date()).slice(0, 8)}01`;
   }
 
+  /** In WITA, not the browser's zone: a laptop on WIB filed a 00:30 WITA
+   *  clock-in under the previous day while the table showed the right one. */
   private dayKeyOf(d: Date): string {
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${d.getFullYear()}-${mm}-${dd}`;
+    return businessDayKey(d);
   }
 }

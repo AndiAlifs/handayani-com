@@ -20,8 +20,8 @@ const clockSkewTolerance = 5 * time.Minute
 
 var (
 	ErrCheckOutNotAfterCheckIn = errors.New("Jam selesai harus setelah jam mulai")
-	ErrSessionTooLong          = errors.New("Durasi sesi melebihi 12 jam — periksa jam yang dimasukkan")
-	ErrCheckOutInFuture        = errors.New("Jam selesai tidak boleh di masa depan")
+	ErrSessionTooLong          = errors.New("Durasi sesi lebih dari 12 jam. Periksa lagi jam mulai dan jam selesai.")
+	ErrCheckOutInFuture        = errors.New("Jam selesai tidak boleh lewat dari waktu sekarang.")
 )
 
 // ValidateSessionTimes bounds a check-in/check-out pair before it is allowed to

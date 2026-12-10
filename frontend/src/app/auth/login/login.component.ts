@@ -32,7 +32,7 @@ export class LoginComponent {
 
   onLogin(): void {
     if (!this.username || !this.password) {
-      this.errorMessage.set('Username dan password tidak boleh kosong.');
+      this.errorMessage.set('Isi nama pengguna dan kata sandi Anda.');
       return;
     }
 
@@ -44,7 +44,7 @@ export class LoginComponent {
         if (success) {
           this.router.navigate([this.authService.homeRoute()]);
         } else {
-          this.errorMessage.set('Username atau password salah. Silakan coba lagi.');
+          this.errorMessage.set('Nama pengguna atau kata sandi tidak cocok. Periksa keduanya, lalu coba lagi.');
         }
       },
       // Not a wrong password: the gateway's lockout (429, with its own
@@ -54,7 +54,7 @@ export class LoginComponent {
         this.isLoading.set(false);
         this.errorMessage.set(e?.status === 429
           ? (e?.error?.error || 'Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.')
-          : 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.');
+          : 'Tidak dapat terhubung ke server. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }

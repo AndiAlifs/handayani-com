@@ -169,7 +169,7 @@ describe('MuridComponent', () => {
       expect(c.categories()).toEqual([]);
       expect(c.loadError()).toBe('Belum ada instruktur. Tambahkan instruktur dulu sebelum menambah murid.');
       fixture.detectChanges();
-      expect(text()).toContain('Belum ada murid. Klik "Tambah Murid" untuk membuat.');
+      expect(text()).toContain('Belum ada murid. Pilih Tambah murid untuk menambahkan yang pertama.');
       const add = fixture.nativeElement.querySelector('.btn-primary') as HTMLButtonElement;
       expect(add.disabled).toBeTrue();
     });
@@ -210,7 +210,7 @@ describe('MuridComponent', () => {
     it('says when the courses fail to load, apart from the instructor message', () => {
       content.getCoursesForAdmin.and.returnValue(fail());
       init();
-      expect(c.catalogError()).toBe('Gagal memuat daftar kursus.');
+      expect(c.catalogError()).toBe('Gagal memuat daftar kursus. Muat ulang halaman untuk mencoba lagi.');
       // The instructor load sets and clears loadError on its own; sharing it
       // used to wipe this message.
       expect(c.loadError()).toBe('');
@@ -221,7 +221,7 @@ describe('MuridComponent', () => {
     it('says when the categories fail to load', () => {
       content.getCourseCategoriesForAdmin.and.returnValue(fail());
       init();
-      expect(c.catalogError()).toBe('Gagal memuat kategori kursus.');
+      expect(c.catalogError()).toBe('Gagal memuat kategori kursus. Muat ulang halaman untuk mencoba lagi.');
     });
   });
 
@@ -257,7 +257,7 @@ describe('MuridComponent', () => {
       c.formData = { course_id: null };
       expect(c.quotaLabel()).toBe('Kuota (jam)');
       expect(c.quotaStep()).toBe(0.5);
-      expect(c.quotaHint()).toBe('Kuota terpotong sesuai lama sesi, dihitung dari check-in sampai check-out.');
+      expect(c.quotaHint()).toBe('Kuota terpotong sesuai lama sesi, dihitung dari sesi dibuka sampai ditutup.');
 
       c.formData = { course_id: 2 };
       expect(c.quotaLabel()).toBe('Kuota (jumlah pertemuan)');
@@ -267,14 +267,14 @@ describe('MuridComponent', () => {
 
       c.formData = { course_id: 1 };
       expect(c.quotaHint()).toBe(
-        'Dari kursus: 10 pertemuan × 1 jam. Kuota terpotong sesuai lama sesi, dihitung dari check-in sampai check-out.');
+        'Dari kursus: 10 pertemuan × 1 jam. Kuota terpotong sesuai lama sesi, dihitung dari sesi dibuka sampai ditutup.');
 
       c.formData = { course_id: 3 };
       expect(c.quotaHint()).toContain('Dari kursus: 6 pertemuan × 1,5 jam.');
 
       // A legacy course with no number gives only the rule.
       c.formData = { course_id: 4 };
-      expect(c.quotaHint()).toBe('Kuota terpotong sesuai lama sesi, dihitung dari check-in sampai check-out.');
+      expect(c.quotaHint()).toBe('Kuota terpotong sesuai lama sesi, dihitung dari sesi dibuka sampai ditutup.');
 
       // A course whose category is missing is costed as hours, 1 per meeting.
       c.formData = { course_id: 5 };
@@ -328,10 +328,10 @@ describe('MuridComponent', () => {
       expect(c.isModalOpen).toBeTrue();
       expect(c.formData).toEqual({ gender: 'male', total_quota_hours: 24, instructor_id: 10, course_id: null });
       fixture.detectChanges();
-      expect(text()).toContain('Tambah Murid Baru');
+      expect(text()).toContain('Tambah murid');
       expect(text()).toContain('Pilih kursus dulu untuk menyaring instruktur yang relevan.');
       expect(text()).toContain('Kuota terpotong sesuai lama sesi');
-      expect(text()).toContain('Simpan Murid');
+      expect(text()).toContain('Simpan murid');
     });
 
     it('opens the add form with no instructor when none exist', () => {
@@ -349,9 +349,9 @@ describe('MuridComponent', () => {
         instructor_id: 10, course_id: 1, remaining_quota_hours: 8,
       });
       fixture.detectChanges();
-      expect(text()).toContain('Ubah Data Murid');
+      expect(text()).toContain('Ubah data murid');
       expect(text()).toContain('Hanya instruktur yang mengajar kursus ini.');
-      expect(text()).toContain('Sisa Kuota (jam)');
+      expect(text()).toContain('Sisa kuota (jam)');
       expect(text()).not.toContain('ikut pindah ke instruktur baru');
 
       c.formData.instructor_id = 11;
@@ -477,7 +477,7 @@ describe('MuridComponent', () => {
       att.createStudent.and.returnValue(fail());
       c.openAddModal();
       c.saveStudent();
-      expect(c.error()).toBe('Gagal menyimpan murid. Coba lagi.');
+      expect(c.error()).toBe('Data murid belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     });
   });
 
@@ -535,7 +535,7 @@ describe('MuridComponent', () => {
       c.formData.remaining_quota_hours = 3;
       c.saveStudent();
       expect(att.adjustStudentQuota).toHaveBeenCalledOnceWith(1, 3);
-      expect(c.error()).toBe('Gagal memperbarui murid. Coba lagi.');
+      expect(c.error()).toBe('Perubahan data murid belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     });
   });
 
@@ -546,7 +546,7 @@ describe('MuridComponent', () => {
     it('does nothing when the archive is not confirmed', () => {
       const confirmSpy = spyOn(window, 'confirm').and.returnValue(false);
       c.archiveStudent(students()[0]);
-      expect(confirmSpy).toHaveBeenCalledWith('Nonaktifkan "Budi"? Sesi baru tidak bisa dibuka untuk murid ini.');
+      expect(confirmSpy).toHaveBeenCalledWith('Nonaktifkan "Budi"? Sesi baru tidak bisa dibuka untuk murid ini. Anda bisa mengaktifkannya lagi kapan saja.');
       expect(att.archiveStudent).not.toHaveBeenCalled();
     });
 
@@ -564,7 +564,7 @@ describe('MuridComponent', () => {
       expect(c.loadError()).toBe('Tidak boleh');
       att.archiveStudent.and.returnValue(fail());
       c.archiveStudent(students()[0]);
-      expect(c.loadError()).toBe('Gagal menonaktifkan murid.');
+      expect(c.loadError()).toBe('Murid belum dinonaktifkan. Periksa koneksi Anda, lalu coba lagi.');
     });
 
     it('does nothing when the reactivate prompt is cancelled', () => {
@@ -601,7 +601,7 @@ describe('MuridComponent', () => {
       expect(c.loadError()).toBe('Kuota ditolak');
       att.adjustStudentQuota.and.returnValue(fail());
       c.reactivateStudent(students()[1]);
-      expect(c.loadError()).toBe('Gagal mengaktifkan murid.');
+      expect(c.loadError()).toBe('Murid belum diaktifkan. Periksa koneksi Anda, lalu coba lagi.');
     });
   });
 
@@ -634,10 +634,10 @@ describe('MuridComponent', () => {
 
       fixture.detectChanges();
       const modal = fixture.nativeElement.querySelector('.history-modal') as HTMLElement;
-      expect(modal.textContent).toContain('Riwayat Sesi — Budi');
+      expect(modal.textContent).toContain('Riwayat sesi — Budi');
       expect(modal.textContent).toContain('1 sesi selesai, memotong');
       expect(modal.textContent).toContain('1,5 jam');
-      expect(modal.textContent).toContain('1 j 35 m');
+      expect(modal.textContent).toContain('1 jam 35 menit');
       expect(modal.textContent).toContain('Pengganti');
       expect(modal.textContent).toContain('Parkir mundur');
       expect(modal.textContent).toContain('Berlangsung');
@@ -673,7 +673,7 @@ describe('MuridComponent', () => {
       expect(text()).toContain('Murid tidak ditemukan');
       att.getStudentSessions.and.returnValue(fail());
       c.openHistory(students()[0]);
-      expect(c.historyError()).toBe('Gagal memuat riwayat sesi.');
+      expect(c.historyError()).toBe('Gagal memuat riwayat sesi. Tutup jendela ini, lalu buka Riwayat lagi.');
     });
 
     it('flags a substitute only when the assigned instructor differs', () => {
@@ -688,16 +688,15 @@ describe('MuridComponent', () => {
       expect(c.dateTimeText('')).toBe('—');
       expect(c.dateTimeText('bukan tanggal')).toBe('bukan tanggal');
       const iso = '2026-11-03T09:05:00+08:00';
-      expect(c.dateTimeText(iso)).toBe(new Date(iso).toLocaleString('id-ID', {
-        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-      }));
+      // WITA, not the browser's zone (it used to follow the machine's).
+      expect(c.dateTimeText(iso)).toBe('Sel, 3 Nov 2026, 09.05');
       expect(c.dateTimeText(iso)).toContain('2026');
 
       const base = sessions()[0];
       expect(c.sessionLength({ ...base, check_out_time: null })).toBe('Berlangsung');
-      expect(c.sessionLength(base)).toBe('1 j 35 m');
-      expect(c.sessionLength({ ...base, check_out_time: '2026-11-03T09:45:00+08:00' })).toBe('45 m');
-      expect(c.sessionLength({ ...base, check_out_time: '2026-11-03T08:00:00+08:00' })).toBe('0 m');
+      expect(c.sessionLength(base)).toBe('1 jam 35 menit');
+      expect(c.sessionLength({ ...base, check_out_time: '2026-11-03T09:45:00+08:00' })).toBe('45 menit');
+      expect(c.sessionLength({ ...base, check_out_time: '2026-11-03T08:00:00+08:00' })).toBe('0 menit');
       expect(c.amountText(1.5)).toBe('1,5');
     });
   });
@@ -723,7 +722,7 @@ describe('MuridComponent', () => {
       expect(panel.textContent).toContain('Pak Andi');
       expect(panel.textContent).toContain('sari');
       expect(panel.textContent).toContain('12');
-      expect(text()).toContain('Tutup Beban Instruktur');
+      expect(text()).toContain('Tutup beban instruktur');
 
       c.toggleLoad();
       expect(c.showLoad()).toBeFalse();
@@ -750,7 +749,7 @@ describe('MuridComponent', () => {
       c.toggleLoad();
       att.getInstructorLoad.and.returnValue(fail());
       c.toggleLoad();
-      expect(c.loadPanelError()).toBe('Gagal memuat beban instruktur.');
+      expect(c.loadPanelError()).toBe('Gagal memuat beban instruktur. Tutup panel ini, lalu buka lagi.');
 
       c.toggleLoad();
       att.getInstructorLoad.and.returnValue(of({ data: load() }));
@@ -840,7 +839,7 @@ describe('MuridComponent', () => {
       att.downloadStudentRoster.and.returnValue(fail());
       c.downloadRoster();
       expect(c.downloadingRoster()).toBeFalse();
-      expect(c.loadError()).toBe('Gagal mengunduh roster murid.');
+      expect(c.loadError()).toBe('Daftar murid belum terunduh. Periksa koneksi Anda, lalu coba lagi.');
     });
   });
 });

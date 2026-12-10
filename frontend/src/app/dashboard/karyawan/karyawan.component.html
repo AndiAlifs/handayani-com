@@ -1,19 +1,19 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Manajemen Karyawan</h1>
+      <h1 class="page-title">Manajemen karyawan</h1>
       <p class="page-subtitle">
-        Akun login pegawai, instruktur dan manajer
-        {{ isSuperAdmin() ? 'di semua kantor' : 'di kantor yang Anda kelola' }}
+        Akun login pegawai, instruktur, dan manajer
+        {{ isSuperAdmin() ? 'di semua kantor' : 'di kantor yang Anda kelola' }}.
       </p>
     </div>
     <div class="header-actions">
       <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loading()">
-        {{ loading() ? 'Memuat…' : 'Muat Ulang' }}
+        {{ loading() ? 'Memuat…' : 'Muat ulang' }}
       </button>
       <button type="button" class="btn-primary" (click)="openAdd()">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Tambah Karyawan</span>
+        <span>Tambah karyawan</span>
       </button>
     </div>
   </header>
@@ -83,7 +83,7 @@
                 @if (employees().length) {
                   Tidak ada karyawan yang cocok dengan pencarian atau filter.
                 } @else if (isSuperAdmin()) {
-                  Belum ada karyawan.
+                  Belum ada karyawan. Pilih Tambah karyawan untuk membuat akun pertama.
                 } @else {
                   Belum ada karyawan. Anda hanya melihat karyawan yang terdaftar di kantor yang Anda kelola.
                 }
@@ -108,8 +108,8 @@
       }
     </div>
     <small class="form-hint">
-      Berapa lama staf tetap masuk sebelum harus login ulang (1–168 jam), kecuali yang memilih
-      "ingat saya". Berlaku untuk login berikutnya.
+      Berapa lama staf tetap masuk sebelum harus login lagi, dari 1 sampai 168 jam. Perubahan
+      berlaku mulai login berikutnya.
       @if (!isSuperAdmin()) { Hanya super admin yang dapat mengubahnya. }
     </small>
     @if (loginHoursError()) { <p class="form-error">{{ loginHoursError() }}</p> }
@@ -120,7 +120,7 @@
     <div class="modal-overlay" (click)="closeModal()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">{{ editing() ? 'Ubah Karyawan' : 'Tambah Karyawan' }}</h2>
+          <h2 class="modal-title">{{ editing() ? 'Ubah karyawan' : 'Tambah karyawan' }}</h2>
           <button type="button" class="close-btn" aria-label="Tutup" (click)="closeModal()">&times;</button>
         </div>
 
@@ -132,14 +132,14 @@
               <div class="form-group">
                 <label class="form-label" for="emp-username">Username</label>
                 <input id="emp-username" class="form-input" type="text" name="username"
-                       autocomplete="off" required [(ngModel)]="form.username" placeholder="Misal: budi" />
+                       autocomplete="off" required [(ngModel)]="form.username" placeholder="Misalnya: budi" />
                 <small class="form-hint">Dipakai untuk login. Tanpa spasi.</small>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="emp-fullname">Nama Lengkap</label>
+                <label class="form-label" for="emp-fullname">Nama lengkap</label>
                 <input id="emp-fullname" class="form-input" type="text" name="full_name" maxlength="255"
-                       autocomplete="off" [(ngModel)]="form.full_name" placeholder="Misal: Budi Santoso" />
+                       autocomplete="off" [(ngModel)]="form.full_name" placeholder="Misalnya: Budi Santoso" />
               </div>
 
               <!-- new-password, not current-password: otherwise the browser
@@ -147,13 +147,13 @@
                    form, and saving silently gives the employee that password. -->
               <div class="form-group full-width">
                 <label class="form-label" for="emp-password">
-                  Password{{ editing() ? ' Baru' : '' }}
+                  Kata sandi{{ editing() ? ' baru' : '' }}
                 </label>
                 <input id="emp-password" class="form-input" type="password" name="password"
                        autocomplete="new-password" [required]="!editing()" [(ngModel)]="form.password"
                        [placeholder]="editing() ? 'Kosongkan jika tidak diubah' : 'Minimal ' + minPassword + ' karakter'" />
                 @if (editing()) {
-                  <small class="form-hint">Kosongkan agar password tidak berubah. Minimal {{ minPassword }} karakter.</small>
+                  <small class="form-hint">Kosongkan agar kata sandi tidak berubah. Minimal {{ minPassword }} karakter.</small>
                 }
               </div>
 
@@ -186,13 +186,13 @@
                 @if (!offices().length && !isSuperAdmin()) {
                   <small class="form-hint warn-hint">
                     Anda belum mengelola kantor mana pun, jadi akun ini tidak akan muncul di
-                    daftar Anda. Buat kantor di Manajemen Kantor, atau minta super admin
+                    daftar Anda. Buat kantor di Manajemen kantor, atau minta super admin
                     menugaskan kantor kepada Anda.
                   </small>
                 } @else {
                   <small class="form-hint">
-                    Menentukan manajer yang melihat akun ini; clock-in dinilai terhadap semua
-                    kantor manajer tersebut.
+                    Kantor menentukan manajer yang melihat akun ini. Absen masuk akun ini dinilai
+                    dengan radius semua kantor milik manajer tersebut.
                   </small>
                 }
               </div>
@@ -200,10 +200,11 @@
               @if (form.role === 'instructor' && !editing()) {
                 <div class="form-group full-width">
                   <small class="form-hint warn-hint">
-                    Instruktur sebaiknya dibuat di layar
-                    <a routerLink="/dashboard/instruktur" class="inline-link">Instruktur</a> —
-                    di sana sekaligus diatur profil, kursus yang diajar dan jadwalnya. Instruktur
-                    yang dibuat di sini langsung tampil di landing page dengan jadwal bawaan.
+                    Sebaiknya buat instruktur di layar
+                    <a routerLink="/dashboard/instruktur" class="inline-link">Instruktur</a>.
+                    Di sana Anda sekaligus bisa mengatur profil, kursus yang diajar, dan jadwalnya.
+                    Instruktur yang dibuat di sini langsung tampil di halaman depan situs dengan
+                    jadwal bawaan.
                   </small>
                 </div>
               }
@@ -212,7 +213,7 @@
                 <div class="form-group full-width">
                   <small class="form-hint warn-hint">
                     Manajer baru belum mengelola kantor apa pun, jadi daftar karyawannya kosong
-                    sampai super admin menugaskan kantor di Manajemen Kantor.
+                    sampai super admin menugaskan kantor di Manajemen kantor.
                   </small>
                 </div>
               }

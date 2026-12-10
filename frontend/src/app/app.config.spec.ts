@@ -1,3 +1,4 @@
+import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { HttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -37,6 +38,10 @@ describe('appConfig', () => {
     expect(en?.['NAVBAR']).toBeDefined();
     expect((en?.['NAVBAR'] as Record<string, string>)['PRICES']).toBe('Prices');
     expect((fallback?.['NAVBAR'] as Record<string, string>)['PRICES']).toBe('Harga');
+  });
+
+  it('formats every | date in WITA, not the browser zone', () => {
+    expect(TestBed.inject(DATE_PIPE_DEFAULT_OPTIONS)).toEqual(jasmine.objectContaining({ timezone: '+0800' }));
   });
 
   it('wires authInterceptor into HttpClient', () => {

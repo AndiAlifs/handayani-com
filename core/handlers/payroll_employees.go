@@ -40,7 +40,7 @@ type updateEmployeeProfileInput struct {
 func ListEmployeeProfiles(c *gin.Context) {
 	profiles := make([]models.EmployeeProfile, 0)
 	if err := database.DB.Order("id").Find(&profiles).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list employee profiles"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data penggajian karyawan tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, profiles)
@@ -49,7 +49,7 @@ func ListEmployeeProfiles(c *gin.Context) {
 func CreateEmployeeProfile(c *gin.Context) {
 	var p models.EmployeeProfile
 	if err := c.ShouldBindBodyWith(&p, binding.JSON); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	// Read again as a pointer: a bool cannot tell "isActive":false from a body
@@ -58,18 +58,18 @@ func CreateEmployeeProfile(c *gin.Context) {
 		IsActive *bool `json:"isActive"`
 	}
 	if err := c.ShouldBindBodyWith(&flag, binding.JSON); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	if p.Pph21Category == "" {
 		p.Pph21Category = "pegawai_tetap"
 	}
 	if !isOneOf(p.Pph21Category, validPph21Category...) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid pph21Category"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kategori PPh 21 belum sesuai. Pilih salah satu pilihan yang tersedia."})
 		return
 	}
 	if p.EmploymentType != "" && !isOneOf(p.EmploymentType, validEmploymentTyp...) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid employmentType"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Status kepegawaian belum sesuai. Pilih salah satu pilihan yang tersedia."})
 		return
 	}
 	// The profile is the employee's payroll identity, keyed by their user:
@@ -77,21 +77,21 @@ func CreateEmployeeProfile(c *gin.Context) {
 	// for the same user is a conflict, not a server fault.
 	exists, err := payrollUserExists(p.UserID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create employee profile"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data penggajian karyawan belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if !exists {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown userId"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var taken int64
 	if err := database.DB.Model(&models.EmployeeProfile{}).Where("user_id = ?", p.UserID).
 		Count(&taken).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create employee profile"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data penggajian karyawan belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if taken > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "This user already has an employee profile"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Karyawan ini sudah punya data penggajian. Ubah data yang sudah ada."})
 		return
 	}
 	p.ID = 0
@@ -110,7 +110,7 @@ func CreateEmployeeProfile(c *gin.Context) {
 		p.IsActive = false
 		return tx.Model(&models.EmployeeProfile{}).Where("id = ?", p.ID).Update("is_active", false).Error
 	}); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create employee profile"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data penggajian karyawan belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusCreated, p)
@@ -119,23 +119,23 @@ func CreateEmployeeProfile(c *gin.Context) {
 func UpdateEmployeeProfile(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Data penggajian karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var in updateEmployeeProfileInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	// The tax category may not be blanked: create defaults an empty one to
 	// pegawai_tetap, and "" is none of the three values payroll understands.
 	// employmentType may be cleared, as create allows it to be empty.
 	if in.Pph21Category != nil && !isOneOf(*in.Pph21Category, validPph21Category...) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid pph21Category"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kategori PPh 21 belum sesuai. Pilih salah satu pilihan yang tersedia."})
 		return
 	}
 	if in.EmploymentType != nil && *in.EmploymentType != "" && !isOneOf(*in.EmploymentType, validEmploymentTyp...) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid employmentType"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Status kepegawaian belum sesuai. Pilih salah satu pilihan yang tersedia."})
 		return
 	}
 
@@ -172,17 +172,17 @@ func UpdateEmployeeProfile(c *gin.Context) {
 
 	var p models.EmployeeProfile
 	if err := database.DB.Where("id = ?", id).First(&p).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Employee profile not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Data penggajian karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if len(updates) > 0 {
 		if err := database.DB.Model(&models.EmployeeProfile{}).Where("id = ?", id).
 			Updates(updates).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update employee profile"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan data penggajian karyawan belum tersimpan. Coba lagi sebentar lagi."})
 			return
 		}
 		if err := database.DB.Where("id = ?", id).First(&p).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Employee profile not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "Data penggajian karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 			return
 		}
 	}
@@ -192,11 +192,11 @@ func UpdateEmployeeProfile(c *gin.Context) {
 func DeleteEmployeeProfile(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Data penggajian karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if err := database.DB.Delete(&models.EmployeeProfile{}, id).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete employee profile"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data penggajian karyawan belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -205,13 +205,13 @@ func DeleteEmployeeProfile(c *gin.Context) {
 func ListEmployeeCompensations(c *gin.Context) {
 	userID, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	comps := make([]models.EmployeeCompensation, 0)
 	if err := database.DB.Where("user_id = ?", userID).Order("effective_from DESC, id DESC").
 		Find(&comps).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list compensation"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Riwayat gaji pokok tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, comps)
@@ -220,41 +220,41 @@ func ListEmployeeCompensations(c *gin.Context) {
 func UpsertEmployeeCompensation(c *gin.Context) {
 	userID, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var comp models.EmployeeCompensation
 	if err := c.ShouldBindJSON(&comp); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	if !isOneOf(comp.PayBasis, validPayBasis...) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payBasis"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Dasar pembayaran belum sesuai. Pilih salah satu pilihan yang tersedia."})
 		return
 	}
 	// A negative salary or rate turns pay into a charge, and an end before
 	// the start leaves a row in force on no day.
 	if comp.BaseSalary < 0 || comp.Rate < 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "baseSalary and rate must not be negative"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Gaji pokok dan tarif tidak boleh kurang dari 0."})
 		return
 	}
 	if !validEffectiveRange(comp.EffectiveFrom, comp.EffectiveTo) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "effectiveTo must not be before effectiveFrom"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal berakhir tidak boleh sebelum tanggal berlaku."})
 		return
 	}
 	exists, err := payrollUserExists(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create compensation"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gaji pokok belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if !exists {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Employee not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Karyawan tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	comp.ID = 0
 	comp.UserID = userID
 	if err := database.DB.Create(&comp).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create compensation"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gaji pokok belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusCreated, comp)

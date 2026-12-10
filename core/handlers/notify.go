@@ -24,6 +24,36 @@ import (
 	"gorm.io/gorm"
 )
 
+// notifyWeekdays and notifyMonths spell dates the way the messages are read:
+// "Selasa, 10 Maret 2026", never "10/03/2026", which a reader can take for
+// either day-month or month-day.
+var (
+	notifyWeekdays = [...]string{"Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"}
+	notifyMonths   = [...]string{"Januari", "Februari", "Maret", "April", "Mei", "Juni",
+		"Juli", "Agustus", "September", "Oktober", "November", "Desember"}
+)
+
+// notifyDate renders a date for a message: "Selasa, 10 Maret 2026". It fills
+// {tanggal}, which the shipped templates put after "hari".
+func notifyDate(t time.Time) string {
+	return fmt.Sprintf("%s, %s", notifyWeekdays[t.Weekday()], notifyDay(t))
+}
+
+// notifyDay is a date without the weekday: "10 Maret 2026".
+func notifyDay(t time.Time) string {
+	return fmt.Sprintf("%d %s %d", t.Day(), notifyMonths[t.Month()-1], t.Year())
+}
+
+// notifyClock renders a time of day the Indonesian way: "09.05".
+func notifyClock(t time.Time) string {
+	return t.Format("15.04")
+}
+
+// notifyClockText turns a stored "HH:MM" into "HH.MM" for a message.
+func notifyClockText(hhmm string) string {
+	return strings.Replace(hhmm, ":", ".", 1)
+}
+
 // notifyVars are the substitutions available to a template. Every field maps
 // to one placeholder; the catalogue decides which are offered per kind.
 type notifyVars map[string]string
@@ -158,8 +188,8 @@ func studentVars(student models.Student) notifyVars {
 // withSession adds the per-session substitutions.
 func withSession(vars notifyVars, session models.StudentSession) notifyVars {
 	vars["{pertemuan}"] = fmt.Sprintf("%d", session.MeetingNumber)
-	vars["{tanggal}"] = session.CheckInTime.Format("02/01/2006")
-	vars["{jam}"] = session.CheckInTime.Format("15:04")
+	vars["{tanggal}"] = notifyDate(session.CheckInTime)
+	vars["{jam}"] = notifyClock(session.CheckInTime)
 	vars["{materi}"] = sessionMaterialText(session)
 	return vars
 }
@@ -183,7 +213,7 @@ func sessionMaterialText(session models.StudentSession) string {
 
 // leadNoCourseText fills {kursus} for a prospect who picked "not sure yet",
 // so the greeting never reads "Kursus yang Anda minati: " with nothing after.
-const leadNoCourseText = "belum dipilih — tim kami akan membantu memilihkan"
+const leadNoCourseText = "belum dipilih, tim kami akan membantu Anda memilih"
 
 // NotifyLeadSignup greets a prospect who signed up on the website, and reports
 // whether they should expect the message soon, so the form only promises one
@@ -316,8 +346,8 @@ func sendSessionReminders(now time.Time) {
 			continue
 		}
 		vars := studentVars(plan.Student)
-		vars["{tanggal}"] = start.Format("02/01/2006")
-		vars["{jam}"] = start.Format("15:04")
+		vars["{tanggal}"] = notifyDate(start)
+		vars["{jam}"] = notifyClock(start)
 		vars["{materi}"] = planMaterialText(plan)
 		vars["{pertemuan}"] = ""
 
@@ -417,12 +447,12 @@ func sendDailySchedules(now time.Time) {
 		}
 		lines := make([]string, 0, len(list))
 		for _, p := range list {
-			lines = append(lines, fmt.Sprintf("• %s–%s %s", p.StartTime, p.EndTime, p.Student.Name))
+			lines = append(lines, fmt.Sprintf("• %s–%s %s", notifyClockText(p.StartTime), notifyClockText(p.EndTime), p.Student.Name))
 		}
 		id := instructorID
 		notify(NotifyDailySchedule, phone, &id, notifyVars{
 			"{instruktur}":   name,
-			"{tanggal}":      now.Format("02/01/2006"),
+			"{tanggal}":      notifyDate(now),
 			"{jumlah_murid}": fmt.Sprintf("%d", len(list)),
 			"{jadwal}":       strings.Join(lines, "\n"),
 		})

@@ -99,7 +99,7 @@ describe('InstrukturComponent', () => {
   it('reports a failed course read as a mapping load error', () => {
     create({ courses: httpErr() });
     expect(c.courses()).toEqual([]);
-    expect(c.loadError()).toBe('Gagal memuat daftar kursus untuk pemetaan.');
+    expect(c.loadError()).toBe('Gagal memuat daftar kursus, jadi kursus yang diajar belum bisa dipilih. Muat ulang halaman untuk mencoba lagi.');
   });
 
   // ── Helpers ──────────────────────────────────
@@ -132,8 +132,8 @@ describe('InstrukturComponent', () => {
     expect(c.selectedCourseIds()).toEqual([]);
     expect(c.isFormOpen).toBeTrue();
     fixture.detectChanges();
-    expect(text()).toContain('Tambah Instruktur Baru');
-    expect(text()).toContain('Tanpa spasi. Dipakai untuk login.');
+    expect(text()).toContain('Tambah instruktur');
+    expect(text()).toContain('Tanpa spasi. Dipakai untuk masuk ke aplikasi.');
     expect(fixture.nativeElement.querySelectorAll('.course-option').length).toBe(3);
   });
 
@@ -150,9 +150,9 @@ describe('InstrukturComponent', () => {
     c.toggleCourse(3);
     expect(i.courseIds).withContext('the instructor row is not mutated by the picker').toEqual([1, 2]);
     fixture.detectChanges();
-    expect(text()).toContain('Edit Instruktur');
+    expect(text()).toContain('Ubah instruktur');
     expect(text()).toContain('Username tidak bisa diubah.');
-    expect(text()).toContain('Kosongkan untuk membiarkan password lama.');
+    expect(text()).toContain('Kosongkan untuk tetap memakai kata sandi lama.');
   });
 
   it('openEditModal fills defaults for an instructor with missing optional fields', () => {
@@ -197,7 +197,7 @@ describe('InstrukturComponent', () => {
     create({ courses: of([]) });
     c.openAddModal();
     fixture.detectChanges();
-    expect(text()).toContain('Belum ada kursus untuk dipetakan.');
+    expect(text()).toContain('Belum ada kursus untuk dipilih.');
   });
 
   // ── Save ─────────────────────────────────────
@@ -279,7 +279,7 @@ describe('InstrukturComponent', () => {
     api.updateInstructor.and.returnValue(httpErr());
     c.openEditModal(inst());
     c.saveInstructor();
-    expect(c.error()).toBe('Gagal menyimpan instruktur. Coba lagi.');
+    expect(c.error()).toBe('Data instruktur belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     expect(c.isFormOpen).toBeTrue();
   });
 
@@ -288,7 +288,7 @@ describe('InstrukturComponent', () => {
     api.updateInstructor.and.returnValue(throwError(() => undefined));
     c.openEditModal(inst());
     c.saveInstructor();
-    expect(c.error()).toBe('Gagal menyimpan instruktur. Coba lagi.');
+    expect(c.error()).toBe('Data instruktur belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   // ── Delete ───────────────────────────────────
@@ -296,7 +296,7 @@ describe('InstrukturComponent', () => {
     create();
     spyOn(window, 'confirm').and.returnValue(false);
     c.deleteInstructor(inst());
-    expect(window.confirm).toHaveBeenCalledWith('Hapus instruktur "Bambang"? Akun loginnya juga dihapus.');
+    expect(window.confirm).toHaveBeenCalledWith('Hapus instruktur "Bambang"? Akunnya ikut dihapus, jadi dia tidak bisa masuk lagi.');
     expect(api.deleteInstructor).not.toHaveBeenCalled();
   });
 
@@ -319,7 +319,7 @@ describe('InstrukturComponent', () => {
 
     api.deleteInstructor.and.returnValue(httpErr());
     c.deleteInstructor(inst());
-    expect(c.loadError()).toBe('Gagal menghapus instruktur.');
+    expect(c.loadError()).toBe('Instruktur belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
   });
 
   // ── Schedule grid ────────────────────────────
@@ -345,7 +345,7 @@ describe('InstrukturComponent', () => {
     expect(i.schedule[0].status).toBe('Tersedia');
 
     fixture.detectChanges();
-    expect(text()).toContain('Jadwal Mingguan — Bambang');
+    expect(text()).toContain('Jadwal mingguan — Bambang');
     expect(fixture.nativeElement.querySelectorAll('.slot-cell').length).toBe(4);
     expect(fixture.nativeElement.querySelector('.slot-cell.slot-holiday')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.slot-cell.slot-booked')).not.toBeNull();
@@ -506,6 +506,6 @@ describe('InstrukturComponent', () => {
 
     api.updateInstructorSchedule.and.returnValue(httpErr());
     c.saveSchedule();
-    expect(c.error()).toBe('Gagal menyimpan jadwal. Coba lagi.');
+    expect(c.error()).toBe('Jadwal belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
   });
 });

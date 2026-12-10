@@ -67,7 +67,7 @@ func TestStuSlotLessonsScopes(t *testing.T) {
 func TestStuLessonClashMessageAndFailure(t *testing.T) {
 	db := newTestDB(t)
 	gone := lessonClash{Plan: models.LearningPlan{StudentID: 999, StartTime: "09:00", EndTime: "10:00"}}
-	if got := lessonClashMessage(db, gone); got != "Instruktur sudah mengajar murid lain pukul 09:00–10:00 di hari yang sama" {
+	if got := lessonClashMessage(db, gone); got != "Instruktur sudah mengajar murid lain pukul 09.00–10.00 di hari yang sama. Pilih jam lain." {
 		t.Fatalf("message for a student who no longer exists: %q", got)
 	}
 
@@ -76,7 +76,7 @@ func TestStuLessonClashMessageAndFailure(t *testing.T) {
 	if !respondIfLessonClash(c, db, 1, 1, stuDay(t, 1), "09:00", "10:00", 0) {
 		t.Fatal("a failed calendar read let the booking through")
 	}
-	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Gagal memeriksa jadwal") {
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "belum bisa diperiksa") {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 }
@@ -110,9 +110,9 @@ func TestStuRespondIfInstructorMoveClashes(t *testing.T) {
 		t.Fatalf("conflicts: %d %v", w.Code, got)
 	}
 	msg := got["error"].(string)
-	first := stuDay(t, 2).Format("02/01/2006")
+	first := notifyDay(stuDay(t, 2))
 	if !strings.Contains(msg, first+", ") || !strings.HasSuffix(msg, " dan 2 tanggal lain. Pindahkan atau batalkan jadwal itu dulu.") ||
-		strings.Contains(msg, stuDay(t, 8).Format("02/01/2006")) {
+		strings.Contains(msg, notifyDay(stuDay(t, 8))) {
 		t.Fatalf("message lists five dates and counts the rest: %q", msg)
 	}
 }

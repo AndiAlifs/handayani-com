@@ -108,7 +108,7 @@ func TestMsgUpdateSendPolicyPatchesEveryField(t *testing.T) {
 	body := `{"paused":true,"maxPerMinute":5,"maxPerHour":70,"maxPerDay":400,"minGapSeconds":9,
 		"jitterSeconds":3,"maxPerContactPerDay":7,"quietHoursEnabled":false,"quietStartMinutes":1200,"quietEndMinutes":360}`
 	w := callHandler(t, UpdateSendPolicy, http.MethodPut, "/policy", "/policy", body, msgManager)
-	if w.Code != http.StatusOK || decodeJSON(t, w)["message"] != "Batas pengiriman disimpan" {
+	if w.Code != http.StatusOK || decodeJSON(t, w)["message"] != "Batas pengiriman tersimpan." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 	var p models.WhatsAppSendPolicy
@@ -137,7 +137,7 @@ func TestMsgUpdateSendPolicyPatchesEveryField(t *testing.T) {
 func TestMsgUpdateSendPolicyRejects(t *testing.T) {
 	db := msgDB(t)
 	for body, want := range map[string]string{
-		`{"paused":`:         "Isian tidak valid",
+		`{"paused":`:         requestUnreadableText,
 		`{"maxPerMinute":0}`: "Batas per menit harus antara 1 dan 60.",
 	} {
 		w := callHandler(t, UpdateSendPolicy, http.MethodPut, "/policy", "/policy", body, msgManager)
@@ -159,7 +159,7 @@ func TestMsgUpdateSendPolicySaveFailure(t *testing.T) {
 	db := msgDB(t)
 	msgFailWrites(t, db, "whats_app_send_policies")
 	w := callHandler(t, UpdateSendPolicy, http.MethodPut, "/policy", "/policy", `{"paused":true}`, msgManager)
-	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Gagal menyimpan batas pengiriman" {
+	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Batas pengiriman belum tersimpan. Coba lagi sebentar lagi." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 }
@@ -207,10 +207,10 @@ func TestMsgCreateOptOutNormalisesAndSuppresses(t *testing.T) {
 func TestMsgCreateOptOutRejects(t *testing.T) {
 	db := msgDB(t)
 	for body, want := range map[string]string{
-		`{"phone":`:         "Nomor WhatsApp wajib diisi",
-		`{"phone":"   "}`:   "Nomor WhatsApp wajib diisi",
-		`{"phone":"abc"}`:   "Nomor WhatsApp tidak valid",
-		`{"phone":"1@lid"}`: "Nomor WhatsApp tidak valid",
+		`{"phone":`:         "Isi nomor WhatsApp yang ingin dihentikan.",
+		`{"phone":"   "}`:   "Isi nomor WhatsApp yang ingin dihentikan.",
+		`{"phone":"abc"}`:   "Nomor WhatsApp belum sesuai. Tulis paling banyak 15 angka, misalnya 0812 3456 7890.",
+		`{"phone":"1@lid"}`: "Nomor WhatsApp belum sesuai. Tulis paling banyak 15 angka, misalnya 0812 3456 7890.",
 	} {
 		w := callHandler(t, CreateOptOut, http.MethodPost, "/optouts", "/optouts", body, msgManager)
 		if w.Code != http.StatusBadRequest || decodeJSON(t, w)["error"] != want {
@@ -228,7 +228,7 @@ func TestMsgCreateOptOutSaveFailure(t *testing.T) {
 	db := msgDB(t)
 	msgFailOn(t, db, "create", "whats_app_opt_outs")
 	w := callHandler(t, CreateOptOut, http.MethodPost, "/optouts", "/optouts", `{"phone":"0812345"}`, msgManager)
-	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Gagal menyimpan" {
+	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Nomor belum tersimpan. Coba lagi sebentar lagi." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 }
@@ -241,7 +241,7 @@ func TestMsgDeleteOptOut(t *testing.T) {
 	db.Create(&drop)
 
 	w := callHandler(t, DeleteOptOut, http.MethodDelete, "/optouts/:id", "/optouts/2", "", msgManager)
-	if w.Code != http.StatusOK || decodeJSON(t, w)["message"] != "Nomor dapat menerima notifikasi lagi" {
+	if w.Code != http.StatusOK || decodeJSON(t, w)["message"] != "Nomor ini bisa menerima notifikasi lagi." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 	var rows []models.WhatsAppOptOut
@@ -263,7 +263,7 @@ func TestMsgDeleteOptOut(t *testing.T) {
 
 	msgFailOn(t, db, "delete", "whats_app_opt_outs")
 	w = callHandler(t, DeleteOptOut, http.MethodDelete, "/optouts/:id", "/optouts/1", "", msgManager)
-	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Gagal menghapus" {
+	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Nomor belum terhapus dari daftar. Coba lagi sebentar lagi." {
 		t.Fatalf("failing delete: %d %s", w.Code, w.Body.String())
 	}
 }

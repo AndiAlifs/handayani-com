@@ -45,33 +45,42 @@ describe('AbsensiComponent', () => {
     afterEach(() => http.verify());
 
     it('shows today\'s status with clock-in, clock-out and lateness', () => {
-      http.expectOne(url('/my-attendance/today')).flush({
+      // The gateway's real shape: the record inside { data }.
+      http.expectOne(url('/my-attendance/today')).flush({ data: {
         status: 'approved',
         is_late: true,
         minutes_late: 7,
         clock_in_time: '2026-11-27T08:07:00',
         clock_out_time: '2026-11-27T17:00:00',
-      });
+      } });
       fixture.detectChanges();
       expect(component.today().status).toBe('approved');
       const card = el().querySelector('.today-card')!.textContent!;
-      expect(card).toContain('approved');
+      expect(card).toContain('Hadir');
+      expect(card).not.toContain('approved');
       expect(card).toContain('Terlambat 7 menit');
       expect(card).toContain('08:07');
       expect(card).toContain('17:00');
     });
 
     it('shows clock-in only while not yet clocked out', () => {
-      http.expectOne(url('/my-attendance/today')).flush({ status: 'approved', clock_in_time: '2026-11-27T08:00:00' });
+      http.expectOne(url('/my-attendance/today')).flush({ data: { status: 'approved', clock_in_time: '2026-11-27T08:00:00' } });
       fixture.detectChanges();
       const card = el().querySelector('.today-card')!.textContent!;
-      expect(card).toContain('Clock-In');
-      expect(card).not.toContain('Clock-Out');
+      expect(card).toContain('Masuk');
+      expect(card).not.toContain('Pulang');
       expect(card).not.toContain('Terlambat');
     });
 
+    it('shows "Belum absen" before the first clock-in', () => {
+      http.expectOne(url('/my-attendance/today')).flush({ data: null, message: 'Belum melakukan clock-in hari ini' });
+      fixture.detectChanges();
+      expect(component.today()).toBeNull();
+      expect(el().querySelector('.today-card')!.textContent).toContain('Belum absen');
+    });
+
     it('shows "Belum absen" when today\'s read fails', () => {
-      http.expectOne(url('/my-attendance/today')).flush({ status: 'stale' });
+      http.expectOne(url('/my-attendance/today')).flush({ data: { status: 'stale' } });
       expect(component.today()).toEqual({ status: 'stale' });
       component.refresh();
       http.expectOne(url('/my-attendance/today')).flush(null, { status: 404, statusText: 'Not Found' });
@@ -86,7 +95,7 @@ describe('AbsensiComponent', () => {
       it('refuses without geolocation support', () => {
         spyOnProperty(navigator, 'geolocation', 'get').and.returnValue(undefined as any);
         component.clockIn();
-        expect(component.error()).toBe('Geolokasi tidak didukung browser ini.');
+        expect(component.error()).toBe('Browser ini tidak bisa membaca lokasi. Buka halaman ini di browser lain, misalnya Chrome.');
         expect(component.loading()).toBeFalse();
       });
 
@@ -95,7 +104,7 @@ describe('AbsensiComponent', () => {
         component.error.set('lama');
         buttons()[0].click();
         expect(component.loading()).toBeFalse();
-        expect(component.error()).toBe('Izinkan akses lokasi untuk melakukan absensi.');
+        expect(component.error()).toBe('Lokasi Anda belum terbaca. Izinkan akses lokasi di browser, lalu coba lagi.');
       });
 
       it('posts the position, reports the status and refreshes today', () => {
@@ -113,17 +122,17 @@ describe('AbsensiComponent', () => {
         req.flush({ status: 'approved' });
 
         expect(component.loading()).toBeFalse();
-        expect(component.message()).toBe('Status: approved');
+        expect(component.message()).toBe('Absen masuk tercatat.');
         http.expectOne(url('/my-attendance/today')).flush({ status: 'approved' });
         fixture.detectChanges();
-        expect(el().querySelector('.notice.is-ok')!.textContent).toContain('Status: approved');
+        expect(el().querySelector('.notice.is-ok')!.textContent).toContain('Absen masuk tercatat.');
       });
 
       it("explains a pending clock-in with the gateway's reason", () => {
         stubGeolocation('ok');
         component.clockIn();
-        http.expectOne(url('/clock-in')).flush({ status: 'pending', message: 'Berhasil melakukan clock-in - Masuk diluar radius kantor' });
-        expect(component.message()).toBe('Berhasil melakukan clock-in - Masuk diluar radius kantor — menunggu persetujuan manager.');
+        http.expectOne(url('/clock-in')).flush({ status: 'pending', message: 'Absen masuk berhasil. Anda di luar radius kantor.' });
+        expect(component.message()).toBe('Absen masuk berhasil. Anda di luar radius kantor. Menunggu persetujuan manajer.');
         http.expectOne(url('/my-attendance/today')).flush({ status: 'pending' });
 
         // A later failure does not sit beside that success.
@@ -144,7 +153,7 @@ describe('AbsensiComponent', () => {
 
         component.clockIn();
         http.expectOne(url('/clock-in')).flush(null, { status: 500, statusText: 'Server Error' });
-        expect(component.error()).toBe('Gagal clock-in.');
+        expect(component.error()).toBe('Absen masuk belum tercatat. Periksa koneksi Anda, lalu coba lagi.');
       });
     });
 
@@ -154,7 +163,7 @@ describe('AbsensiComponent', () => {
       it('refuses without geolocation support', () => {
         spyOnProperty(navigator, 'geolocation', 'get').and.returnValue(undefined as any);
         component.clockOut();
-        expect(component.error()).toBe('Geolokasi tidak didukung browser ini.');
+        expect(component.error()).toBe('Browser ini tidak bisa membaca lokasi. Buka halaman ini di browser lain, misalnya Chrome.');
       });
 
       it('posts the position, confirms and refreshes today', () => {
@@ -165,7 +174,7 @@ describe('AbsensiComponent', () => {
         expect(req.request.body).toEqual({ latitude: -8.65, longitude: 115.21 });
         req.flush({});
         expect(component.loading()).toBeFalse();
-        expect(component.message()).toBe('Clock-out berhasil.');
+        expect(component.message()).toBe('Absen pulang tercatat.');
         http.expectOne(url('/my-attendance/today')).flush({ status: 'approved' });
       });
 
@@ -178,7 +187,7 @@ describe('AbsensiComponent', () => {
 
         component.clockOut();
         http.expectOne(url('/clock-out')).flush(null, { status: 500, statusText: 'Server Error' });
-        expect(component.error()).toBe('Gagal clock-out.');
+        expect(component.error()).toBe('Absen pulang belum tercatat. Periksa koneksi Anda, lalu coba lagi.');
       });
     });
   });

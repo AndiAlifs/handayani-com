@@ -17,7 +17,7 @@ import (
 // Any other error is a failed read. Answering it 401 too signed people out
 // whenever the database stuttered, an employee in the middle of clocking in
 // among them; 503 leaves the session alone and the screen shows its error.
-const currentUserUnavailableText = "Data tidak dapat dimuat saat ini. Coba lagi sebentar lagi."
+const currentUserUnavailableText = "Data belum bisa dimuat. Coba lagi sebentar lagi."
 
 func answerCurrentUserReadError(c *gin.Context, err error, notFoundText string) {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -32,7 +32,7 @@ func answerCurrentUserReadError(c *gin.Context, err error, notFoundText string) 
 // of their staff, a manager covers. Those reads decide what the manager is
 // shown; ignoring their error answered an empty list, so an attendance report
 // or approval queue read as "nothing here" when it had not been read at all.
-const managerScopeReadFailedText = "Gagal memuat data kantor Anda. Coba lagi."
+const managerScopeReadFailedText = "Data kantor Anda tidak bisa dimuat. Coba lagi sebentar lagi."
 
 func answerManagerScopeReadError(c *gin.Context, err error) {
 	log.Printf("reading a manager's office scope failed: %v", err)

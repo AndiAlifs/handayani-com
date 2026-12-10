@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { BUSINESS_TIME_ZONE } from '../../core/utils/business-time';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
@@ -45,11 +46,11 @@ export class CrmComponent implements OnInit {
     this.load();
     this.api.getCoursesForAdmin().subscribe({
       next: list => this.courses.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat daftar kursus.'),
+      error: () => this.loadError.set('Gagal memuat daftar kursus. Muat ulang halaman untuk mencoba lagi.'),
     });
     this.api.getSessionsForAdmin().subscribe({
       next: list => this.sessions.set(list ?? []),
-      error: () => this.loadError.set('Gagal memuat riwayat sesi.'),
+      error: () => this.loadError.set('Gagal memuat riwayat sesi. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -75,7 +76,7 @@ export class CrmComponent implements OnInit {
     if (!dateStr) return '—';
     const d = new Date(dateStr);
     if (Number.isNaN(d.getTime())) return '—';
-    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE });
   }
 
   courseLabel(c: Course): string {
@@ -137,7 +138,7 @@ export class CrmComponent implements OnInit {
       },
       error: (e: any) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menyimpan data siswa. Coba lagi.');
+        this.error.set(e?.error?.error || 'Data murid belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     };
 
@@ -162,10 +163,10 @@ export class CrmComponent implements OnInit {
   }
 
   remove(student: StudentCrm) {
-    if (!confirm(`Hapus "${student.name}" dari CRM?`)) return;
+    if (!confirm(`Hapus "${student.name}" dari CRM? Catatan tindak lanjutnya ikut terhapus dan tidak bisa dikembalikan.`)) return;
     this.api.deleteStudentCrm(student.id).subscribe({
       next: () => this.load(),
-      error: (e) => this.loadError.set(e?.error?.error || 'Gagal menghapus data siswa.'),
+      error: (e) => this.loadError.set(e?.error?.error || 'Data murid belum terhapus. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 
@@ -185,6 +186,16 @@ export class CrmComponent implements OnInit {
     this.detailStudent.set(null);
   }
 
+  /** The session status in words, for the history table. */
+  sessionStatusLabel(status: Session['status']): string {
+    switch (status) {
+      case 'scheduled': return 'Akan datang';
+      case 'completed': return 'Selesai';
+      case 'cancelled': return 'Dibatalkan';
+      default: return status;
+    }
+  }
+
   detailSessions(): Session[] {
     const student = this.detailStudent();
     if (!student) return [];
@@ -198,7 +209,7 @@ export class CrmComponent implements OnInit {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return String(value);
     return d.toLocaleString('id-ID', {
-      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE,
     });
   }
 }

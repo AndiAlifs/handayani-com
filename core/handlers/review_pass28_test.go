@@ -15,7 +15,7 @@ func TestPass28SendTestMessageChecksTheNumber(t *testing.T) {
 	for _, phone := range []string{"0812", "123", strings.Repeat("8", 30), "abc"} {
 		w := callHandler(t, SendTestMessage, http.MethodPost, "/send", "/send",
 			`{"phone":"`+phone+`","text":"tes"}`, msgManager)
-		if w.Code != http.StatusBadRequest || !strings.Contains(decodeJSON(t, w)["error"].(string), "Nomor WhatsApp tidak valid") {
+		if w.Code != http.StatusBadRequest || !strings.Contains(decodeJSON(t, w)["error"].(string), "Nomor WhatsApp belum sesuai") {
 			t.Errorf("%q: %d %s", phone, w.Code, w.Body.String())
 		}
 	}

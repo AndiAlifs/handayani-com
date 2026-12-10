@@ -35,15 +35,15 @@ var errBookingRefused = errors.New("booking refused")
 // instructorChangedText answers a booking that read the student before a move
 // to another instructor committed: the lesson would land on a calendar that
 // is no longer theirs.
-const instructorChangedText = "Instruktur murid ini baru saja diganti. Muat ulang halaman lalu coba lagi."
+const instructorChangedText = "Instruktur murid ini baru saja diganti. Muat ulang halaman, lalu coba lagi."
 
 // initialLessonIncompleteText refuses a new student's first lesson sent with
 // only some of its date, start and end.
-const initialLessonIncompleteText = "Jadwal pertama perlu tanggal, jam mulai dan jam selesai sekaligus (atau kosongkan ketiganya)"
+const initialLessonIncompleteText = "Untuk jadwal pertama, isi tanggal, jam mulai, dan jam selesai sekaligus. Atau kosongkan ketiganya."
 
 // archivedStudentText refuses a lesson for an archived student: they cannot
 // open a session, so the lesson could only ever turn into a missed one.
-const archivedStudentText = "Murid sudah nonaktif. Aktifkan kembali dulu sebelum menjadwalkan."
+const archivedStudentText = "Murid ini sudah nonaktif. Aktifkan lagi muridnya sebelum membuat jadwal."
 
 // respondBookingFailure finishes a handler whose locked booking returned err:
 // a refusal has already been written, anything else is a 500 with msg.
@@ -226,16 +226,16 @@ func slotLessons(db *gorm.DB, studentID, instructorID uint, from, to time.Time) 
 // student is named: the manager needs to know which booking to move.
 func lessonClashMessage(db *gorm.DB, clash lessonClash) string {
 	if clash.SameStudent {
-		return fmt.Sprintf("Bentrok dengan jadwal murid ini pukul %s–%s di hari yang sama",
-			clash.Plan.StartTime, clash.Plan.EndTime)
+		return fmt.Sprintf("Bentrok dengan jadwal murid ini pukul %s–%s di hari yang sama. Pilih jam lain.",
+			notifyClockText(clash.Plan.StartTime), notifyClockText(clash.Plan.EndTime))
 	}
 	name := "murid lain"
 	var other models.Student
 	if err := db.Select("name").First(&other, clash.Plan.StudentID).Error; err == nil && other.Name != "" {
 		name = other.Name
 	}
-	return fmt.Sprintf("Instruktur sudah mengajar %s pukul %s–%s di hari yang sama",
-		name, clash.Plan.StartTime, clash.Plan.EndTime)
+	return fmt.Sprintf("Instruktur sudah mengajar %s pukul %s–%s di hari yang sama. Pilih jam lain.",
+		name, notifyClockText(clash.Plan.StartTime), notifyClockText(clash.Plan.EndTime))
 }
 
 // respondIfLessonClash answers 409 and returns true when start–end on day
@@ -245,7 +245,7 @@ func respondIfLessonClash(c *gin.Context, db *gorm.DB, studentID, instructorID u
 	from := localMidnight(day)
 	plans, err := slotLessons(db, studentID, instructorID, from, from.AddDate(0, 0, 1))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Jadwal belum bisa diperiksa. Coba lagi sebentar lagi."})
 		return true
 	}
 	clash, ok := findLessonClash(studentID, start, end, plans, excludeID)
@@ -263,7 +263,7 @@ func respondIfLessonClash(c *gin.Context, db *gorm.DB, studentID, instructorID u
 func respondIfInstructorMoveClashes(c *gin.Context, db *gorm.DB, studentID, newInstructorID uint) bool {
 	var moving []models.LearningPlan
 	if err := upcomingLessonsQuery(db, studentID).Find(&moving).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Jadwal murid belum bisa diperiksa. Coba lagi sebentar lagi."})
 		return true
 	}
 	if len(moving) == 0 {
@@ -283,7 +283,7 @@ func respondIfInstructorMoveClashes(c *gin.Context, db *gorm.DB, studentID, newI
 	}
 	instructors, err := slotLessons(db, 0, newInstructorID, from, to.AddDate(0, 0, 1))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal instruktur"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Jadwal instruktur belum bisa diperiksa. Coba lagi sebentar lagi."})
 		return true
 	}
 	theirs := instructors[:0]
@@ -302,7 +302,7 @@ func respondIfInstructorMoveClashes(c *gin.Context, db *gorm.DB, studentID, newI
 			break
 		}
 		if t, err := time.ParseInLocation("2006-01-02", d, time.Local); err == nil {
-			d = t.Format("02/01/2006")
+			d = notifyDay(t)
 		}
 		shown = append(shown, d)
 	}

@@ -95,7 +95,7 @@ func loadWAConfigRow() (models.WhatsAppConfig, error) {
 	return rec, err
 }
 
-const waConfigReadFailedText = "Gagal memuat pengaturan WhatsApp. Coba lagi."
+const waConfigReadFailedText = "Pengaturan WhatsApp tidak bisa dimuat. Coba lagi sebentar lagi."
 
 // mergeWAConfig lays the non-empty fields of rec over env. Pure, so the
 // precedence rule is testable without a database.
@@ -187,7 +187,7 @@ func sameWAHost(a, b string) bool {
 }
 
 // errWAKeyForNewHost asks for the key again when the host changes.
-const errWAKeyForNewHost = "Host WAHA berubah — masukkan ulang API key untuk host baru"
+const errWAKeyForNewHost = "Host WAHA berubah. Masukkan lagi kunci API untuk host yang baru."
 
 // normalizeWABaseURL trims spaces and trailing slashes. The client appends
 // "/api/..." to the base, so "https://waha.example.com/" (as a browser's
@@ -215,16 +215,16 @@ func validateWAConfig(req waConfigReq) string {
 		return fmt.Sprintf("Nama sesi paling banyak %d karakter", maxWASessionRunes)
 	case utf8.RuneCountInString(strings.TrimSpace(req.APIKey)) > maxWAKeyRunes,
 		utf8.RuneCountInString(strings.TrimSpace(req.HMACKey)) > maxWAKeyRunes:
-		return fmt.Sprintf("Kunci paling banyak %d karakter", maxWAKeyRunes)
+		return fmt.Sprintf("Kunci API dan kunci HMAC paling banyak %d karakter", maxWAKeyRunes)
 	}
 	if raw := strings.TrimSpace(req.BaseURL); raw != "" {
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return "Host WAHA harus berupa URL http(s) yang lengkap, misalnya https://waha.example.com"
+			return "Tulis host WAHA sebagai alamat lengkap yang diawali http:// atau https://, misalnya https://waha.example.com"
 		}
 	}
 	if s := strings.TrimSpace(req.SessionName); strings.ContainsAny(s, " /?#") {
-		return "Nama sesi tidak boleh mengandung spasi atau karakter URL"
+		return "Nama sesi tidak boleh berisi spasi atau tanda / ? #"
 	}
 	return ""
 }
@@ -241,7 +241,7 @@ func GetWhatsAppConfig(c *gin.Context) {
 func UpdateWhatsAppConfig(c *gin.Context) {
 	var req waConfigReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": requestUnreadableText})
 		return
 	}
 	if msg := validateWAConfig(req); msg != "" {
@@ -264,7 +264,7 @@ func UpdateWhatsAppConfig(c *gin.Context) {
 	}
 	rec.ID = models.WhatsAppConfigRowID
 	if err := database.DB.Save(&rec).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan pengaturan"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pengaturan belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	cfg := ReloadWAConfig()
@@ -283,7 +283,7 @@ func UpdateWhatsAppConfig(c *gin.Context) {
 // environment. This is also the only way to clear a stored secret.
 func ResetWhatsAppConfig(c *gin.Context) {
 	if err := database.DB.Delete(&models.WhatsAppConfig{}, models.WhatsAppConfigRowID).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengatur ulang pengaturan"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pengaturan bawaan belum bisa dipulihkan. Coba lagi sebentar lagi."})
 		return
 	}
 	cfg := ReloadWAConfig()
@@ -296,7 +296,7 @@ func ResetWhatsAppConfig(c *gin.Context) {
 func TestWhatsAppConfig(c *gin.Context) {
 	var req waConfigReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": requestUnreadableText})
 		return
 	}
 	if msg := validateWAConfig(req); msg != "" {

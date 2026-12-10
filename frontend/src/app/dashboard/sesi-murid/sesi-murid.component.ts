@@ -42,6 +42,10 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
   doneStudent = signal<{ id: number; name: string } | null>(null);
   /** In-flight guard for endSession — see the comment there. */
   ending = signal(false);
+  /** In flight from the Mulai tap until the gateway answers, the location
+   *  lookup included (up to 8 s): a second tap sent a second start, which
+   *  409'd and left its error over the lesson the first one had opened. */
+  starting = signal(false);
   private timer?: number;
 
   ngOnInit() {
@@ -201,7 +205,9 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
 
   confirmStart() {
     const s = this.scan();
-    if (!s || s.blockers?.length) return;
+    if (!s || s.blockers?.length || this.starting()) return;
+    this.starting.set(true);
+    this.error.set('');
     if (!navigator.geolocation) {
       this.doStart(s, 0, 0);
       return;
@@ -226,11 +232,16 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
       confirm_substitute: !!s.is_substitute,
     }).subscribe({
       next: (r) => {
+        this.starting.set(false);
+        this.error.set('');
         this.active.set(r.data);
         this.view.set('active');
         this.startTimer();
       },
-      error: (e) => this.error.set(this.requestErrorMessage(e, 'SESI_MURID.START_FAILED')),
+      error: (e) => {
+        this.starting.set(false);
+        this.error.set(this.requestErrorMessage(e, 'SESI_MURID.START_FAILED'));
+      },
     });
   }
 
@@ -282,7 +293,7 @@ export class SesiMuridComponent implements OnInit, OnDestroy {
       const ms = Date.now() - new Date(a.check_in_time).getTime();
       const h = Math.floor(ms / 3600000);
       const m = Math.floor((ms % 3600000) / 60000);
-      this.elapsed.set(`${h}j ${m}m`);
+      this.elapsed.set(h > 0 ? `${h} jam ${m} menit` : `${m} menit`);
     };
     tick();
     this.timer = setInterval(tick, 30000) as unknown as number;

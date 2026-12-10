@@ -71,7 +71,7 @@
       <li *ngFor="let b of s.blockers">{{ 'SESI_MURID.BLOCKER.' + b.toUpperCase() | translate }}</li>
     </ul>
 
-    <button class="primary" type="button" (click)="confirmStart()" [disabled]="s.blockers?.length">
+    <button class="primary" type="button" (click)="confirmStart()" [disabled]="s.blockers?.length || starting()">
       {{ 'SESI_MURID.START' | translate }}
     </button>
     <button type="button" (click)="view.set('idle')">{{ 'SESI_MURID.CANCEL' | translate }}</button>

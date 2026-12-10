@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AttendanceService } from '../../core/services/attendance.service';
+import { BUSINESS_TIME_ZONE } from '../../core/utils/business-time';
 
 type Tab = 'clockin' | 'leave';
 type Decision = 'approved' | 'rejected';
@@ -96,7 +97,7 @@ export class PersetujuanComponent implements OnInit {
       },
       error: e => {
         this.loadingClockIns.set(false);
-        this.error.set(e?.error?.error || 'Gagal memuat absensi yang menunggu persetujuan.');
+        this.error.set(e?.error?.error || 'Absensi yang menunggu persetujuan tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
       },
     });
   }
@@ -110,7 +111,7 @@ export class PersetujuanComponent implements OnInit {
       },
       error: e => {
         this.loadingLeaves.set(false);
-        this.error.set(e?.error?.error || 'Gagal memuat pengajuan cuti.');
+        this.error.set(e?.error?.error || 'Pengajuan cuti tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
       },
     });
   }
@@ -139,7 +140,7 @@ export class PersetujuanComponent implements OnInit {
       },
       error: e => {
         this.busyKey.set(null);
-        this.error.set(e?.error?.error || 'Gagal menyimpan keputusan absensi.');
+        this.error.set(e?.error?.error || 'Keputusan absensi belum tersimpan. Daftarnya sudah dimuat ulang. Periksa statusnya, lalu coba lagi.');
         // Someone else may have decided it first; the list is re-read either way.
         this.loadClockIns();
       },
@@ -161,7 +162,7 @@ export class PersetujuanComponent implements OnInit {
       },
       error: e => {
         this.busyKey.set(null);
-        this.error.set(e?.error?.error || 'Gagal menyimpan keputusan cuti.');
+        this.error.set(e?.error?.error || 'Keputusan cuti belum tersimpan. Daftarnya sudah dimuat ulang. Periksa statusnya, lalu coba lagi.');
         this.loadLeaves();
       },
     });
@@ -202,7 +203,7 @@ export class PersetujuanComponent implements OnInit {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
     return d.toLocaleString('id-ID', {
-      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE,
     });
   }
 

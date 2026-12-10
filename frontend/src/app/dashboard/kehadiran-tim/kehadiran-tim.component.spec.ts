@@ -63,9 +63,9 @@ describe('KehadiranTimComponent', () => {
     expect(rows[0].textContent).toContain('07:55');
     expect(rows[0].textContent).toContain('8.6 jam');
     expect(rows[0].querySelector('.sub-line.under')).toBeNull();
-    expect(rows[1].textContent).toContain('Terlambat 20 mnt');
+    expect(rows[1].textContent).toContain('Terlambat 20 menit');
     expect(rows[1].querySelector('.under')!.textContent).toContain('Kurang');
-    expect(rows[2].textContent).toContain('Status cuti: approved');
+    expect(rows[2].textContent).toContain('Status cuti: disetujui');
     expect(rows[3].textContent).toContain('Keluarga');
     expect(rows[3].textContent).not.toContain('Status cuti');
     expect(rows[4].textContent).toContain('Belum absen');
@@ -99,8 +99,8 @@ describe('KehadiranTimComponent', () => {
     api.getDailyAttendance.and.returnValue(throwError(() => ({ status: 500 })));
     create();
     expect(component.loading).toBeFalse();
-    expect(component.error).toBe('Gagal memuat data absensi harian.');
-    expect(el().querySelector('.form-error')!.textContent).toContain('Gagal memuat data absensi harian.');
+    expect(component.error).toBe('Data absensi hari ini tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
+    expect(el().querySelector('.form-error')!.textContent).toContain('Data absensi hari ini tidak bisa dimuat.');
   });
 
   it('reload re-reads, showing the loading state and clearing the old error', () => {
@@ -121,6 +121,6 @@ describe('KehadiranTimComponent', () => {
     pending.next({ data: [] });
     fixture.detectChanges();
     expect(component.loading).toBeFalse();
-    expect(btn.textContent).toContain('Muat Ulang');
+    expect(btn.textContent).toContain('Muat ulang');
   });
 });

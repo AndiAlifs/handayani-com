@@ -18,26 +18,26 @@ import (
 // is silently never computed. UpdateOffice used to save all of these.
 func validateOffice(o models.OfficeLocation) string {
 	if strings.TrimSpace(o.Name) == "" {
-		return "Nama kantor wajib diisi"
+		return "Nama kantor wajib diisi."
 	}
 	// The columns' sizes (varchar 100 and 255). Postgres refuses a longer
-	// value, which came back as a bare "Gagal membuat kantor"; sqlite, which
+	// value, which came back as a bare "Kantor belum tersimpan. Coba lagi sebentar lagi."; sqlite, which
 	// the tests run on, stores it.
 	if utf8.RuneCountInString(o.Name) > 100 {
-		return "Nama kantor maksimal 100 karakter"
+		return "Nama kantor maksimal 100 karakter."
 	}
 	if utf8.RuneCountInString(o.Address) > 255 {
-		return "Alamat kantor maksimal 255 karakter"
+		return "Alamat kantor maksimal 255 karakter."
 	}
 	if o.Latitude < -90 || o.Latitude > 90 || o.Longitude < -180 || o.Longitude > 180 {
-		return "Koordinat kantor tidak valid"
+		return "Koordinat kantor di luar jangkauan. Isi latitude antara -90 dan 90, dan longitude antara -180 dan 180."
 	}
 	if o.AllowedRadiusMeters <= 0 {
-		return "Radius kantor harus lebih dari 0 meter"
+		return "Radius kantor harus lebih dari 0 meter."
 	}
 	if o.ClockInTime != "" {
 		if _, err := time.Parse("15:04", o.ClockInTime); err != nil {
-			return "Jam masuk harus berformat JJ:MM, misalnya 08:00"
+			return "Jam masuk tidak terbaca. Pilih jam masuknya lagi."
 		}
 	}
 	return ""
@@ -49,7 +49,7 @@ func GetAllOffices(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Akun Anda tidak ditemukan. Silakan masuk lagi."})
 		return
 	}
 
@@ -65,7 +65,7 @@ func GetAllOffices(c *gin.Context) {
 			Where("manager_offices.manager_id = ? AND office_locations.is_active = ?", userID, true).
 			Find(&offices)
 	} else {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Akses ditolak"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Daftar kantor hanya bisa dibuka oleh manajer."})
 		return
 	}
 
@@ -78,13 +78,13 @@ func CreateOffice(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Akun Anda tidak ditemukan. Silakan masuk lagi."})
 		return
 	}
 
 	// Any manager can create offices (not just super admin)
 	if user.Role != "manager" {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya manager yang dapat membuat kantor"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya manajer yang bisa menambah kantor."})
 		return
 	}
 
@@ -98,7 +98,7 @@ func CreateOffice(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -107,7 +107,7 @@ func CreateOffice(c *gin.Context) {
 	database.DB.Model(&models.ManagerOffice{}).Where("manager_id = ?", userID).Count(&currentOfficeCount)
 
 	if currentOfficeCount >= 4 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda sudah memiliki 4 kantor (maksimal). Hapus salah satu untuk menambah yang baru."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Anda sudah mengelola 4 kantor, batas maksimalnya. Hapus salah satu kantor untuk menambah yang baru."})
 		return
 	}
 
@@ -126,7 +126,7 @@ func CreateOffice(c *gin.Context) {
 	}
 
 	if err := database.DB.Create(&office).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat kantor"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kantor belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -139,11 +139,11 @@ func CreateOffice(c *gin.Context) {
 	if err := database.DB.Create(&assignment).Error; err != nil {
 		// If assignment fails, delete the office to maintain consistency
 		database.DB.Delete(&office)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal assign kantor ke manager"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kantor belum tersimpan karena tidak bisa ditugaskan kepada Anda. Coba lagi sebentar lagi."})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "Kantor berhasil dibuat dan di-assign", "data": office})
+	c.JSON(http.StatusCreated, gin.H{"message": "Kantor sudah ditambahkan dan ditugaskan kepada Anda.", "data": office})
 }
 
 // UpdateOffice - Manager can update if assigned, super admin can update any
@@ -153,7 +153,7 @@ func UpdateOffice(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Akun Anda tidak ditemukan. Silakan masuk lagi."})
 		return
 	}
 
@@ -165,7 +165,7 @@ func UpdateOffice(c *gin.Context) {
 			Count(&count)
 
 		if count == 0 {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak memiliki akses ke kantor ini"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "Kantor ini tidak termasuk kantor yang Anda kelola."})
 			return
 		}
 	}
@@ -174,7 +174,7 @@ func UpdateOffice(c *gin.Context) {
 	// admin's edit used to answer 200 for something no list shows.
 	var office models.OfficeLocation
 	if err := database.DB.Where("is_active = ?", true).First(&office, officeID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -188,7 +188,7 @@ func UpdateOffice(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -231,15 +231,15 @@ func UpdateOffice(c *gin.Context) {
 			"allowed_radius_meters": office.AllowedRadiusMeters, "clock_in_time": office.ClockInTime,
 		})
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengupdate kantor"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan kantor belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Kantor berhasil diupdate", "data": office})
+	c.JSON(http.StatusOK, gin.H{"message": "Kantor sudah diperbarui.", "data": office})
 }
 
 // AssignOfficeToManager - Super admin assigns office to manager (max 4)
@@ -248,12 +248,12 @@ func AssignOfficeToManager(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Akun Anda tidak ditemukan. Silakan masuk lagi."})
 		return
 	}
 
 	if !user.IsSuperAdmin {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat assign kantor"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang bisa menugaskan kantor."})
 		return
 	}
 
@@ -263,19 +263,19 @@ func AssignOfficeToManager(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	// Check manager exists and is a manager
 	var manager models.User
 	if err := database.DB.First(&manager, input.ManagerID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Manager tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Manajer tidak ditemukan. Muat ulang halaman, lalu pilih manajer lagi."})
 		return
 	}
 
 	if manager.Role != "manager" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "User bukan manager"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Akun ini bukan manajer. Pilih akun manajer."})
 		return
 	}
 
@@ -284,7 +284,7 @@ func AssignOfficeToManager(c *gin.Context) {
 	// toward the four-office limit the manager could not see.
 	var office models.OfficeLocation
 	if err := database.DB.Where("is_active = ?", true).First(&office, input.OfficeID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -292,7 +292,7 @@ func AssignOfficeToManager(c *gin.Context) {
 	var existingAssignment models.ManagerOffice
 	if err := database.DB.Where("manager_id = ? AND office_id = ?", input.ManagerID, input.OfficeID).
 		First(&existingAssignment).Error; err == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Manager sudah di-assign ke kantor ini"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Manajer ini sudah ditugaskan di kantor ini."})
 		return
 	}
 
@@ -301,7 +301,7 @@ func AssignOfficeToManager(c *gin.Context) {
 	database.DB.Model(&models.ManagerOffice{}).Where("manager_id = ?", input.ManagerID).Count(&count)
 
 	if count >= 4 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Manager sudah memiliki 4 kantor (maksimal)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Manajer ini sudah mengelola 4 kantor, batas maksimalnya. Lepas salah satu kantornya dulu."})
 		return
 	}
 
@@ -312,11 +312,11 @@ func AssignOfficeToManager(c *gin.Context) {
 	}
 
 	if err := database.DB.Create(&assignment).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal assign kantor"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Penugasan kantor belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "Kantor berhasil di-assign ke manager"})
+	c.JSON(http.StatusCreated, gin.H{"message": "Kantor sudah ditugaskan ke manajer."})
 }
 
 // UnassignOfficeFromManager - Super admin removes office from manager (must keep at least 1)
@@ -325,12 +325,12 @@ func UnassignOfficeFromManager(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Akun Anda tidak ditemukan. Silakan masuk lagi."})
 		return
 	}
 
 	if !user.IsSuperAdmin {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang dapat unassign kantor"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Hanya super admin yang bisa melepas penugasan kantor."})
 		return
 	}
 
@@ -340,7 +340,7 @@ func UnassignOfficeFromManager(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -349,7 +349,7 @@ func UnassignOfficeFromManager(c *gin.Context) {
 	database.DB.Model(&models.ManagerOffice{}).Where("manager_id = ?", input.ManagerID).Count(&count)
 
 	if count <= 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Manager harus memiliki minimal 1 kantor"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Manajer harus mengelola paling sedikit 1 kantor. Tugaskan kantor lain dulu sebelum melepas yang ini."})
 		return
 	}
 
@@ -358,11 +358,11 @@ func UnassignOfficeFromManager(c *gin.Context) {
 		Delete(&models.ManagerOffice{})
 
 	if result.RowsAffected == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Assignment tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Penugasan kantor ini tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Kantor berhasil di-unassign dari manager"})
+	c.JSON(http.StatusOK, gin.H{"message": "Penugasan kantor sudah dilepas dari manajer."})
 }
 
 // GetManagerOffices - Get offices assigned to a manager
@@ -385,7 +385,7 @@ func DeleteOffice(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Akun Anda tidak ditemukan. Silakan masuk lagi."})
 		return
 	}
 
@@ -397,14 +397,14 @@ func DeleteOffice(c *gin.Context) {
 			Count(&count)
 
 		if count == 0 {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak memiliki akses ke kantor ini"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "Kantor ini tidak termasuk kantor yang Anda kelola."})
 			return
 		}
 	}
 
 	var office models.OfficeLocation
 	if err := database.DB.First(&office, officeID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kantor tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -415,7 +415,7 @@ func DeleteOffice(c *gin.Context) {
 		Count(&attendanceCount)
 
 	if attendanceCount > 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Tidak dapat menghapus kantor yang memiliki riwayat absensi"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kantor ini tidak bisa dihapus karena sudah punya riwayat absensi."})
 		return
 	}
 
@@ -426,12 +426,12 @@ func DeleteOffice(c *gin.Context) {
 	var assigned int64
 	if err := database.DB.Model(&models.User{}).Where("office_id = ?", officeID).
 		Count(&assigned).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa karyawan kantor"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Karyawan kantor ini tidak bisa diperiksa saat ini. Coba lagi sebentar lagi."})
 		return
 	}
 	if assigned > 0 {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Tidak dapat menghapus kantor yang masih memiliki karyawan. Pindahkan karyawannya ke kantor lain terlebih dahulu.",
+			"error": "Kantor ini masih punya karyawan, jadi belum bisa dihapus. Pindahkan karyawannya ke kantor lain dulu.",
 		})
 		return
 	}
@@ -441,14 +441,14 @@ func DeleteOffice(c *gin.Context) {
 	office.IsActive = false
 	if err := database.DB.Model(&models.OfficeLocation{}).Where("id = ?", office.ID).
 		Update("is_active", false).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus kantor"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kantor belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 
 	// Remove all manager assignments
 	database.DB.Where("office_id = ?", officeID).Delete(&models.ManagerOffice{})
 
-	c.JSON(http.StatusOK, gin.H{"message": "Kantor berhasil dihapus"})
+	c.JSON(http.StatusOK, gin.H{"message": "Kantor sudah dihapus."})
 }
 
 // GetEmployeeOffices - Shows offices managed by employee's manager
@@ -457,7 +457,7 @@ func GetEmployeeOffices(c *gin.Context) {
 
 	var user models.User
 	if err := database.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Akun Anda tidak ditemukan. Silakan masuk lagi."})
 		return
 	}
 
@@ -475,7 +475,7 @@ func GetEmployeeOffices(c *gin.Context) {
 	if managerID == 0 {
 		var manager models.User
 		if err := database.DB.Where("role = ?", "manager").First(&manager).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Manager tidak ditemukan"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "Belum ada manajer yang terdaftar. Hubungi admin YPA Handayani."})
 			return
 		}
 		managerID = manager.ID

@@ -15,7 +15,7 @@ func GetOfficeLocation(c *gin.Context) {
 
 	if result.Error != nil {
 		// No office location set yet
-		c.JSON(http.StatusOK, gin.H{"data": nil, "message": "No office location set"})
+		c.JSON(http.StatusOK, gin.H{"data": nil, "message": "Lokasi kantor belum diatur."})
 		return
 	}
 

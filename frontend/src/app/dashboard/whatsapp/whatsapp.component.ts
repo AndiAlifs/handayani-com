@@ -15,11 +15,15 @@ import {
   WhatsAppMessageFilter,
   EMPTY_MESSAGE_FILTER,
   MESSAGE_CONTEXTS,
+  MESSAGE_STATUSES,
+  messageStatusLabel,
+  messageContextLabel,
   CONTACT_TYPES,
   CONTACT_TYPE_LABELS,
   WhatsAppContactType,
   normalizePhoneQuery
 } from '../../core/models/whatsapp.model';
+import { idDateTime } from '../../core/utils/id-date';
 
 @Component({
   selector: 'app-whatsapp',
@@ -39,10 +43,21 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   private qrObjectUrl: string | null = null;
   private qrTimer: ReturnType<typeof setInterval> | null = null;
   private events: Subscription | null = null;
+  /** Pending automatic reconnect after the stream dropped. */
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  /** Set when the stream dropped: the first event after reconnecting re-reads
+   *  the message log, which missed whatever arrived while it was down. */
+  private resyncOnNextEvent = false;
+  private destroyed = false;
 
   // Message log: filters, paging, and the live-but-hidden counter.
   filter: WhatsAppMessageFilter = { ...EMPTY_MESSAGE_FILTER };
   readonly contexts = MESSAGE_CONTEXTS;
+  readonly statuses = MESSAGE_STATUSES;
+  readonly statusLabel = messageStatusLabel;
+  readonly contextLabel = messageContextLabel;
+  readonly idDateTime = idDateTime;
   readonly contactTypes = CONTACT_TYPES;
 
   /** Indonesian label for a contact type; the raw value is an English enum. */
@@ -93,6 +108,8 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.destroyed = true;
+    this.clearReconnect();
     this.filterChanges.complete();
     this.events?.unsubscribe();
     this.stopQrPolling();
@@ -107,16 +124,59 @@ export class WhatsappComponent implements OnInit, OnDestroy {
    * pressing Refresh. Manual Refresh stays as a backstop if the stream drops.
    */
   private subscribeToEvents() {
+    this.clearReconnect();
     this.events?.unsubscribe();
     this.events = this.eventsService.stream$().subscribe({
       next: ev => {
         this.live = true;
+        this.reconnectAttempts = 0;
+        if (this.resyncOnNextEvent) {
+          this.resyncOnNextEvent = false;
+          this.reloadMessages();
+        }
         if (ev.type === 'status') this.applyStatus(ev.data);
         else this.onMessageEvent(ev.data);
       },
-      error: () => { this.live = false; },
-      complete: () => { this.live = false; }
+      error: () => this.onStreamLost(),
+      complete: () => this.onStreamLost(),
     });
+  }
+
+  /**
+   * The stream drops on a gateway restart, a proxy idle timeout or a network
+   * blip. It used to stay down until the page was reopened, with the badge
+   * frozen on whatever WAHA last said (a finished QR scan kept showing the
+   * QR). Reconnect with backoff (1 s, 2 s, 4 s … capped at 30 s) and re-read
+   * the status, which may have changed meanwhile.
+   */
+  private onStreamLost() {
+    this.live = false;
+    this.resyncOnNextEvent = true;
+    if (this.destroyed || this.reconnectTimer) return;
+    const delay = Math.min(30000, 1000 * 2 ** this.reconnectAttempts);
+    this.reconnectAttempts++;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.loadStatus();
+      this.subscribeToEvents();
+    }, delay);
+  }
+
+  private clearReconnect() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  /** The Refresh button: re-read the status, and reconnect at once if the
+   *  stream is down rather than waiting out the backoff. */
+  refresh() {
+    this.loadStatus();
+    if (!this.live) {
+      this.reconnectAttempts = 0;
+      this.subscribeToEvents();
+    }
   }
 
   private applyStatus(s: WhatsAppStatus) {
@@ -129,8 +189,19 @@ export class WhatsappComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Set when the status read failed; the last known status stays shown. */
+  statusError = '';
+
   loadStatus() {
-    this.api.getWhatsAppStatus().subscribe(s => this.applyStatus(s));
+    this.api.getWhatsAppStatus().subscribe({
+      next: s => {
+        this.statusError = '';
+        this.applyStatus(s);
+      },
+      error: () => {
+        this.statusError = 'Status WhatsApp tidak bisa dibaca dari server. Yang tampil di atas adalah status terakhir yang diketahui.';
+      },
+    });
   }
 
   loadMessages() {
@@ -153,7 +224,7 @@ export class WhatsappComponent implements OnInit, OnDestroy {
       error: () => {
         this.messages = [];
         this.hasMore = false;
-        this.logError = 'Gagal memuat log pesan. Coba Refresh.';
+        this.logError = 'Riwayat pesan tidak bisa dimuat. Periksa koneksi Anda, lalu muat ulang halaman ini.';
       },
     });
   }
@@ -172,7 +243,7 @@ export class WhatsappComponent implements OnInit, OnDestroy {
         // Keep what is shown and leave "load more" on, so it can be retried.
         error: () => {
           this.loadingMore = false;
-          this.logError = 'Gagal memuat pesan berikutnya. Coba lagi.';
+          this.logError = 'Pesan berikutnya tidak bisa dimuat. Pilih Muat lebih banyak untuk mencoba lagi.';
         },
       });
   }
@@ -251,7 +322,7 @@ export class WhatsappComponent implements OnInit, OnDestroy {
       // what the failed action was meant to achieve.
       error: e => {
         this.busy = false;
-        this.actionError = e?.error?.error || 'Perintah ke WAHA gagal. Coba lagi.';
+        this.actionError = e?.error?.error || 'WAHA tidak menjalankan perintah ini. Periksa status koneksi di atas, lalu coba lagi.';
         this.loadStatus();
       },
     });
@@ -300,13 +371,13 @@ export class WhatsappComponent implements OnInit, OnDestroy {
     this.api.sendTestMessage(this.testPhone, this.testText).subscribe({
       next: () => {
         this.sending = false;
-        this.sendNotice = 'Pesan masuk antrean pengiriman. Statusnya tampil di log pesan.';
+        this.sendNotice = 'Pesan masuk antrean pengiriman. Statusnya tampil di riwayat pesan.';
         this.testText = '';
         this.loadMessages();
       },
       error: e => {
         this.sending = false;
-        this.sendNotice = e?.error?.error || 'Gagal mengirim pesan. Coba lagi.';
+        this.sendNotice = e?.error?.error || 'Pesan tidak bisa dikirim. Periksa nomornya, lalu coba lagi.';
       },
     });
   }
@@ -316,7 +387,7 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   loadConfig() {
     this.api.getWhatsAppConfig().subscribe({
       next: c => this.applyConfig(c),
-      error: () => { this.configError = 'Gagal memuat pengaturan koneksi.'; }
+      error: () => { this.configError = 'Pengaturan koneksi tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.'; }
     });
   }
 
@@ -343,8 +414,8 @@ export class WhatsappComponent implements OnInit, OnDestroy {
   secretPlaceholder(isSet: boolean, source?: WhatsAppConfigSource): string {
     if (!isSet) return 'Belum diatur';
     return source === 'db'
-      ? 'tersimpan di sini — kosongkan untuk tetap'
-      : 'dari environment — isi untuk menimpa';
+      ? 'Tersimpan di sini — biarkan kosong agar tidak berubah'
+      : 'Dari environment — isi untuk menggantinya';
   }
 
   testConfig() {
@@ -363,12 +434,12 @@ export class WhatsappComponent implements OnInit, OnDestroy {
         // quote; it used to read 'Sesi "undefined" ditemukan.'
         this.configNotice = r.sessionExists
           ? (name ? 'Terhubung. Sesi "' + name + '" ditemukan.' : 'Terhubung. Sesi ditemukan.')
-          : 'Terhubung, tetapi sesi belum ada — tekan Start untuk membuatnya. (' +
+          : 'Terhubung, tetapi sesi ini belum ada. Pilih Mulai untuk membuatnya. (' +
             r.sessionCount + ' sesi di server)';
       },
       error: err => {
         this.testingConfig = false;
-        this.configError = err?.error?.error ?? 'Uji koneksi gagal.';
+        this.configError = err?.error?.error ?? 'Uji koneksi tidak berhasil. Periksa host dan kunci, lalu coba lagi.';
       }
     });
   }
@@ -386,13 +457,13 @@ export class WhatsappComponent implements OnInit, OnDestroy {
       },
       error: err => {
         this.savingConfig = false;
-        this.configError = err?.error?.error ?? 'Gagal menyimpan pengaturan.';
+        this.configError = err?.error?.error ?? 'Pengaturan belum tersimpan. Periksa isiannya, lalu coba lagi.';
       }
     });
   }
 
   resetConfig() {
-    if (!confirm('Hapus semua pengaturan tersimpan dan kembali ke nilai environment?')) return;
+    if (!confirm('Hapus semua pengaturan koneksi yang tersimpan di sini? Koneksi akan kembali memakai nilai environment.')) return;
     this.savingConfig = true;
     this.configNotice = '';
     this.configError = '';
@@ -400,20 +471,23 @@ export class WhatsappComponent implements OnInit, OnDestroy {
       next: c => {
         this.savingConfig = false;
         this.applyConfig(c);
-        this.configNotice = 'Kembali ke pengaturan environment.';
+        this.configNotice = 'Koneksi kembali memakai pengaturan environment.';
         this.loadStatus();
       },
       error: () => {
         this.savingConfig = false;
-        this.configError = 'Gagal mengatur ulang pengaturan.';
+        this.configError = 'Pengaturan belum dikembalikan ke environment. Coba lagi.';
       }
     });
   }
 
   badge(): { label: string; cls: string } {
-    switch (this.status?.status) {
+    // Never read yet (the gateway was down from the start): say so rather
+    // than claim the session is disconnected.
+    if (!this.status) return { label: '⚪ Status belum diketahui', cls: 'unknown' };
+    switch (this.status.status) {
       case 'WORKING': return { label: '🟢 Terhubung', cls: 'ok' };
-      case 'SCAN_QR_CODE': return { label: '🟡 Menunggu Scan QR', cls: 'warn' };
+      case 'SCAN_QR_CODE': return { label: '🟡 Menunggu pindai QR', cls: 'warn' };
       case 'STARTING': return { label: '🟡 Memulai…', cls: 'warn' };
       default: return { label: '🔴 Terputus', cls: 'down' };
     }

@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { MAX_UPLOAD_BYTES, oversizeFiles, oversizeMessage, uploadErrorText } from '../../core/utils/upload-limit';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { concat, of } from 'rxjs';
@@ -147,7 +148,11 @@ export class MateriComponent implements OnInit {
   /** Picks the pre-read files to attach once the material is saved. */
   onModalFilesSelected(event: Event) {
     const input = event.target as HTMLInputElement;
-    this.pendingFiles = Array.from(input.files ?? []);
+    const picked = Array.from(input.files ?? []);
+    const tooBig = oversizeFiles(picked);
+    // Over-limit files are left out up front, not discovered after the save.
+    this.pendingFiles = picked.filter(f => f.size <= MAX_UPLOAD_BYTES);
+    this.error.set(tooBig.length ? oversizeMessage(tooBig) : '');
   }
 
   removePendingFile(index: number) {
@@ -184,7 +189,7 @@ export class MateriComponent implements OnInit {
       },
       error: (e: any) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menyimpan materi. Coba lagi.');
+        this.error.set(e?.error?.error || 'Materi belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
@@ -207,7 +212,7 @@ export class MateriComponent implements OnInit {
         // did land, and the row's own upload button covers the retry.
         this.load();
         this.error.set(
-          e?.error?.error || 'Materi tersimpan, tetapi berkas gagal diunggah. Coba unggah dari daftar.',
+          uploadErrorText(e, 'Materi sudah tersimpan, tetapi berkasnya belum terunggah. Unggah lagi dari kolom Berkas pre-read di daftar.'),
         );
       },
     });
@@ -227,15 +232,15 @@ export class MateriComponent implements OnInit {
     // list loaded.
     this.api.updateMaterial(m.id, { is_active: !m.is_active }).subscribe({
       next: () => this.load(),
-      error: () => this.error.set('Gagal mengubah status materi.'),
+      error: () => this.error.set('Status materi belum berubah. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 
   remove(m: MaterialRow) {
-    if (!confirm(`Hapus materi "${m.title}"?`)) return;
+    if (!confirm(`Hapus materi "${m.title}"? Murid tidak akan melihatnya lagi. Sesi yang sudah memakai materi ini tetap tercatat.`)) return;
     this.api.deleteMaterial(m.id).subscribe({
       next: () => this.load(),
-      error: () => this.error.set('Gagal menghapus materi.'),
+      error: () => this.error.set('Materi belum terhapus. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 
@@ -243,6 +248,12 @@ export class MateriComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+    const tooBig = oversizeFiles([file]);
+    if (tooBig.length) {
+      input.value = '';
+      this.error.set(oversizeMessage(tooBig));
+      return;
+    }
     this.uploading.set(m.id);
     this.error.set('');
     this.api.uploadMaterialFile(m.id, file).subscribe({
@@ -254,16 +265,16 @@ export class MateriComponent implements OnInit {
       error: (e) => {
         this.uploading.set(null);
         input.value = '';
-        this.error.set(e?.error?.error || 'Gagal mengunggah berkas.');
+        this.error.set(uploadErrorText(e, 'Berkas belum terunggah. Periksa koneksi Anda, lalu coba lagi.'));
       },
     });
   }
 
   removeFile(f: MaterialFileRow) {
-    if (!confirm(`Hapus berkas "${f.original_name}"?`)) return;
+    if (!confirm(`Hapus berkas "${f.original_name}"? Murid tidak bisa membukanya lagi, dan berkas ini tidak bisa dikembalikan.`)) return;
     this.api.deleteMaterialFile(f.id).subscribe({
       next: () => this.load(),
-      error: () => this.error.set('Gagal menghapus berkas.'),
+      error: () => this.error.set('Berkas belum terhapus. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 }

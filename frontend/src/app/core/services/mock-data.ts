@@ -26,19 +26,19 @@ export const MOCK_WHATSAPP_MESSAGES: WhatsAppMessage[] = [];
 // COURSES
 // ──────────────────────────────────────────
 export const MOCK_COURSES: Course[] = [
-  { id: 1, category: 'Mengemudi', programType: 'Reguler', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1500000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 2, category: 'Mengemudi', programType: 'Reguler', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1600000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 3, category: 'Mengemudi', programType: 'Weekend', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1800000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 4, category: 'Mengemudi', programType: 'Weekend', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1900000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM & Sertifikat' },
-  { id: 5, category: 'Mengemudi', programType: 'Reguler', specifics: 'Hybrid - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 2000000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Manual + Matic' },
+  { id: 1, category: 'Mengemudi', programType: 'Reguler', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1500000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM dan sertifikat' },
+  { id: 2, category: 'Mengemudi', programType: 'Reguler', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1600000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM dan sertifikat' },
+  { id: 3, category: 'Mengemudi', programType: 'Weekend', specifics: 'Manual - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1800000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM dan sertifikat' },
+  { id: 4, category: 'Mengemudi', programType: 'Weekend', specifics: 'Matic - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 1900000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Belum termasuk SIM dan sertifikat' },
+  { id: 5, category: 'Mengemudi', programType: 'Reguler', specifics: 'Hybrid - Avanza/Xenia', duration: '10 Pertemuan (10 Jam)', price: 2000000, registrationFee: 200000, durationValue: 10, imageName: '', remarks: 'Manual dan matic' },
   { id: 6, category: 'Menjahit', programType: 'Reguler', specifics: 'Dasar', duration: '3 Pertemuan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Termasuk bahan praktik' },
-  { id: 7, category: 'Menjahit', programType: 'Reguler', specifics: 'Mahir', duration: '6 Pertemuan', price: 2200000, registrationFee: 150000, durationValue: 6, imageName: '', remarks: 'Termasuk bahan praktik & sertifikat' },
-  { id: 8, category: 'Komputer', programType: 'Reguler', specifics: 'Microsoft Office', duration: '2 Pertemuan', price: 800000, registrationFee: 100000, durationValue: 2, imageName: '', remarks: 'Word, Excel, PowerPoint' },
-  { id: 9, category: 'Komputer', programType: 'Reguler', specifics: 'Desain Grafis', duration: '3 Pertemuan', price: 1500000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Photoshop, Illustrator, CorelDraw' },
-  { id: 10, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Basic Level', duration: '3 Pertemuan', price: 900000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Speaking & Grammar' },
-  { id: 11, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Intermediate Level', duration: '3 Pertemuan', price: 1100000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Conversation & Writing' },
-  { id: 12, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 1', duration: '3 Pertemuan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Dasar percakapan & karakter' },
-  { id: 13, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 2', duration: '3 Pertemuan', price: 1400000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Lanjutan percakapan & tulisan' },
+  { id: 7, category: 'Menjahit', programType: 'Reguler', specifics: 'Mahir', duration: '6 Pertemuan', price: 2200000, registrationFee: 150000, durationValue: 6, imageName: '', remarks: 'Termasuk bahan praktik dan sertifikat' },
+  { id: 8, category: 'Komputer', programType: 'Reguler', specifics: 'Microsoft Office', duration: '2 Pertemuan', price: 800000, registrationFee: 100000, durationValue: 2, imageName: '', remarks: 'Word, Excel, dan PowerPoint' },
+  { id: 9, category: 'Komputer', programType: 'Reguler', specifics: 'Desain Grafis', duration: '3 Pertemuan', price: 1500000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Photoshop, Illustrator, dan CorelDraw' },
+  { id: 10, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Basic Level', duration: '3 Pertemuan', price: 900000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Speaking dan grammar' },
+  { id: 11, category: 'Bahasa Inggris', programType: 'Reguler', specifics: 'Intermediate Level', duration: '3 Pertemuan', price: 1100000, registrationFee: 100000, durationValue: 3, imageName: '', remarks: 'Conversation dan writing' },
+  { id: 12, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 1', duration: '3 Pertemuan', price: 1200000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Dasar percakapan dan karakter' },
+  { id: 13, category: 'Bahasa Mandarin', programType: 'Reguler', specifics: 'HSK 2', duration: '3 Pertemuan', price: 1400000, registrationFee: 150000, durationValue: 3, imageName: '', remarks: 'Lanjutan percakapan dan tulisan' },
 ];
 
 // ──────────────────────────────────────────
@@ -122,11 +122,11 @@ export const MOCK_INSTRUCTORS: Instructor[] = [
 // MECHANISMS
 // ──────────────────────────────────────────
 export const MOCK_MECHANISMS: Mechanism[] = [
-  { id: 1, requirementName: 'Sertifikat Mengemudi', issuingBody: 'LPK YPA Handayani', cost: 0, notes: 'Diberikan setelah lulus kursus' },
-  { id: 2, requirementName: 'Surat Keterangan Sehat', issuingBody: 'Puskesmas / RS', cost: 50000, notes: 'Berlaku 1 bulan sejak diterbitkan' },
-  { id: 3, requirementName: 'Tes Psikologi', issuingBody: 'Lembaga Psikologi Terakreditasi', cost: 150000, notes: 'Wajib untuk SIM A & SIM C' },
-  { id: 4, requirementName: 'Formulir Permohonan SIM', issuingBody: 'Satpas / Polres', cost: 100000, notes: 'Bawa KTP asli & fotokopi' },
-  { id: 5, requirementName: 'Biaya PNBP SIM Baru', issuingBody: 'Satpas / Polres', cost: 120000, notes: 'SIM A: Rp120.000 | SIM C: Rp100.000' },
+  { id: 1, requirementName: 'Sertifikat mengemudi', issuingBody: 'LPK YPA Handayani', cost: 0, notes: 'Diberikan setelah lulus kursus' },
+  { id: 2, requirementName: 'Surat keterangan sehat', issuingBody: 'Puskesmas atau rumah sakit', cost: 50000, notes: 'Berlaku 1 bulan sejak diterbitkan' },
+  { id: 3, requirementName: 'Tes psikologi', issuingBody: 'Lembaga psikologi terakreditasi', cost: 150000, notes: 'Wajib untuk SIM A dan SIM C' },
+  { id: 4, requirementName: 'Formulir permohonan SIM', issuingBody: 'Satpas Polres', cost: 100000, notes: 'Bawa KTP asli dan fotokopinya' },
+  { id: 5, requirementName: 'Biaya PNBP SIM baru', issuingBody: 'Satpas Polres', cost: 120000, notes: 'SIM A Rp120.000, SIM C Rp100.000' },
 ];
 
 // ──────────────────────────────────────────
@@ -162,7 +162,7 @@ export const MOCK_SESSIONS: Session[] = [
     status: 'completed', sessionNumber: 9, totalSessions: 10,
     rawNotes: 'Rina sudah sangat baik dalam mengemudi di jalan raya. Parkir mundur masih perlu sedikit penyesuaian, tapi kopling sudah sempurna.',
     aiAnalysis: {
-      strengths: ['Pengendalian kemudi di jalan raya', 'Kontrol kecepatan yang baik', 'Disiplin rambu-rambu lalu lintas'],
+      strengths: ['Pengendalian kemudi di jalan raya', 'Kontrol kecepatan yang baik', 'Disiplin mematuhi rambu lalu lintas'],
       weaknesses: ['Parkir mundur masih kurang presisi'],
       recommendedNextFocus: 'Latihan parkir mundur dan parkir paralel intensif untuk sesi terakhir.',
       upsellRecommendation: undefined
@@ -176,10 +176,10 @@ export const MOCK_SESSIONS: Session[] = [
     status: 'scheduled', sessionNumber: 4, totalSessions: 10,
     rawNotes: 'Tia masih kesulitan dengan kopling saat di tanjakan. Perpindahan gigi 1 ke 2 masih ragu-ragu.',
     aiAnalysis: {
-      strengths: ['Pengereman sudah baik', 'Steering control mulai membaik'],
+      strengths: ['Pengereman sudah baik', 'Kontrol setir mulai membaik'],
       weaknesses: ['Penggunaan kopling di tanjakan', 'Perpindahan gigi 1→2 masih ragu'],
       recommendedNextFocus: 'Latihan khusus tanjakan dengan teknik setengah kopling dan hill-start assist.',
-      upsellRecommendation: 'Siswa menunjukkan kesulitan signifikan pada sesi ke-4. Direkomendasikan penambahan 2 sesi khusus tanjakan.'
+      upsellRecommendation: 'Murid ini masih kesulitan pada sesi ke-4. Kami sarankan 2 sesi tambahan khusus tanjakan.'
     }
   },
 ];

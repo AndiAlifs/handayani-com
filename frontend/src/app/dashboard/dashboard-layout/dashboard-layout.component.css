@@ -449,7 +449,10 @@
   }
 }
 
-@media (max-width: 1023px) {
+/* The exact negation of the desktop query above, not max-width: 1023px: a
+   zoomed fractional width such as 1023.5px matched neither rule, leaving the
+   sidebar in flow with the top-bar toggle showing. */
+@media not all and (min-width: 1024px) {
   .sidebar {
     position: fixed;
     top: 0;

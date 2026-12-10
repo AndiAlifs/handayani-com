@@ -1,7 +1,7 @@
 <section class="policy-card glass-card" [class.is-paused]="status()?.paused">
   <div class="policy-head">
     <div>
-      <h2 class="policy-title">Batas Pengiriman WhatsApp</h2>
+      <h2 class="policy-title">Batas pengiriman WhatsApp</h2>
       <p class="policy-why">
         Nomor WhatsApp bisa diblokir Meta jika mengirim terlalu cepat, terlalu seragam,
         atau di jam tidur. Semua pesan keluar — otomatis maupun manual — melewati antrean
@@ -57,7 +57,7 @@
       @if (s.blockedToday) {
         <div class="stat">
           <span class="stat-value">{{ s.blockedToday }}</span>
-          <span class="stat-label">Ditahan (berhenti)</span>
+          <span class="stat-label">Ditahan (berhenti berlangganan)</span>
         </div>
       }
       @if (s.failedToday) {
@@ -85,7 +85,7 @@
     </p>
 
     <button type="button" class="btn-secondary" (click)="toggleExpanded()">
-      {{ expanded() ? 'Sembunyikan pengaturan' : 'Ubah batas & jam senyap' }}
+      {{ expanded() ? 'Sembunyikan pengaturan' : 'Ubah batas dan jam senyap' }}
     </button>
 
     @if (expanded() && draft) {
@@ -95,7 +95,7 @@
             <label class="form-label" for="bk-per-menit">Maksimum per menit</label>
             <input id="bk-per-menit" class="form-input" type="number" min="1" max="60"
                    [(ngModel)]="draft.maxPerMinute" name="bk-per-menit" />
-            <small class="form-hint">Pengaman lonjakan. 4–6 aman.</small>
+            <small class="form-hint">Mencegah lonjakan pengiriman. Angka 4 sampai 6 aman.</small>
           </div>
           <div class="form-group">
             <label class="form-label" for="bk-per-jam">Maksimum per jam</label>
@@ -107,14 +107,15 @@
             <input id="bk-per-hari" class="form-input" type="number" min="1" max="20000"
                    [(ngModel)]="draft.maxPerDay" name="bk-per-hari" />
             <small class="form-hint">
-              Batas paling penting untuk nomor baru. Mulai 30–50/hari, naikkan pelan tiap minggu.
+              Batas paling penting untuk nomor baru. Mulai dari 30 sampai 50 pesan per hari, lalu
+              naikkan sedikit demi sedikit setiap minggu.
             </small>
           </div>
           <div class="form-group">
             <label class="form-label" for="bk-kontak">Maksimum per kontak per hari</label>
             <input id="bk-kontak" class="form-input" type="number" min="1" max="100"
                    [(ngModel)]="draft.maxPerContactPerDay" name="bk-kontak" />
-            <small class="form-hint">Melindungi satu orang dari dikirimi berulang kali.</small>
+            <small class="form-hint">Mencegah satu orang menerima pesan berulang kali.</small>
           </div>
           <div class="form-group">
             <label class="form-label" for="bk-jeda">Jeda minimum antar pesan (detik)</label>
@@ -126,8 +127,8 @@
             <input id="bk-variasi" class="form-input" type="number" min="0" max="600"
                    [(ngModel)]="draft.jitterSeconds" name="bk-variasi" />
             <small class="form-hint">
-              Jeda acak 0–{{ draft.jitterSeconds }} detik ditambahkan. Jangan 0: pengiriman
-              berjarak sama persis justru paling mudah dikenali sebagai robot.
+              Sistem menambahkan jeda acak 0 sampai {{ draft.jitterSeconds }} detik. Jangan isi 0:
+              pengiriman dengan jarak yang sama persis paling mudah dikenali sebagai robot.
             </small>
           </div>
 
@@ -157,10 +158,10 @@
 
         <div class="policy-actions">
           <button type="button" class="btn-secondary" (click)="restoreDefaults()">
-            Nilai Anjuran
+            Pakai nilai anjuran
           </button>
           <button type="button" class="btn-primary" (click)="save()" [disabled]="saving()">
-            {{ saving() ? 'Menyimpan…' : 'Simpan Batas' }}
+            {{ saving() ? 'Menyimpan…' : 'Simpan batas' }}
           </button>
         </div>
       </div>
@@ -169,7 +170,7 @@
     <!-- Opt-out list. Blocks and spam reports weigh far more than volume, so
          the people who asked to stop are the ones who must never be messaged. -->
     <div class="optout-block">
-      <h3 class="optout-title">Berhenti Berlangganan ({{ optOuts().length }})</h3>
+      <h3 class="optout-title">Berhenti berlangganan ({{ optOuts().length }})</h3>
       <p class="form-hint">
         Nomor yang membalas <strong>STOP</strong> atau <strong>BERHENTI</strong> masuk ke sini
         otomatis dan tidak lagi menerima notifikasi. Balasan chat dan pesan manual dari admin
@@ -177,7 +178,7 @@
       </p>
 
       <div class="optout-add">
-        <input class="form-input" type="text" placeholder="08xx / 62xx — tambah manual"
+        <input class="form-input" type="text" placeholder="08xx atau 62xx — tambah manual"
                [(ngModel)]="newOptOutPhone" name="bk-optout-phone" />
         <button type="button" class="btn-secondary" (click)="addOptOut()"
                 [disabled]="saving() || !newOptOutPhone.trim()">Tambah</button>

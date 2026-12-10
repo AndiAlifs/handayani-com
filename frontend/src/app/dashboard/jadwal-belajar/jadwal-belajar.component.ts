@@ -7,6 +7,7 @@ import { Course } from '../../core/models/course.model';
 import { CourseCategory, QuotaUnit } from '../../core/models/course-category.model';
 import { hoursPerMeetingOf } from '../../core/utils/course-duration';
 import { formatHours } from '../../core/utils/format-hours';
+import { businessDayKey } from '../../core/utils/business-time';
 
 interface PersonRef {
   id: number;
@@ -154,7 +155,7 @@ function lessonsThatFit(available: number, perLesson: number): number {
   return Math.floor(available / perLesson + 1e-9);
 }
 
-/** YYYY-MM-DD in the browser's own calendar. */
+/** YYYY-MM-DD of a calendar date built by parseDateKey (no zone involved). */
 function localDateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -236,7 +237,9 @@ export class JadwalBelajarComponent implements OnInit {
   busyPlanId = signal<number | null>(null);
   notice = signal<Notice | null>(null);
   /** Refreshed on every load, so a page left open past midnight re-sorts. */
-  today = signal(localDateKey(new Date()));
+  // WITA, like every plan's own date (dateKeyOf): the browser's calendar put
+  // "today" a day behind on a WIB laptop for the first hour of each WITA day.
+  today = signal(businessDayKey(new Date()));
 
   // ── Single lesson modal ──────────────────────
   isPlanModalOpen = false;
@@ -351,11 +354,11 @@ export class JadwalBelajarComponent implements OnInit {
     this.catalogError.set('');
     this.content.getCoursesForAdmin().subscribe({
       next: list => this.courses.set(list ?? []),
-      error: () => this.catalogError.set('Gagal memuat daftar kursus; satuan kuota mungkin tidak tepat.'),
+      error: () => this.catalogError.set('Gagal memuat daftar kursus, jadi satuan kuota bisa salah. Muat ulang halaman untuk mencoba lagi.'),
     });
     this.content.getCourseCategoriesForAdmin().subscribe({
       next: list => this.categories.set(list ?? []),
-      error: () => this.catalogError.set('Gagal memuat kategori kursus; satuan kuota mungkin tidak tepat.'),
+      error: () => this.catalogError.set('Gagal memuat kategori kursus, jadi satuan kuota bisa salah. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -371,7 +374,7 @@ export class JadwalBelajarComponent implements OnInit {
       },
       error: e => {
         this.loadingStudents.set(false);
-        this.loadError.set(e?.error?.error || 'Gagal memuat daftar murid. Muat ulang untuk mencoba lagi.');
+        this.loadError.set(e?.error?.error || 'Gagal memuat daftar murid. Muat ulang halaman untuk mencoba lagi.');
       },
     });
     // Only the filter and the per-lesson instructor column read this; a
@@ -389,7 +392,7 @@ export class JadwalBelajarComponent implements OnInit {
       this.loadingPlans.set(false);
       return;
     }
-    this.today.set(localDateKey(new Date()));
+    this.today.set(businessDayKey(new Date()));
     this.loadingPlans.set(true);
     this.plansError.set('');
     this.api.getLearningPlans({ student_id: id, start_date: FAR_PAST, end_date: FAR_FUTURE }).subscribe({
@@ -404,7 +407,7 @@ export class JadwalBelajarComponent implements OnInit {
         if (this.selectedStudentId() !== id) return;
         this.plans.set([]);
         this.loadingPlans.set(false);
-        this.plansError.set(e?.error?.error || 'Gagal memuat jadwal murid.');
+        this.plansError.set(e?.error?.error || 'Gagal memuat jadwal murid. Pilih Muat ulang untuk mencoba lagi.');
       },
     });
   }
@@ -447,7 +450,7 @@ export class JadwalBelajarComponent implements OnInit {
     const s = this.selectedStudent();
     if (!s) return '';
     if (!s.is_active) return 'Murid ini nonaktif. Aktifkan kembali di menu Murid untuk menambah jadwal.';
-    if (this.plansError()) return 'Jadwal murid gagal dimuat, jadi sisa kuotanya belum bisa dihitung. Muat ulang dulu.';
+    if (this.plansError()) return 'Jadwal murid gagal dimuat, jadi sisa kuotanya belum bisa dihitung. Pilih Muat ulang dulu.';
     return '';
   }
 
@@ -653,7 +656,7 @@ export class JadwalBelajarComponent implements OnInit {
     if (!student) return;
     const f = this.planForm;
     if (!f.scheduled_date || !f.start_time || !f.end_time) {
-      this.planError.set('Tanggal, jam mulai dan jam selesai wajib diisi.');
+      this.planError.set('Isi tanggal, jam mulai, dan jam selesai.');
       return;
     }
     if (durationMinutes(f.start_time, f.end_time) <= 0) {
@@ -693,7 +696,7 @@ export class JadwalBelajarComponent implements OnInit {
           );
           return;
         }
-        this.planError.set(e?.error?.error || 'Gagal menyimpan jadwal. Coba lagi.');
+        this.planError.set(e?.error?.error || 'Jadwal belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
 
@@ -737,7 +740,7 @@ export class JadwalBelajarComponent implements OnInit {
         // In the notice, not plansError: loadPlans() below clears plansError
         // straight away, so the reason was never shown — and plansError also
         // blocks scheduling as if the list itself had failed to load.
-        this.notice.set({ text: e?.error?.error || 'Gagal menghapus jadwal.', tone: 'warn' });
+        this.notice.set({ text: e?.error?.error || 'Jadwal belum terhapus. Periksa koneksi Anda, lalu coba lagi.', tone: 'warn' });
         // Someone else may have removed it first; re-read either way.
         this.loadPlans();
       },
@@ -894,7 +897,7 @@ export class JadwalBelajarComponent implements OnInit {
           });
           return;
         }
-        this.bulkError.set(e?.error?.error || 'Gagal membuat jadwal berulang. Coba lagi.');
+        this.bulkError.set(e?.error?.error || 'Jadwal berulang belum dibuat. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }

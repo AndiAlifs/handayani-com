@@ -104,7 +104,7 @@ describe('OverviewComponent', () => {
     expect(api.getStudentsCrm).not.toHaveBeenCalled();
     const values = Array.from(el().querySelectorAll('.stat-value')).map(v => v.textContent!.trim());
     expect(values).toEqual(['1']);
-    expect(el().textContent).not.toContain('Siswa Aktif');
+    expect(el().textContent).not.toContain('Murid aktif');
   });
 
   it('shows a dash, not demo figures, for a read that failed', () => {

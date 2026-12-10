@@ -63,6 +63,6 @@ describe('ChatBotComponent', () => {
     fixture.detectChanges();
     expect(cmp.messages.length).toBe(3);
     expect(cmp.messages[2].sender).toBe('bot');
-    expect(el().textContent).toContain('082191927620');
+    expect(el().textContent).toContain('0821 9192 7620');
   }));
 });

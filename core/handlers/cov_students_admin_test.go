@@ -61,16 +61,16 @@ func TestStuAdminCreateStudentRejectsBadInput(t *testing.T) {
 		code       int
 		want       string
 	}{
-		{"missing fields", `{"name":"Ani"}`, http.StatusBadRequest, "required"},
-		{"unknown gender", strings.Replace(base(""), `"male"`, `"other"`, 1), http.StatusBadRequest, "Gender harus"},
+		{"missing fields", `{"name":"Ani"}`, http.StatusBadRequest, "Pilih instruktur terlebih dahulu."},
+		{"unknown gender", strings.Replace(base(""), `"male"`, `"other"`, 1), http.StatusBadRequest, "jenis kelamin"},
 		{"not an instructor", fmt.Sprintf(`{"name":"Ani","instructor_id":%d,"total_quota_hours":2,"whatsapp":"081234567890","gender":"male"}`, manager.ID),
 			http.StatusBadRequest, "Instruktur tidak ditemukan"},
 		{"date not YYYY-MM-DD", base(`,"initial_schedule_date":"03/12/2026","initial_start_time":"09:00","initial_end_time":"10:00"`),
-			http.StatusBadRequest, "initial_schedule_date"},
+			http.StatusBadRequest, "Tanggal jadwal pertama"},
 		{"start not HH:MM", base(fmt.Sprintf(`,"initial_schedule_date":%q,"initial_start_time":"9am","initial_end_time":"10:00"`, day)),
-			http.StatusBadRequest, "initial_start_time"},
+			http.StatusBadRequest, "Jam mulai jadwal pertama"},
 		{"end not HH:MM", base(fmt.Sprintf(`,"initial_schedule_date":%q,"initial_start_time":"09:00","initial_end_time":"late"`, day)),
-			http.StatusBadRequest, "initial_end_time"},
+			http.StatusBadRequest, "Jam selesai jadwal pertama"},
 		{"end before start", base(fmt.Sprintf(`,"initial_schedule_date":%q,"initial_start_time":"10:00","initial_end_time":"09:00"`, day)),
 			http.StatusBadRequest, "Jam selesai jadwal pertama"},
 		{"lesson longer than the quota", base(fmt.Sprintf(`,"initial_schedule_date":%q,"initial_start_time":"09:00","initial_end_time":"12:00"`, day)),
@@ -187,7 +187,7 @@ func TestStuAdminCreateStudentFailures(t *testing.T) {
 		ins := seedInstructor(t, db, "ins")
 		stuBreakRand(t, 0)
 		w := stuAdmin(t, AdminCreateStudent, http.MethodPost, "/students", "/students", body(ins.ID))
-		if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal membuat token murid" {
+		if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Murid belum tersimpan karena kode QR-nya tidak bisa dibuat. Coba lagi sebentar lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -196,7 +196,7 @@ func TestStuAdminCreateStudentFailures(t *testing.T) {
 		ins := seedInstructor(t, db, "ins")
 		stuFailWhen(t, db, "create", stuOnTable("students"))
 		w := stuAdmin(t, AdminCreateStudent, http.MethodPost, "/students", "/students", body(ins.ID))
-		if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal membuat data murid" {
+		if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Murid belum tersimpan. Coba lagi sebentar lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -207,7 +207,7 @@ func TestStuAdminCreateStudentFailures(t *testing.T) {
 		ins := seedInstructor(t, db, "ins")
 		stuFailWhen(t, db, "create", stuOnTable("learning_plans"))
 		w := stuAdmin(t, AdminCreateStudent, http.MethodPost, "/students", "/students", body(ins.ID))
-		if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal membuat data murid" {
+		if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Murid belum tersimpan. Coba lagi sebentar lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 		if n := stuCountStudents(t, db); n != 0 {
@@ -294,7 +294,7 @@ func TestStuAdminUpdateStudentProfile(t *testing.T) {
 	if w := put(id, `{"name":`); w.Code != http.StatusBadRequest {
 		t.Fatalf("broken JSON: %d", w.Code)
 	}
-	if w := put("999", `{"name":"X"}`); w.Code != http.StatusNotFound || stuErrorText(t, w) != "Murid tidak ditemukan" {
+	if w := put("999", `{"name":"X"}`); w.Code != http.StatusNotFound || stuErrorText(t, w) != "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi." {
 		t.Fatalf("missing student: %d %s", w.Code, w.Body.String())
 	}
 	if w := put(id, `{"instructor_id":99999}`); w.Code != http.StatusBadRequest {
@@ -418,7 +418,7 @@ func TestStuAdminUpdateStudentMoveRefusals(t *testing.T) {
 		db, a, b, s := setup(t)
 		stuSeedSession(t, db, s.ID, a.ID, time.Now().Add(-time.Hour), nil, 0)
 		w := move(t, s, b.ID)
-		if w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "sesi aktif") {
+		if w.Code != http.StatusConflict || !strings.Contains(stuErrorText(t, w), "sesi yang sedang berjalan") {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 		if got := stuReload(t, db, s.ID); got.InstructorID != a.ID {
@@ -462,13 +462,13 @@ func TestStuAdminUpdateStudentFailures(t *testing.T) {
 		move  bool
 		want  string
 	}{
-		{"fresh read under the lock", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("students")) }, true, "Gagal memperbarui data murid"},
-		{"open-session check", "query", func() func(*gorm.DB) bool { return stuOnTable("student_sessions") }, true, "Gagal memperbarui data murid"},
-		{"upcoming lessons read", "query", func() func(*gorm.DB) bool { return stuNth(1, stuOnTable("learning_plans")) }, true, "Gagal memeriksa jadwal murid"},
-		{"new instructor's calendar", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("learning_plans")) }, true, "Gagal memeriksa jadwal instruktur"},
-		{"instructor write", "update", func() func(*gorm.DB) bool { return stuNth(1, stuOnTable("students")) }, true, "Gagal memperbarui data murid"},
-		{"lessons write", "update", func() func(*gorm.DB) bool { return stuOnTable("learning_plans") }, true, "Gagal memperbarui data murid"},
-		{"profile write", "update", func() func(*gorm.DB) bool { return stuOnTable("students") }, false, "Gagal memperbarui data murid"},
+		{"fresh read under the lock", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("students")) }, true, "Perubahan data murid belum tersimpan. Coba lagi sebentar lagi."},
+		{"open-session check", "query", func() func(*gorm.DB) bool { return stuOnTable("student_sessions") }, true, "Perubahan data murid belum tersimpan. Coba lagi sebentar lagi."},
+		{"upcoming lessons read", "query", func() func(*gorm.DB) bool { return stuNth(1, stuOnTable("learning_plans")) }, true, "Jadwal murid belum bisa diperiksa. Coba lagi sebentar lagi."},
+		{"new instructor's calendar", "query", func() func(*gorm.DB) bool { return stuNth(2, stuOnTable("learning_plans")) }, true, "Jadwal instruktur belum bisa diperiksa. Coba lagi sebentar lagi."},
+		{"instructor write", "update", func() func(*gorm.DB) bool { return stuNth(1, stuOnTable("students")) }, true, "Perubahan data murid belum tersimpan. Coba lagi sebentar lagi."},
+		{"lessons write", "update", func() func(*gorm.DB) bool { return stuOnTable("learning_plans") }, true, "Perubahan data murid belum tersimpan. Coba lagi sebentar lagi."},
+		{"profile write", "update", func() func(*gorm.DB) bool { return stuOnTable("students") }, false, "Perubahan data murid belum tersimpan. Coba lagi sebentar lagi."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -630,7 +630,7 @@ func TestStuAdminReassignStudent(t *testing.T) {
 	db.Model(&models.StudentSession{}).Where("student_id = ?", s.ID).Update("check_out_time", time.Now())
 	stuFailWhen(t, db, "update", stuOnTable("learning_plans"))
 	w = post(id, fmt.Sprintf(`{"instructor_id":%d}`, a.ID))
-	if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal memindahkan murid" {
+	if w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Murid belum dipindahkan. Coba lagi sebentar lagi." {
 		t.Fatalf("failed move: %d %s", w.Code, w.Body.String())
 	}
 	if got := stuReload(t, db, s.ID); got.InstructorID != b.ID {

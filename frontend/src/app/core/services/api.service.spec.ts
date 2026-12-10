@@ -10,7 +10,6 @@ import {
   MOCK_MECHANISMS,
   MOCK_SESSIONS,
   MOCK_STUDENTS_CRM,
-  MOCK_WHATSAPP_STATUS,
 } from './mock-data';
 import { Course } from '../models/course.model';
 import { Instructor } from '../models/instructor.model';
@@ -274,14 +273,9 @@ describe('ApiService', () => {
         expect(r.values).toEqual([{ status: 'WORKING' }]);
       });
 
-      // Only the status read falls back; a failed action must say so.
-      if (name === 'getWhatsAppStatus') {
-        it(`${name} falls back to the offline status`, () => {
-          const r = record(call());
-          http.expectOne(`${BASE}${path}`).flush(null, SERVER_ERROR);
-          expect(r.values).toEqual([MOCK_WHATSAPP_STATUS]);
-        });
-      } else {
+      // None falls back, the status read included: a bundled "STOPPED" read
+      // as WAHA's real state during a gateway outage.
+      {
         it(`${name} propagates a failure`, () => {
           const r = record(call());
           http.expectOne(`${BASE}${path}`).flush(null, SERVER_ERROR);

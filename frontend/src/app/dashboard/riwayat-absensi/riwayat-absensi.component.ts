@@ -1,4 +1,5 @@
 import { Component, OnInit, signal, inject } from '@angular/core';
+import { BUSINESS_TIME_ZONE } from '../../core/utils/business-time';
 import { CommonModule } from '@angular/common';
 import { AttendanceService } from '../../core/services/attendance.service';
 
@@ -54,7 +55,7 @@ export class RiwayatAbsensiComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage.set('Gagal memuat riwayat absensi. Silakan coba lagi.');
+        this.errorMessage.set('Riwayat absensi tidak bisa dimuat. Periksa koneksi Anda, lalu muat ulang halaman.');
         this.isLoading.set(false);
       },
     });
@@ -76,12 +77,12 @@ export class RiwayatAbsensiComponent implements OnInit {
 
   formatDate(dateString: string): string {
     return new Date(dateString).toLocaleDateString('id-ID', {
-      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: BUSINESS_TIME_ZONE,
     });
   }
 
   formatTime(dateString: string): string {
-    return new Date(dateString).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    return new Date(dateString).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE });
   }
 
   viewLocation(lat: number, lng: number) {

@@ -91,7 +91,7 @@ func GetWhatsAppStatus(c *gin.Context) {
 func waSessionAction(c *gin.Context, fn func() (*waha.SessionInfo, error)) {
 	s, err := fn()
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "WAHA unavailable"})
+		c.JSON(http.StatusBadGateway, gin.H{"error": "Layanan WhatsApp belum bisa dihubungi. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, syncSession(s))
@@ -105,7 +105,7 @@ func LogoutWhatsApp(c *gin.Context)  { waSessionAction(c, WA().LogoutSession) }
 func GetWhatsAppQR(c *gin.Context) {
 	b, ct, err := WA().GetQR()
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "QR unavailable"})
+		c.JSON(http.StatusBadGateway, gin.H{"error": "Kode QR WhatsApp belum bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.Data(http.StatusOK, ct, b)
@@ -119,7 +119,7 @@ type sendTestReq struct {
 func SendTestMessage(c *gin.Context) {
 	var req sendTestReq
 	if err := c.ShouldBindJSON(&req); err != nil || req.Phone == "" || req.Text == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "phone and text required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isi nomor WhatsApp dan teks pesan, lalu kirim lagi."})
 		return
 	}
 	phone := waha.NormalizePhone(req.Phone)
@@ -128,7 +128,7 @@ func SendTestMessage(c *gin.Context) {
 	// and came back as "send failed", which the screen read as WAHA being
 	// down; a short one was queued for a chat that cannot exist.
 	if n := len(phone); n < 10 || n > 15 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp tidak valid (10–15 digit dengan kode negara)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp belum sesuai. Tulis 10 sampai 15 angka dengan kode negara, misalnya 6281234567890."})
 		return
 	}
 	chatID := phone + "@c.us"

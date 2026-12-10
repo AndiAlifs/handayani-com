@@ -73,10 +73,6 @@ export class InstructorScheduleComponent implements OnInit {
     return 'INSTRUCTORS.BOOKED';
   }
 
-  getSlotLabel(status: string): string {
-    return this.translate.instant(this.getSlotLabelKey(status));
-  }
-
   /** Day names come from the database as Indonesian, so English visitors get
    *  a lookup rather than a raw column value. Falls through unchanged for a
    *  day name the translations do not know. */

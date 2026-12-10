@@ -158,12 +158,12 @@ def test_analyze_persists_stub_analysis_and_returns_completed_session(db):
     assert body["rawNotes"] == "Masih ragu parkir."
     assert body["aiAnalysis"] == {
         "strengths": ["Kontrol kemudi dasar", "Kepatuhan instruksi"],
-        "weaknesses": ["Perlu perbaikan pada saat parkir", "Masih ragu saat perpindahan gigi"],
+        "weaknesses": ["Parkir masih perlu dilatih", "Masih ragu saat pindah gigi"],
         "recommendedNextFocus": STUB_FOCUS,
         # Session 9 of 10 is near the end of the package.
         "upsellRecommendation": (
-            "Siswa hampir menyelesaikan paket namun masih ada kekurangan teknis. "
-            "Tawarkan paket top-up 3 sesi tambahan."
+            "Murid hampir menyelesaikan paket, tetapi tekniknya masih perlu dilatih. "
+            "Tawarkan paket tambahan 3 sesi."
         ),
     }
 
@@ -180,7 +180,7 @@ def test_analyze_persists_stub_analysis_and_returns_completed_session(db):
     assert params == {
         "notes": "Masih ragu parkir.",
         "strengths": json.dumps(["Kontrol kemudi dasar", "Kepatuhan instruksi"]),
-        "weaknesses": json.dumps(["Perlu perbaikan pada saat parkir", "Masih ragu saat perpindahan gigi"]),
+        "weaknesses": json.dumps(["Parkir masih perlu dilatih", "Masih ragu saat pindah gigi"]),
         "focus": STUB_FOCUS,
         "upsell": body["aiAnalysis"]["upsellRecommendation"],
         "id": 5,
@@ -245,7 +245,7 @@ def test_analyze_overwrites_previous_analysis_in_response(db):
 def test_analyze_unknown_session_is_404_and_rolls_back(db):
     db.results[0] = ("FROM sessions", [])
     r = _analyze(session_id=999)
-    assert (r.status_code, r.json()) == (404, {"detail": "Session not found"})
+    assert (r.status_code, r.json()) == (404, {"detail": "Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
     assert db.sql_matching("UPDATE") == []
     assert (db.commits, db.rollbacks, db.closed) == (0, 1, True)
 
@@ -262,10 +262,10 @@ def test_analyze_db_error_rolls_back_and_propagates(db):
 @pytest.mark.parametrize(
     "token,detail",
     [
-        (None, "Not authenticated"),
-        ("garbage", "Invalid or expired token"),
-        (make_token(exp_in=-5), "Invalid or expired token"),
-        (make_token(secret="not-the-shared-secret"), "Invalid or expired token"),
+        (None, "Silakan masuk dulu untuk membuka fitur ini."),
+        ("garbage", "Waktu masuk Anda sudah habis. Silakan masuk lagi."),
+        (make_token(exp_in=-5), "Waktu masuk Anda sudah habis. Silakan masuk lagi."),
+        (make_token(secret="not-the-shared-secret"), "Waktu masuk Anda sudah habis. Silakan masuk lagi."),
     ],
 )
 def test_analyze_requires_a_valid_token(db, token, detail):
@@ -283,13 +283,13 @@ def test_analyze_accepts_manager_and_the_sessions_instructor(db):
 
 def test_analyze_rejects_another_instructors_session_before_writing(db):
     r = _analyze(token=make_token(role="instructor", user_id=3))
-    assert (r.status_code, r.json()) == (403, {"detail": "Not your session"})
+    assert (r.status_code, r.json()) == (403, {"detail": "Sesi ini milik instruktur lain. Anda hanya bisa menganalisis sesi Anda sendiri."})
     assert db.sql_matching("UPDATE") == []
 
 
 def test_analyze_rejects_employee_before_writing(db):
     r = _analyze(token=make_token(role="employee"))
-    assert (r.status_code, r.json()) == (403, {"detail": "Role not permitted"})
+    assert (r.status_code, r.json()) == (403, {"detail": "Akun Anda tidak punya akses ke fitur ini."})
     assert db.sql_matching("UPDATE") == []
 
 
@@ -310,7 +310,7 @@ def test_analyze_validates_path_and_body(db):
         ("   \n\t", "Catatan sesi wajib diisi."),
         pytest.param(
             "x" * (sessions.NOTES_MAX + 1),
-            f"Catatan sesi paling banyak {sessions.NOTES_MAX} karakter.",
+            "Catatan sesi paling banyak 5.000 karakter. Persingkat catatannya, lalu coba lagi.",
             id="too-long",
         ),
     ],
@@ -364,8 +364,8 @@ def _changed_while_analyzing(db, monkeypatch, row_after):
     "row_after,code,detail",
     [
         (_row(status="cancelled"), 409, "Sesi ini dibatalkan. Ubah statusnya dulu sebelum menambah catatan."),
-        (_row(instructorId=3), 403, "Not your session"),
-        (None, 404, "Session not found"),
+        (_row(instructorId=3), 403, "Sesi ini milik instruktur lain. Anda hanya bisa menganalisis sesi Anda sendiri."),
+        (None, 404, "Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi."),
     ],
     ids=["cancelled", "reassigned", "deleted"],
 )

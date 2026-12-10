@@ -5,7 +5,7 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Riwayat Cuti</h1>
+      <h1 class="page-title">Riwayat cuti</h1>
       <p class="page-subtitle">Status setiap permohonan cuti yang pernah Anda ajukan.</p>
     </div>
   </header>
@@ -20,8 +20,8 @@
         <thead>
           <tr>
             <th class="num">#</th>
-            <th>Tanggal Mulai</th>
-            <th>Tanggal Selesai</th>
+            <th>Tanggal mulai</th>
+            <th>Tanggal selesai</th>
             <th class="num">Durasi</th>
             <th>Alasan</th>
             <th>Status</th>
@@ -34,8 +34,8 @@
           @for (leave of leaveHistory(); track leave.id) {
             <tr>
               <td class="num">{{ leave.id }}</td>
-              <td>{{ leave.start_date | date:'dd MMM yyyy' }}</td>
-              <td>{{ leave.end_date | date:'dd MMM yyyy' }}</td>
+              <td>{{ idDate(leave.start_date) }}</td>
+              <td>{{ idDate(leave.end_date) }}</td>
               <td class="num">{{ calculateDuration(leave.start_date, leave.end_date) }} hari</td>
               <td class="reason-cell">{{ leave.reason }}</td>
               <td>
@@ -51,7 +51,7 @@
           @if (!loading() && !leaveHistory().length) {
             <tr>
               <td colspan="6" class="table-empty">
-                Belum ada riwayat cuti. Ajukan cuti melalui menu Permohonan Cuti.
+                Belum ada riwayat cuti. Ajukan cuti lewat menu Permohonan cuti.
               </td>
             </tr>
           }

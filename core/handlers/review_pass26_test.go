@@ -39,7 +39,7 @@ func TestPass26LessonMaterialMustBeTheStudentsOwn(t *testing.T) {
 		"a retired material":        retired[0].ID,
 		"a material that is gone":   99999,
 	} {
-		if code, msg := put(fmt.Sprintf(`{"material_id":%d}`, id)); code != http.StatusBadRequest || !strings.Contains(msg, "kurikulum") {
+		if code, msg := put(fmt.Sprintf(`{"material_id":%d}`, id)); code != http.StatusBadRequest || !strings.Contains(msg, "bukan bagian dari kursus") {
 			t.Errorf("%s: %d %q", name, code, msg)
 		}
 	}
@@ -60,7 +60,7 @@ func TestPass26LessonMaterialMustBeTheStudentsOwn(t *testing.T) {
 		t.Fatalf("material not cleared: %d", *got.MaterialID)
 	}
 
-	if code, msg := put(`{"material_note":"` + strings.Repeat("é", 501) + `"}`); code != http.StatusBadRequest || !strings.Contains(msg, "terlalu panjang") {
+	if code, msg := put(`{"material_note":"` + strings.Repeat("é", 501) + `"}`); code != http.StatusBadRequest || !strings.Contains(msg, "paling banyak 500 karakter") {
 		t.Errorf("a 501-character note: %d %q", code, msg)
 	}
 	if code, msg := put(`{"material_note":"  ` + strings.Repeat("é", 500) + `  "}`); code != http.StatusOK {

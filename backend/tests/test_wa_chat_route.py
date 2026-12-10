@@ -63,7 +63,7 @@ def test_chat_route_rejects_before_opening_a_db_connection(monkeypatch):
     assert client.post("/api/wa/chat", json={"message": "halo"}).status_code == 401
     r = client.post("/api/wa/chat", json={"message": "halo"}, headers=bearer("not-a-jwt"))
     assert r.status_code == 401
-    assert r.json() == {"detail": "Invalid or expired token"}
+    assert r.json() == {"detail": "Waktu masuk Anda sudah habis. Silakan masuk lagi."}
     assert opened == []
 
 

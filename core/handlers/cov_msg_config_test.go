@@ -55,9 +55,9 @@ func TestMsgUpdateWhatsAppConfigRejectsBadInput(t *testing.T) {
 	msgWAEnv(t, "http://127.0.0.1:1", "", "", "")
 
 	for body, want := range map[string]string{
-		`{"baseUrl":`:                    "Isian tidak valid",
-		`{"baseUrl":"waha.example.com"}`: "Host WAHA harus berupa URL http(s) yang lengkap, misalnya https://waha.example.com",
-		`{"sessionName":"a b"}`:          "Nama sesi tidak boleh mengandung spasi atau karakter URL",
+		`{"baseUrl":`:                    requestUnreadableText,
+		`{"baseUrl":"waha.example.com"}`: "Tulis host WAHA sebagai alamat lengkap yang diawali http:// atau https://, misalnya https://waha.example.com",
+		`{"sessionName":"a b"}`:          "Nama sesi tidak boleh berisi spasi atau tanda / ? #",
 	} {
 		w := callHandler(t, UpdateWhatsAppConfig, http.MethodPut, "/cfg", "/cfg", body, msgManager)
 		if w.Code != http.StatusBadRequest || decodeJSON(t, w)["error"] != want {
@@ -79,7 +79,7 @@ func TestMsgUpdateWhatsAppConfigSaveFailureKeepsLiveClient(t *testing.T) {
 	msgFailWrites(t, db, "whats_app_configs")
 
 	w := callHandler(t, UpdateWhatsAppConfig, http.MethodPut, "/cfg", "/cfg", `{"baseUrl":"https://new.test"}`, msgManager)
-	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Gagal menyimpan pengaturan" {
+	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Pengaturan belum tersimpan. Coba lagi sebentar lagi." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 	if WA() != before {
@@ -167,7 +167,7 @@ func TestMsgResetWhatsAppConfigFailure(t *testing.T) {
 	msgFailOn(t, db, "delete", "whats_app_configs")
 
 	w := callHandler(t, ResetWhatsAppConfig, http.MethodPost, "/reset", "/reset", "", msgManager)
-	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Gagal mengatur ulang pengaturan" {
+	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Pengaturan bawaan belum bisa dipulihkan. Coba lagi sebentar lagi." {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 	var n int64
@@ -286,8 +286,8 @@ func TestMsgTestWhatsAppConfigRejectsBadInput(t *testing.T) {
 	msgDB(t)
 	msgWAEnv(t, "http://127.0.0.1:1", "", "", "")
 	for body, want := range map[string]string{
-		`[`:                          "Isian tidak valid",
-		`{"baseUrl":"ftp://x.test"}`: "Host WAHA harus berupa URL http(s) yang lengkap, misalnya https://waha.example.com",
+		`[`:                          requestUnreadableText,
+		`{"baseUrl":"ftp://x.test"}`: "Tulis host WAHA sebagai alamat lengkap yang diawali http:// atau https://, misalnya https://waha.example.com",
 	} {
 		w := callHandler(t, TestWhatsAppConfig, http.MethodPost, "/test", "/test", body, msgManager)
 		if w.Code != http.StatusBadRequest || decodeJSON(t, w)["error"] != want {

@@ -1,13 +1,13 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Manajemen Instruktur</h1>
+      <h1 class="page-title">Manajemen instruktur</h1>
       <p class="page-subtitle">Akun instruktur, kursus yang diajar, dan jadwal mingguan yang tampil di landing page</p>
     </div>
     <div class="header-actions">
       <button class="btn-primary" (click)="openAddModal()">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Tambah Instruktur</span>
+        <span>Tambah instruktur</span>
       </button>
     </div>
   </header>
@@ -26,7 +26,7 @@
             {{ instructor.name.charAt(0) }}
           </div>
           <div class="header-actions">
-            <button class="btn-icon edit" (click)="openEditModal(instructor)" aria-label="Edit">
+            <button class="btn-icon edit" (click)="openEditModal(instructor)" aria-label="Ubah">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
             </button>
             <button class="btn-icon delete" (click)="deleteInstructor(instructor)" aria-label="Hapus">
@@ -39,12 +39,12 @@
 
         <div class="info-list">
           <div class="info-item">
-            <span class="info-label">Login:</span>
+            <span class="info-label">Username:</span>
             <span class="info-value">{{ instructor.username || '—' }}</span>
           </div>
           <div class="info-item">
-            <span class="info-label">Gender & Usia:</span>
-            <span class="info-value">{{ instructor.gender || '—' }}@if (instructor.age) {, {{ instructor.age }} thn}</span>
+            <span class="info-label">Jenis kelamin dan usia:</span>
+            <span class="info-value">{{ instructor.gender || '—' }}@if (instructor.age) {, {{ instructor.age }} tahun}</span>
           </div>
           <div class="info-item">
             <span class="info-label">Kendaraan:</span>
@@ -67,7 +67,7 @@
         </div>
 
         <div class="card-footer">
-          <button class="btn-secondary w-full" (click)="openScheduleModal(instructor)">Kelola Jadwal Mingguan</button>
+          <button class="btn-secondary w-full" (click)="openScheduleModal(instructor)">Kelola jadwal mingguan</button>
         </div>
       </div>
     }
@@ -78,7 +78,7 @@
     <div class="modal-overlay" (click)="closeForm()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">{{ editingInstructor ? 'Edit Instruktur' : 'Tambah Instruktur Baru' }}</h2>
+          <h2 class="modal-title">{{ editingInstructor ? 'Ubah instruktur' : 'Tambah instruktur' }}</h2>
           <button class="close-btn" (click)="closeForm()">&times;</button>
         </div>
 
@@ -87,15 +87,15 @@
             @if (error()) { <p class="form-error">{{ error() }}</p> }
 
             <p class="form-hint account-note">
-              Instruktur adalah akun aplikasi: login ini yang dipakai untuk memindai QR murid,
-              membuka dan menutup sesi, serta menerima jadwal harian lewat WhatsApp.
+              Setiap instruktur punya akun sendiri. Akun ini dipakai untuk memindai QR murid,
+              membuka dan menutup sesi, dan menerima jadwal harian lewat WhatsApp.
             </p>
 
             <div class="form-grid">
               <div class="form-group full-width">
-                <label class="form-label" for="inst-name">Nama Lengkap</label>
+                <label class="form-label" for="inst-name">Nama lengkap</label>
                 <input id="inst-name" type="text" class="form-input" name="name"
-                       [(ngModel)]="formData.name" required placeholder="Misal: Bambang Wijaya">
+                       [(ngModel)]="formData.name" required placeholder="Misalnya: Bambang Wijaya">
               </div>
 
               <div class="form-group">
@@ -103,24 +103,24 @@
                 <input id="inst-username" type="text" class="form-input" name="username"
                        autocomplete="off"
                        [(ngModel)]="formData.username" [required]="!editingInstructor"
-                       [disabled]="!!editingInstructor" placeholder="Misal: instruktur_bambang">
+                       [disabled]="!!editingInstructor" placeholder="Misalnya: instruktur_bambang">
                 @if (editingInstructor) {
                   <small class="form-hint">Username tidak bisa diubah.</small>
                 } @else {
-                  <small class="form-hint">Tanpa spasi. Dipakai untuk login.</small>
+                  <small class="form-hint">Tanpa spasi. Dipakai untuk masuk ke aplikasi.</small>
                 }
               </div>
 
               <div class="form-group">
                 <label class="form-label" for="inst-password">
-                  {{ editingInstructor ? 'Password Baru' : 'Password' }}
+                  {{ editingInstructor ? 'Kata sandi baru' : 'Kata sandi' }}
                 </label>
                 <input id="inst-password" type="password" class="form-input" name="password"
                        autocomplete="new-password"
                        [(ngModel)]="formData.password" [required]="!editingInstructor"
                        [placeholder]="editingInstructor ? 'Kosongkan jika tidak diganti' : 'Minimal 6 karakter'">
                 @if (editingInstructor) {
-                  <small class="form-hint">Kosongkan untuk membiarkan password lama.</small>
+                  <small class="form-hint">Kosongkan untuk tetap memakai kata sandi lama.</small>
                 }
               </div>
 
@@ -132,7 +132,7 @@
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="inst-gender">Jenis Kelamin</label>
+                <label class="form-label" for="inst-gender">Jenis kelamin</label>
                 <select id="inst-gender" class="form-input" name="gender"
                         [(ngModel)]="formData.gender" required>
                   <option value="Laki-laki">Laki-laki</option>
@@ -149,8 +149,8 @@
               <div class="form-group">
                 <label class="form-label" for="inst-vehicle">Kendaraan</label>
                 <input id="inst-vehicle" type="text" class="form-input" name="vehicle"
-                       [(ngModel)]="formData.vehicle" placeholder="Misal: Avanza">
-                <small class="form-hint">Kosongkan untuk instruktur non-mengemudi.</small>
+                       [(ngModel)]="formData.vehicle" placeholder="Misalnya: Avanza">
+                <small class="form-hint">Kosongkan untuk instruktur yang tidak mengajar mengemudi.</small>
               </div>
 
               <div class="form-group">
@@ -166,9 +166,9 @@
               <!-- Item 2: the mapping. Also what narrows the instructor picker
                    on the Murid screen once a course is chosen. -->
               <div class="form-group full-width">
-                <label class="form-label">Kursus yang Diajar</label>
+                <label class="form-label">Kursus yang diajar</label>
                 @if (!courses().length) {
-                  <p class="text-muted">Belum ada kursus untuk dipetakan.</p>
+                  <p class="text-muted">Belum ada kursus untuk dipilih. Tambahkan kursus dulu di menu Kursus dan harga.</p>
                 } @else {
                   <div class="course-picker">
                     @for (c of courses(); track c.id) {
@@ -197,7 +197,7 @@
           <div class="modal-footer">
             <button type="button" class="btn-secondary" (click)="closeForm()">Batal</button>
             <button type="submit" class="btn-primary" [disabled]="!instForm.form.valid || saving()">
-              {{ saving() ? 'Menyimpan…' : 'Simpan Data' }}
+              {{ saving() ? 'Menyimpan…' : 'Simpan instruktur' }}
             </button>
           </div>
         </form>
@@ -210,7 +210,7 @@
     <div class="modal-overlay" (click)="closeSchedule()">
       <div class="modal-content schedule-modal" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">Jadwal Mingguan — {{ scheduleInstructor.name }}</h2>
+          <h2 class="modal-title">Jadwal mingguan — {{ scheduleInstructor.name }}</h2>
           <button class="close-btn" (click)="closeSchedule()">&times;</button>
         </div>
 
@@ -218,13 +218,13 @@
           @if (error()) { <p class="form-error">{{ error() }}</p> }
 
           <p class="schedule-hint">
-            Klik sel jadwal lalu ketik nama siswa untuk memblokir slot setelah booking offline dikonfirmasi,
-            atau gunakan tombol cepat <strong>Tersedia</strong> / <strong>Libur</strong>.
-            Di landing page, slot terisi hanya tampil sebagai <strong>Terisi</strong> — nama siswa tidak pernah dipublikasikan.
+            Pilih sel jadwal, lalu ketik nama murid untuk mengisi slot setelah pemesanannya dikonfirmasi.
+            Anda juga bisa memakai tombol cepat <strong>Tersedia</strong> atau <strong>Libur</strong>.
+            Di landing page, slot yang terisi hanya tampil sebagai <strong>Terisi</strong>. Nama murid tidak pernah ditampilkan.
           </p>
           <div class="schedule-legend">
             <span class="legend-item"><span class="dot slot-available"></span> Tersedia</span>
-            <span class="legend-item"><span class="dot slot-booked"></span> Terisi (nama siswa)</span>
+            <span class="legend-item"><span class="dot slot-booked"></span> Terisi (nama murid)</span>
             <span class="legend-item"><span class="dot slot-holiday"></span> Libur</span>
           </div>
 
@@ -251,12 +251,12 @@
                               class="cell-input"
                               [(ngModel)]="cellValue"
                               (keyup.enter)="commitCell()"
-                              placeholder="Nama siswa"
+                              placeholder="Nama murid"
                               autofocus>
                             <div class="cell-quick">
                               <button type="button" class="quick-btn" (click)="setQuickStatus('Tersedia')">Tersedia</button>
                               <button type="button" class="quick-btn" (click)="setQuickStatus('Libur')">Libur</button>
-                              <button type="button" class="quick-btn save" (click)="commitCell()">✓</button>
+                              <button type="button" class="quick-btn save" (click)="commitCell()" aria-label="Simpan slot">✓</button>
                             </div>
                           </div>
                         } @else {
@@ -275,7 +275,7 @@
         <div class="modal-footer">
           <button type="button" class="btn-secondary" (click)="closeSchedule()">Batal</button>
           <button type="button" class="btn-primary" (click)="saveSchedule()" [disabled]="saving()">
-            {{ saving() ? 'Menyimpan…' : 'Simpan Jadwal' }}
+            {{ saving() ? 'Menyimpan…' : 'Simpan jadwal' }}
           </button>
         </div>
       </div>

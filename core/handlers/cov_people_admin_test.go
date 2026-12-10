@@ -111,7 +111,7 @@ func TestPplAdminListsAreOfficeScoped(t *testing.T) {
 
 	// Unknown acting user.
 	for _, h := range []func(*gin.Context){GetAllRecords, GetPendingClockIns, GetAllLeaveRequests} {
-		pplExpect(t, callHandler(t, h, http.MethodGet, "/x", "/x", "", pplGhost), http.StatusUnauthorized, "Manager tidak ditemukan")
+		pplExpect(t, callHandler(t, h, http.MethodGet, "/x", "/x", "", pplGhost), http.StatusUnauthorized, "Akun Anda tidak ditemukan")
 	}
 }
 
@@ -124,9 +124,9 @@ func TestPplAdminListsReportReadFailures(t *testing.T) {
 		h   func(*gin.Context)
 		msg string
 	}{
-		{GetAllRecords, "Failed to fetch records"},
-		{GetPendingClockIns, "Failed to fetch pending clock-ins"},
-		{GetAllLeaveRequests, "Failed to fetch leave requests"},
+		{GetAllRecords, "Data absensi tidak bisa dimuat"},
+		{GetPendingClockIns, "Daftar absen masuk yang menunggu persetujuan tidak bisa dimuat"},
+		{GetAllLeaveRequests, "Data pengajuan cuti tidak bisa dimuat"},
 	}
 	for _, tc := range cases {
 		for _, as := range []asUser{pplAs(o.super), pplAs(o.mgr)} {
@@ -155,11 +155,11 @@ func TestPplUpdateLeaveStatus(t *testing.T) {
 	ok := `{"status":"approved"}`
 	pplExpect(t, call("abc", ok, pplAs(o.mgr)), http.StatusNotFound, "")
 	pplExpect(t, call(leaveA.ID, `{"status":"maybe"}`, pplAs(o.mgr)), http.StatusBadRequest, "")
-	pplExpect(t, call(leaveA.ID, ok, pplGhost), http.StatusUnauthorized, "Manager tidak ditemukan")
-	pplExpect(t, call(99999, ok, pplAs(o.mgr)), http.StatusNotFound, "Leave request not found")
-	pplExpect(t, call(orphan.ID, ok, pplAs(o.super)), http.StatusNotFound, "Leave request not found")
-	pplExpect(t, call(leaveB.ID, ok, pplAs(o.mgr)), http.StatusForbidden, "di luar kantor Anda")
-	pplExpect(t, call(done.ID, `{"status":"rejected"}`, pplAs(o.mgr)), http.StatusBadRequest, "Hanya pengajuan cuti pending")
+	pplExpect(t, call(leaveA.ID, ok, pplGhost), http.StatusUnauthorized, "Akun Anda tidak ditemukan")
+	pplExpect(t, call(99999, ok, pplAs(o.mgr)), http.StatusNotFound, "Pengajuan cuti tidak ditemukan")
+	pplExpect(t, call(orphan.ID, ok, pplAs(o.super)), http.StatusNotFound, "Pengajuan cuti tidak ditemukan")
+	pplExpect(t, call(leaveB.ID, ok, pplAs(o.mgr)), http.StatusForbidden, "di kantor Anda")
+	pplExpect(t, call(done.ID, `{"status":"rejected"}`, pplAs(o.mgr)), http.StatusBadRequest, "sudah diputuskan")
 
 	pplExpect(t, call(leaveA.ID, `{"status":"rejected"}`, pplAs(o.mgr)), http.StatusOK, "")
 	var got models.LeaveRequest
@@ -169,7 +169,7 @@ func TestPplUpdateLeaveStatus(t *testing.T) {
 	}
 
 	pplFailTable(t, db, "update", "leave_requests")
-	pplExpect(t, call(leaveB.ID, ok, pplAs(o.super)), http.StatusInternalServerError, "Failed to update status")
+	pplExpect(t, call(leaveB.ID, ok, pplAs(o.super)), http.StatusInternalServerError, "Keputusan cuti belum tersimpan")
 }
 
 func TestPplUpdateClockInStatus(t *testing.T) {
@@ -187,10 +187,10 @@ func TestPplUpdateClockInStatus(t *testing.T) {
 	pplExpect(t, call("1%20OR%201=1", ok, pplAs(o.mgr)), http.StatusNotFound, "")
 	pplExpect(t, call(attA.ID, `{}`, pplAs(o.mgr)), http.StatusBadRequest, "")
 	pplExpect(t, call(attA.ID, ok, pplGhost), http.StatusUnauthorized, "")
-	pplExpect(t, call(99999, ok, pplAs(o.mgr)), http.StatusNotFound, "Clock-in record not found")
-	pplExpect(t, call(orphan.ID, ok, pplAs(o.super)), http.StatusNotFound, "Clock-in record not found")
-	pplExpect(t, call(attB.ID, ok, pplAs(o.mgr)), http.StatusForbidden, "di luar kantor Anda")
-	pplExpect(t, call(done.ID, ok, pplAs(o.mgr)), http.StatusBadRequest, "Only pending")
+	pplExpect(t, call(99999, ok, pplAs(o.mgr)), http.StatusNotFound, "Data absen masuk tidak ditemukan")
+	pplExpect(t, call(orphan.ID, ok, pplAs(o.super)), http.StatusNotFound, "Data absen masuk tidak ditemukan")
+	pplExpect(t, call(attB.ID, ok, pplAs(o.mgr)), http.StatusForbidden, "di kantor Anda")
+	pplExpect(t, call(done.ID, ok, pplAs(o.mgr)), http.StatusBadRequest, "Absen masuk ini sudah diputuskan")
 
 	pplExpect(t, call(attA.ID, ok, pplAs(o.mgr)), http.StatusOK, "")
 	var got models.Attendance
@@ -200,7 +200,7 @@ func TestPplUpdateClockInStatus(t *testing.T) {
 	}
 
 	pplFailTable(t, db, "update", "attendances")
-	pplExpect(t, call(attB.ID, ok, pplAs(o.super)), http.StatusInternalServerError, "Failed to update clock-in status")
+	pplExpect(t, call(attB.ID, ok, pplAs(o.super)), http.StatusInternalServerError, "Keputusan absen masuk belum tersimpan")
 }
 
 func TestPplGetAllEmployees(t *testing.T) {
@@ -233,7 +233,7 @@ func TestPplGetAllEmployees(t *testing.T) {
 
 	pplFailIf(t, db, "query", pplListQuery("users"))
 	for _, as := range []asUser{pplAs(o.super), pplAs(o.mgr)} {
-		pplExpect(t, callHandler(t, GetAllEmployees, http.MethodGet, "/x", "/x", "", as), http.StatusInternalServerError, "Failed to fetch employees")
+		pplExpect(t, callHandler(t, GetAllEmployees, http.MethodGet, "/x", "/x", "", as), http.StatusInternalServerError, "Data karyawan tidak bisa dimuat")
 	}
 }
 
@@ -255,11 +255,11 @@ func TestPplCreateEmployee(t *testing.T) {
 	}
 
 	pplExpect(t, call(`{"username":"x","password":"123","role":"employee"}`, pplAs(o.mgr)), http.StatusBadRequest, "")
-	pplExpect(t, call(body("emp_a", "employee", nil), pplAs(o.mgr)), http.StatusConflict, "Username already exists")
+	pplExpect(t, call(body("emp_a", "employee", nil), pplAs(o.mgr)), http.StatusConflict, "Username ini sudah dipakai")
 	pplExpect(t, call(body("n1", "employee", nil), pplGhost), http.StatusUnauthorized, "")
 	pplExpect(t, call(body("n1", "manager", nil), pplAs(o.mgr)), http.StatusForbidden, "Hanya super admin")
 	pplExpect(t, call(body("n1", "employee", &inactive.ID), pplAs(o.super)), http.StatusBadRequest, "Kantor tidak ditemukan")
-	pplExpect(t, call(body("n1", "employee", &o.officeB.ID), pplAs(o.mgr)), http.StatusForbidden, "tidak di-assign ke Anda")
+	pplExpect(t, call(body("n1", "employee", &o.officeB.ID), pplAs(o.mgr)), http.StatusForbidden, "di kantor yang Anda kelola")
 
 	check := func(w *httptest.ResponseRecorder, wantRole string, wantOffice *uint) {
 		t.Helper()
@@ -286,10 +286,10 @@ func TestPplCreateEmployee(t *testing.T) {
 	check(call(body("n_none", "employee", nil), pplAs(o.super)), "employee", nil)
 
 	long := fmt.Sprintf(`{"username":"n_long","password":%q,"role":"employee"}`, strings.Repeat("p", 73))
-	pplExpect(t, call(long, pplAs(o.mgr)), http.StatusInternalServerError, "Failed to hash password")
+	pplExpect(t, call(long, pplAs(o.mgr)), http.StatusInternalServerError, "Karyawan belum tersimpan.")
 
 	pplFailTable(t, db, "create", "users")
-	pplExpect(t, call(body("n_fail", "employee", nil), pplAs(o.mgr)), http.StatusInternalServerError, "Failed to create employee")
+	pplExpect(t, call(body("n_fail", "employee", nil), pplAs(o.mgr)), http.StatusInternalServerError, "Karyawan belum tersimpan")
 }
 
 func TestPplUpdateEmployee(t *testing.T) {
@@ -308,16 +308,16 @@ func TestPplUpdateEmployee(t *testing.T) {
 	pplExpect(t, call("x", `{}`, pplAs(o.mgr)), http.StatusNotFound, "")
 	pplExpect(t, call(empA, `{"role":"boss"}`, pplAs(o.mgr)), http.StatusBadRequest, "")
 	pplExpect(t, call(empA, `{}`, pplGhost), http.StatusUnauthorized, "")
-	pplExpect(t, call(99999, `{}`, pplAs(o.mgr)), http.StatusNotFound, "Employee not found")
-	pplExpect(t, call(o.empB.ID, `{}`, pplAs(o.mgr)), http.StatusForbidden, "di luar kantor Anda")
-	pplExpect(t, call(otherMgr.ID, `{"password":"bajak123"}`, pplAs(o.mgr)), http.StatusForbidden, "akun manager lain")
-	pplExpect(t, call(empA, `{"username":"emp_b"}`, pplAs(o.mgr)), http.StatusConflict, "Username already exists")
+	pplExpect(t, call(99999, `{}`, pplAs(o.mgr)), http.StatusNotFound, "Karyawan tidak ditemukan")
+	pplExpect(t, call(o.empB.ID, `{}`, pplAs(o.mgr)), http.StatusForbidden, "di kantor Anda")
+	pplExpect(t, call(otherMgr.ID, `{"password":"bajak123"}`, pplAs(o.mgr)), http.StatusForbidden, "akun manajer lain")
+	pplExpect(t, call(empA, `{"username":"emp_b"}`, pplAs(o.mgr)), http.StatusConflict, "Username ini sudah dipakai")
 	pplExpect(t, call(empA, `{"password":"123"}`, pplAs(o.mgr)), http.StatusBadRequest, "minimal 6")
 	pplExpect(t, call(empA, fmt.Sprintf(`{"password":%q}`, strings.Repeat("p", 73)), pplAs(o.mgr)),
-		http.StatusInternalServerError, "Failed to hash password")
+		http.StatusInternalServerError, "Perubahan data karyawan belum tersimpan.")
 	pplExpect(t, call(empA, `{"role":"manager"}`, pplAs(o.mgr)), http.StatusForbidden, "mengubah peran")
 	pplExpect(t, call(empA, fmt.Sprintf(`{"office_id":%d}`, inactive.ID), pplAs(o.super)), http.StatusBadRequest, "Kantor tidak ditemukan")
-	pplExpect(t, call(empA, fmt.Sprintf(`{"office_id":%d}`, o.officeB.ID), pplAs(o.mgr)), http.StatusForbidden, "tidak di-assign")
+	pplExpect(t, call(empA, fmt.Sprintf(`{"office_id":%d}`, o.officeB.ID), pplAs(o.mgr)), http.StatusForbidden, "di kantor yang Anda kelola")
 
 	// A regular manager edits their own employee: name, login, password, and
 	// a move to another office they run. The same role is not a role change.
@@ -345,7 +345,7 @@ func TestPplUpdateEmployee(t *testing.T) {
 	}
 
 	pplFailTable(t, db, "update", "users")
-	pplExpect(t, call(o.empB.ID, `{"full_name":"Gagal"}`, pplAs(o.super)), http.StatusInternalServerError, "Failed to update employee")
+	pplExpect(t, call(o.empB.ID, `{"full_name":"Gagal"}`, pplAs(o.super)), http.StatusInternalServerError, "Perubahan data karyawan belum tersimpan")
 }
 
 // Demoting a super admin out of the manager role clears the flag, so promoting
@@ -405,7 +405,7 @@ func TestPplUpdateEmployeeSelfWithoutOffice(t *testing.T) {
 		t.Errorf("own name not updated: %q", u.FullName)
 	}
 	pplExpect(t, call(`{"role":"employee"}`), http.StatusForbidden, "Hanya super admin")
-	pplExpect(t, call(fmt.Sprintf(`{"office_id":%d}`, office.ID)), http.StatusForbidden, "tidak di-assign ke Anda")
+	pplExpect(t, call(fmt.Sprintf(`{"office_id":%d}`, office.ID)), http.StatusForbidden, "di kantor yang Anda kelola")
 }
 
 func TestPplDeleteEmployee(t *testing.T) {
@@ -416,9 +416,9 @@ func TestPplDeleteEmployee(t *testing.T) {
 	}
 	pplExpect(t, call("-1", pplAs(o.mgr)), http.StatusNotFound, "")
 	pplExpect(t, call(o.empA.ID, pplGhost), http.StatusUnauthorized, "")
-	pplExpect(t, call(99999, pplAs(o.mgr)), http.StatusNotFound, "Employee not found")
-	pplExpect(t, call(o.super.ID, pplAs(o.super)), http.StatusBadRequest, "Tidak dapat menghapus akun manager")
-	pplExpect(t, call(o.empB.ID, pplAs(o.mgr)), http.StatusForbidden, "di luar kantor Anda")
+	pplExpect(t, call(99999, pplAs(o.mgr)), http.StatusNotFound, "Karyawan tidak ditemukan")
+	pplExpect(t, call(o.super.ID, pplAs(o.super)), http.StatusBadRequest, "Akun manajer tidak bisa dihapus")
+	pplExpect(t, call(o.empB.ID, pplAs(o.mgr)), http.StatusForbidden, "di kantor Anda")
 
 	// Everything the user owns goes with them, in one transaction.
 	pplAttendance(t, db, o.empA.ID, pplToday(7, 0), "approved")
@@ -479,10 +479,10 @@ func TestPplDeleteEmployeeFailures(t *testing.T) {
 	steps := []struct {
 		table, msg string
 	}{
-		{"attendances", "Failed to delete employee attendance records"},
-		{"leave_requests", "Failed to delete employee leave requests"},
-		{"manager_offices", "Failed to delete employee office assignments"},
-		{"users", "Failed to delete employee"},
+		{"attendances", "riwayat absensinya tidak bisa dihapus"},
+		{"leave_requests", "riwayat cutinya tidak bisa dihapus"},
+		{"manager_offices", "penugasan kantornya tidak bisa dilepas"},
+		{"users", "Karyawan belum terhapus"},
 	}
 	for _, s := range steps {
 		t.Run(s.table, func(t *testing.T) {
@@ -505,7 +505,7 @@ func TestPplDeleteEmployeeFailures(t *testing.T) {
 		pplNoTx(t, db)
 		w := callHandler(t, DeleteEmployee, http.MethodDelete, "/employees/:id",
 			fmt.Sprintf("/employees/%d", o.empA.ID), "", pplAs(o.super))
-		pplExpect(t, w, http.StatusInternalServerError, "Failed to delete employee")
+		pplExpect(t, w, http.StatusInternalServerError, "Karyawan belum terhapus")
 	})
 }
 
@@ -595,6 +595,6 @@ func TestPplDailyAttendanceDashboard(t *testing.T) {
 	pplFailIf(t, db, "query", pplListQuery("users"))
 	for _, as := range []asUser{pplAs(o.super), pplAs(o.mgr)} {
 		pplExpect(t, callHandler(t, GetDailyAttendanceDashboard, http.MethodGet, "/x", "/x", "", as),
-			http.StatusInternalServerError, "Failed to fetch employees")
+			http.StatusInternalServerError, "Data karyawan tidak bisa dimuat")
 	}
 }

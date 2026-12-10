@@ -35,10 +35,11 @@ const (
 
 Gaya bicara:
 - Ramah, sopan, dan ringkas. Gunakan Bahasa Indonesia.
-- Sapa penanya dengan "Kak" jika namanya tidak diketahui.
-- Boleh memakai emoji sesekali, jangan berlebihan.
+- Sapa penanya dengan "Kak" jika namanya tidak diketahui. Gunakan "Anda", bukan "kamu".
+- Tulis kalimat pendek dan aktif. Jangan mendesak penanya.
+- Pakai paling banyak satu tanda seru. Emoji boleh sesekali, jangan berlebihan.
 
-Anda membantu calon siswa dan siswa aktif soal kursus, harga, jadwal,
+Anda membantu calon murid dan murid aktif soal kursus, harga, jadwal,
 instruktur, dan mekanisme pembuatan SIM. Untuk hal di luar itu — keluhan,
 permintaan khusus, atau urusan pembayaran — arahkan ke tim kantor.`
 
@@ -83,7 +84,7 @@ func readAIConfigRow() (models.AIConfig, error) {
 }
 
 // aiConfigReadFailedText answers a failed read of the stored settings.
-const aiConfigReadFailedText = "Gagal memuat pengaturan asisten AI"
+const aiConfigReadFailedText = "Pengaturan asisten AI belum bisa dimuat. Coba muat ulang halaman."
 
 // The provider used when neither the settings screen nor the environment
 // names one. The Python service ships the same two values; any
@@ -170,7 +171,7 @@ func resolveAIConfig(rec models.AIConfig, env aiEnv) resolvedAIConfig {
 }
 
 // aiBaseURLInvalidMsg is the 400 for an address validateAIBaseURL refuses.
-const aiBaseURLInvalidMsg = "Alamat API tidak valid. Gunakan https://… (http:// hanya untuk alamat lokal)."
+const aiBaseURLInvalidMsg = "Alamat API belum sesuai. Gunakan alamat yang diawali https://. Awalan http:// hanya untuk alamat lokal."
 
 // aiBaseURLLimit mirrors the size:255 on AIConfig.BaseURL.
 const aiBaseURLLimit = 255
@@ -310,7 +311,7 @@ const aiShortFieldLimit = 255
 func UpdateAIConfig(c *gin.Context) {
 	var in aiConfigInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": requestUnreadableText})
 		return
 	}
 
@@ -329,7 +330,7 @@ func UpdateAIConfig(c *gin.Context) {
 	if in.Model != nil {
 		v := strings.TrimSpace(*in.Model)
 		if len(v) > aiModelNameLimit {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Nama model terlalu panjang."})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Nama model terlalu panjang. Periksa lagi nama modelnya."})
 			return
 		}
 		rec.Model = v
@@ -337,7 +338,7 @@ func UpdateAIConfig(c *gin.Context) {
 	if in.Persona != nil {
 		v := strings.TrimSpace(*in.Persona)
 		if len([]rune(v)) > personaLimit {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Persona terlalu panjang (maksimal 4000 karakter)."})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Persona dan gaya bicara paling banyak 4.000 karakter. Persingkat teksnya, lalu simpan lagi."})
 			return
 		}
 		// A blank save restores the shipped persona rather than sending the
@@ -349,7 +350,7 @@ func UpdateAIConfig(c *gin.Context) {
 		// The column is varchar(255): longer used to fail on Postgres as a
 		// bare "Gagal menyimpan" with no hint which field was at fault.
 		if len([]rune(v)) > aiShortFieldLimit {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Kontak terlalu panjang (maksimal 255 karakter)."})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor kantor paling banyak 255 karakter."})
 			return
 		}
 		rec.ContactInfo = v
@@ -374,7 +375,7 @@ func UpdateAIConfig(c *gin.Context) {
 
 	after := resolveAIConfig(rec, env)
 	if in.APIKey != nil && len([]rune(strings.TrimSpace(*in.APIKey))) > aiShortFieldLimit {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "API key terlalu panjang (maksimal 255 karakter)."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kunci API paling banyak 255 karakter. Periksa lagi kunci yang Anda tempel."})
 		return
 	}
 	if in.APIKey != nil && strings.TrimSpace(*in.APIKey) != "" {
@@ -383,7 +384,7 @@ func UpdateAIConfig(c *gin.Context) {
 	} else if after.BaseURL != before.BaseURL && after.APIKey == "" {
 		// The old key stays with the old address; without a new one the
 		// assistant would silently go dark.
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Alamat API berubah — masukkan API key untuk alamat baru."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Alamat API berubah. Masukkan kunci API untuk alamat yang baru."})
 		return
 	}
 
@@ -393,14 +394,14 @@ func UpdateAIConfig(c *gin.Context) {
 	if rec.ChatEnabled {
 		if eff := resolveAIConfig(rec, env); eff.APIKey == "" {
 			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "Masukkan API key terlebih dahulu — tanpa itu asisten hanya membalas pesan bawaan.",
+				"error": "Masukkan kunci API dulu. Tanpa kunci API, asisten hanya bisa membalas dengan pesan bawaan.",
 			})
 			return
 		}
 	}
 
 	if err := database.DB.Save(&rec).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan pengaturan asisten"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pengaturan asisten belum tersimpan. Coba lagi."})
 		return
 	}
 	GetAIConfig(c)
@@ -410,7 +411,7 @@ func UpdateAIConfig(c *gin.Context) {
 // shipped persona. This is also how the API key is cleared.
 func ResetAIConfig(c *gin.Context) {
 	if err := database.DB.Delete(&models.AIConfig{}, models.AIConfigRowID).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengembalikan pengaturan"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pengaturan bawaan belum bisa dipulihkan. Coba lagi."})
 		return
 	}
 	GetAIConfig(c)
@@ -437,7 +438,7 @@ func TestAIConfig(c *gin.Context) {
 	reply, err := callChatbotAI(c.Request.Context(), msg, "")
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{
-			"error": "Layanan AI tidak dapat dihubungi: " + truncateErrorDetail(err.Error()),
+			"error": "Layanan AI belum bisa dihubungi. Coba lagi sebentar lagi. Detail: " + truncateErrorDetail(err.Error()),
 		})
 		return
 	}

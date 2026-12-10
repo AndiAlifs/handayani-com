@@ -69,7 +69,7 @@ export class NotifikasiComponent implements OnInit {
       },
       error: () => {
         this.loading.set(false);
-        this.error.set('Gagal memuat daftar notifikasi. Muat ulang halaman untuk mencoba lagi.');
+        this.error.set('Daftar notifikasi tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
       },
     });
   }
@@ -77,7 +77,7 @@ export class NotifikasiComponent implements OnInit {
   audienceLabel(a: string): string {
     switch (a) {
       case 'instructor': return 'Instruktur';
-      case 'lead': return 'Calon Murid';
+      case 'lead': return 'Calon murid';
       default: return 'Murid';
     }
   }
@@ -144,8 +144,19 @@ export class NotifikasiComponent implements OnInit {
 
   /** Toggling is saved immediately — a switch that needs a separate Save is a
    *  switch people leave in the wrong position. */
-  toggle(item: NotificationSetting) {
-    this.persist(item, { enabled: !item.enabled });
+  /**
+   * `box` is the switch itself. The browser flips it on click, and
+   * [checked] only re-renders when item.enabled changes — so a click that is
+   * refused or a save that fails left the switch showing a state the server
+   * never stored. It is put back here, as Asisten AI and Batas Kirim do.
+   */
+  toggle(item: NotificationSetting, box?: HTMLInputElement) {
+    const restore = () => { if (box) box.checked = item.enabled; };
+    if (this.saving()) {
+      restore();
+      return;
+    }
+    this.persist(item, { enabled: !item.enabled }, undefined, restore);
   }
 
   saveDraft(item: NotificationSetting) {
@@ -168,6 +179,7 @@ export class NotifikasiComponent implements OnInit {
     item: NotificationSetting,
     patch: { enabled?: boolean; templateText?: string; leadTimeMinutes?: number },
     done?: () => void,
+    failed?: () => void,
   ) {
     if (this.saving()) return;
     this.saving.set(item.type);
@@ -187,7 +199,8 @@ export class NotifikasiComponent implements OnInit {
       },
       error: (e) => {
         this.saving.set(null);
-        this.error.set(e?.error?.error || 'Gagal menyimpan notifikasi.');
+        this.error.set(e?.error?.error || 'Perubahan notifikasi belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
+        failed?.();
       },
     });
   }

@@ -5,12 +5,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"handayani-core/database"
 	"handayani-core/models"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -86,5 +88,55 @@ func TestFirstAndDeleteByIDParam(t *testing.T) {
 	db.Model(&models.WhatsAppOptOut{}).Count(&n)
 	if n != 1 {
 		t.Errorf("deleteByIDParam(1) left %d rows, want 1", n)
+	}
+}
+
+// bindErrorText never passes Gin's English through: a failed binding rule
+// names the field in Indonesian, anything else reads as an unreadable body.
+func TestBindErrorText(t *testing.T) {
+	type form struct {
+		Username     string `json:"username" binding:"required"`
+		Password     string `json:"password" binding:"omitempty,min=6"`
+		InstructorID uint   `json:"instructor_id" binding:"omitempty"`
+		DaysOfWeek   []int  `json:"days_of_week" binding:"omitempty,min=1"`
+		Role         string `json:"role" binding:"omitempty,oneof=employee manager"`
+		Other        string `json:"other" binding:"omitempty,email"`
+	}
+	type picker struct {
+		InstructorID uint `json:"instructor_id" binding:"required"`
+	}
+	bind := func(dst interface{}, body string) error {
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = req
+		return c.ShouldBindWith(dst, binding.JSON)
+	}
+	cases := []struct {
+		name string
+		dst  interface{}
+		body string
+		want string
+	}{
+		{"required text", &form{}, `{}`, "Nama pengguna wajib diisi."},
+		{"required pick", &picker{}, `{}`, "Pilih instruktur terlebih dahulu."},
+		{"string min", &form{}, `{"username":"a","password":"123"}`, "Kata sandi minimal 6 karakter."},
+		{"slice min", &form{}, `{"username":"a","days_of_week":[]}`, "Pilih minimal 1 hari."},
+		{"oneof", &form{}, `{"username":"a","role":"boss"}`, "Peran belum sesuai. Pilih salah satu pilihan yang tersedia."},
+		{"unlabelled field", &form{}, `{"username":"a","other":"x"}`, formIncompleteText},
+		{"not json", &form{}, `nope`, requestUnreadableText},
+		{"wrong type", &form{}, `{"username":5}`, requestUnreadableText},
+		{"empty body", &form{}, ``, requestUnreadableText},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := bind(tc.dst, tc.body)
+			if err == nil {
+				t.Fatal("bound without an error")
+			}
+			if got := bindErrorText(err); got != tc.want {
+				t.Fatalf("got %q, want %q (from %v)", got, tc.want, err)
+			}
+		})
 	}
 }

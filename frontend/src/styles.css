@@ -771,6 +771,9 @@ img {
   width: 100%;
   max-width: 600px;
   max-height: 90vh;
+  /* Mobile browsers size vh with their toolbar hidden, which put a tall
+     form's buttons under it; dvh follows the visible viewport. */
+  max-height: 90dvh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

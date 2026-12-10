@@ -38,7 +38,7 @@ func TestPass20ArchivedStudentsGetNoReminderAndLeaveTheSchedule(t *testing.T) {
 	msgEnable(t, db, NotifyDailySchedule, 6*60, "{jumlah_murid}\n{jadwal}")
 	sendDailySchedules(day.Add(6 * time.Hour))
 	rows = msgLogs(t, db)
-	if len(rows) != 2 || rows[1].Content != "1\n• 11:00–23:59 Ani" {
+	if len(rows) != 2 || rows[1].Content != "1\n• 11.00–23.59 Ani" {
 		t.Fatalf("daily schedule = %q, want the active student's lesson only", rows[len(rows)-1].Content)
 	}
 }

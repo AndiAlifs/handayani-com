@@ -213,7 +213,7 @@ func TestValidateAIBaseURL(t *testing.T) {
 			t.Errorf("%q: msg = %q, want the invalid-URL copy", in, msg)
 		}
 	}
-	if aiBaseURLInvalidMsg != "Alamat API tidak valid. Gunakan https://… (http:// hanya untuk alamat lokal)." {
+	if aiBaseURLInvalidMsg != "Alamat API belum sesuai. Gunakan alamat yang diawali https://. Awalan http:// hanya untuk alamat lokal." {
 		t.Errorf("invalid-URL copy changed: %q", aiBaseURLInvalidMsg)
 	}
 }
@@ -379,7 +379,7 @@ func TestUpdateAIConfigNewBaseURLNeedsAKey(t *testing.T) {
 	db.Create(&models.AIConfig{ID: models.AIConfigRowID, APIKey: "k", APIKeyBaseURL: DefaultAIBaseURL})
 
 	code, got := aiPut(t, `{"baseUrl":"https://api.groq.com/openai/v1"}`)
-	if code != http.StatusBadRequest || got["error"] != "Alamat API berubah — masukkan API key untuk alamat baru." {
+	if code != http.StatusBadRequest || got["error"] != "Alamat API berubah. Masukkan kunci API untuk alamat yang baru." {
 		t.Fatalf("no key for the new address: got %d %v", code, got)
 	}
 	if rec := aiRow(t); rec.BaseURL != "" || rec.APIKey != "k" || rec.APIKeyBaseURL != DefaultAIBaseURL {
@@ -437,7 +437,7 @@ func TestUpdateAIConfigRejectsBadBaseURL(t *testing.T) {
 	newTestDB(t)
 	clearAIEnv(t)
 	code, got := aiPut(t, `{"baseUrl":"http://example.com/v1"}`)
-	if code != http.StatusBadRequest || got["error"] != "Alamat API tidak valid. Gunakan https://… (http:// hanya untuk alamat lokal)." {
+	if code != http.StatusBadRequest || got["error"] != "Alamat API belum sesuai. Gunakan alamat yang diawali https://. Awalan http:// hanya untuk alamat lokal." {
 		t.Fatalf("got %d %v", code, got)
 	}
 }
@@ -446,7 +446,7 @@ func TestUpdateAIConfigModelLimit(t *testing.T) {
 	newTestDB(t)
 	clearAIEnv(t)
 	code, got := aiPut(t, `{"model":"`+strings.Repeat("m", 129)+`"}`)
-	if code != http.StatusBadRequest || got["error"] != "Nama model terlalu panjang." {
+	if code != http.StatusBadRequest || got["error"] != "Nama model terlalu panjang. Periksa lagi nama modelnya." {
 		t.Fatalf("129 characters: got %d %v", code, got)
 	}
 	code, got = aiPut(t, `{"model":"`+strings.Repeat("m", 128)+`"}`)
@@ -475,11 +475,11 @@ func TestUpdateAIConfigShortFieldLimits(t *testing.T) {
 	newTestDB(t)
 	clearAIEnv(t)
 	code, got := aiPut(t, `{"contactInfo":"`+strings.Repeat("0", 256)+`"}`)
-	if code != http.StatusBadRequest || got["error"] != "Kontak terlalu panjang (maksimal 255 karakter)." {
+	if code != http.StatusBadRequest || got["error"] != "Nomor kantor paling banyak 255 karakter." {
 		t.Fatalf("256-character contact: got %d %v", code, got)
 	}
 	code, got = aiPut(t, `{"apiKey":"`+strings.Repeat("k", 256)+`"}`)
-	if code != http.StatusBadRequest || got["error"] != "API key terlalu panjang (maksimal 255 karakter)." {
+	if code != http.StatusBadRequest || got["error"] != "Kunci API paling banyak 255 karakter. Periksa lagi kunci yang Anda tempel." {
 		t.Fatalf("256-character key: got %d %v", code, got)
 	}
 	if code, got := aiPut(t, `{"contactInfo":"`+strings.Repeat("0", 255)+`","apiKey":"`+strings.Repeat("k", 255)+`"}`); code != http.StatusOK {

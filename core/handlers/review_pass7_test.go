@@ -100,7 +100,7 @@ func TestPass7ClockOutOnlyOnce(t *testing.T) {
 		tx.Exec("UPDATE attendances SET clock_out_time = ? WHERE id = ?", first, att.ID)
 	})
 	pplExpect(t, callHandler(t, ClockOut, http.MethodPost, "/c", "/c", `{}`, pplAs(u)),
-		http.StatusBadRequest, "sudah melakukan clock-out")
+		http.StatusBadRequest, "sudah absen pulang")
 	var got models.Attendance
 	db.First(&got, att.ID)
 	if got.ClockOutTime == nil || !got.ClockOutTime.Equal(first) {
@@ -142,7 +142,7 @@ func TestPass7CrmInputIsCleaned(t *testing.T) {
 		`{"name":"` + strings.Repeat("a", 129) + `"}`:                                   "Nama terlalu panjang",
 		`{"name":"A","phone":"` + strings.Repeat("1", 40) + `"}`:                        "Nomor telepon terlalu panjang",
 		`{"name":"A","courseName":"` + strings.Repeat("k", maxCourseNameRunes+1) + `"}`: "Nama kursus terlalu panjang",
-		`{"name":"A","status":"student"}`:                                               "Status tidak valid",
+		`{"name":"A","status":"student"}`:                                               "Status tidak dikenal. Pilih status yang tersedia.",
 		`{"name":"A","progressScore":101}`:                                              "Progres harus",
 		`{"name":"A","progressScore":-1}`:                                               "Progres harus",
 	} {
@@ -218,9 +218,9 @@ func TestPass7InstructorFieldLengths(t *testing.T) {
 	db := newTestDB(t)
 	o := pplSeedInsOrg(t, db)
 	for body, want := range map[string]string{
-		`{"name":"A","username":"a1","password":"rahasia","whatsapp":"` + strings.Repeat("8", 25) + `"}`: "WhatsApp terlalu panjang",
-		`{"name":"A","username":"a2","password":"rahasia","gender":"` + strings.Repeat("g", 17) + `"}`:   "tidak valid",
-		`{"name":"A","username":"a3","password":"rahasia","vehicle":"` + strings.Repeat("v", 65) + `"}`:  "kendaraan terlalu panjang",
+		`{"name":"A","username":"a1","password":"rahasia","whatsapp":"` + strings.Repeat("8", 25) + `"}`: "WhatsApp paling banyak 24 karakter",
+		`{"name":"A","username":"a2","password":"rahasia","gender":"` + strings.Repeat("g", 17) + `"}`:   "tidak dikenal",
+		`{"name":"A","username":"a3","password":"rahasia","vehicle":"` + strings.Repeat("v", 65) + `"}`:  "kendaraan paling banyak",
 	} {
 		pplExpect(t, pplCreateIns(t, body, pplAs(o.mgr)), http.StatusBadRequest, want)
 	}

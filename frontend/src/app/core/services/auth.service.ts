@@ -98,11 +98,16 @@ export class AuthService {
   isAdmin(): boolean { return this.isManager(); }
   /**
    * The first dashboard screen for the signed-in role. Overview is a manager /
-   * instructor screen, absent from an employee's sidebar, so employees start
-   * on their own attendance instead.
+   * instructor screen, absent from an employee's sidebar, so everyone else
+   * starts on their own attendance, which every signed-in role may open.
+   *
+   * Allow-listed, not "employee goes elsewhere": the overview's roleGuard
+   * bounces to this route, so any role it refuses (an older build cached
+   * 'admin') must never be sent back to '/dashboard', or the guard loops.
    */
   homeRoute(): string {
-    return this.currentUser()?.role === 'employee' ? '/dashboard/absensi' : '/dashboard';
+    const role = this.currentUser()?.role;
+    return role === 'manager' || role === 'instructor' ? '/dashboard' : '/dashboard/absensi';
   }
 
   hasRole(roles: UserRole[]): boolean {

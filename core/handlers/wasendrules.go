@@ -217,9 +217,9 @@ func validateSendPolicy(p models.WhatsAppSendPolicy) string {
 	case p.MaxPerMinute < 1 || p.MaxPerMinute > maxPerMinuteCeiling:
 		return "Batas per menit harus antara 1 dan 60."
 	case p.MaxPerHour < 1 || p.MaxPerHour > maxPerHourCeiling:
-		return "Batas per jam harus antara 1 dan 2000."
+		return "Batas per jam harus antara 1 dan 2.000."
 	case p.MaxPerDay < 1 || p.MaxPerDay > maxPerDayCeiling:
-		return "Batas per hari harus antara 1 dan 20000."
+		return "Batas per hari harus antara 1 dan 20.000."
 	case p.MinGapSeconds < 0 || p.MinGapSeconds > maxGapSecondsCeiling:
 		return "Jeda minimum harus antara 0 dan 600 detik."
 	case p.JitterSeconds < 0 || p.JitterSeconds > maxGapSecondsCeiling:
@@ -227,9 +227,9 @@ func validateSendPolicy(p models.WhatsAppSendPolicy) string {
 	case p.MaxPerContactPerDay < 1 || p.MaxPerContactPerDay > maxPerContactCeiling:
 		return "Batas per kontak per hari harus antara 1 dan 100."
 	case p.QuietStartMinutes < 0 || p.QuietStartMinutes >= minutesInDay:
-		return "Jam mulai senyap tidak valid."
+		return "Jam mulai senyap tidak terbaca. Pilih jamnya lagi."
 	case p.QuietEndMinutes < 0 || p.QuietEndMinutes >= minutesInDay:
-		return "Jam selesai senyap tidak valid."
+		return "Jam selesai senyap tidak terbaca. Pilih jamnya lagi."
 	}
 	return ""
 }

@@ -72,12 +72,12 @@ type AdminBulkCreateLearningPlanInput struct {
 func AdminCreateStudent(c *gin.Context) {
 	var input AdminCreateStudentInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	if input.Gender != "male" && input.Gender != "female" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Gender harus 'male' atau 'female'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih jenis kelamin: laki-laki atau perempuan."})
 		return
 	}
 
@@ -105,7 +105,7 @@ func AdminCreateStudent(c *gin.Context) {
 
 	var instructor models.User
 	if err := database.DB.Where("id = ? AND role = ?", input.InstructorID, "instructor").First(&instructor).Error; err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan. Muat ulang halaman, lalu pilih instruktur lagi."})
 		return
 	}
 
@@ -129,25 +129,25 @@ func AdminCreateStudent(c *gin.Context) {
 	if input.InitialScheduleDate != "" {
 		d, err := parseLessonDate(input.InitialScheduleDate)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Format initial_schedule_date harus YYYY-MM-DD"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal jadwal pertama tidak terbaca. Pilih tanggalnya lagi."})
 			return
 		}
 		if _, err := time.Parse("15:04", start); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Format initial_start_time harus HH:MM"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam mulai jadwal pertama tidak terbaca. Pilih jamnya lagi."})
 			return
 		}
 		if _, err := time.Parse("15:04", end); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Format initial_end_time harus HH:MM"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai jadwal pertama tidak terbaca. Pilih jamnya lagi."})
 			return
 		}
 		if planDurationHours(start, end) <= 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai jadwal pertama harus setelah jam mulai"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai jadwal pertama harus setelah jam mulainya."})
 			return
 		}
 		// A new student has their whole quota free, in their course's unit.
 		if cost := PlanCommitmentFor(QuotaUnitFor(student), start, end); cost > student.TotalQuotaHours+1e-9 {
 			c.JSON(http.StatusConflict, gin.H{
-				"error":           "Kuota murid tidak cukup untuk jadwal pertama ini",
+				"error":           "Kuota murid tidak cukup untuk jadwal pertama ini. Perpendek jadwalnya atau tambah kuota murid.",
 				"available_hours": student.TotalQuotaHours,
 				"requested_hours": cost,
 			})
@@ -157,7 +157,7 @@ func AdminCreateStudent(c *gin.Context) {
 	}
 
 	if err := AssignStudentTokens(&student); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat token murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Murid belum tersimpan karena kode QR-nya tidak bisa dibuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -184,7 +184,7 @@ func AdminCreateStudent(c *gin.Context) {
 			Status:        "planned",
 		}).Error
 	}); err != nil {
-		respondBookingFailure(c, err, "Gagal membuat data murid")
+		respondBookingFailure(c, err, "Murid belum tersimpan. Coba lagi sebentar lagi.")
 		return
 	}
 
@@ -196,7 +196,7 @@ func AdminCreateStudent(c *gin.Context) {
 	}
 
 	database.DB.Preload("Instructor").First(&student, student.ID)
-	c.JSON(http.StatusCreated, gin.H{"message": "Murid berhasil dibuat", "data": student})
+	c.JSON(http.StatusCreated, gin.H{"message": "Murid sudah ditambahkan.", "data": student})
 }
 
 func AdminGetStudents(c *gin.Context) {
@@ -225,7 +225,7 @@ func AdminGetStudents(c *gin.Context) {
 
 	var students []models.Student
 	if err := query.Order("created_at DESC").Find(&students).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data murid tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -240,13 +240,13 @@ func AdminUpdateStudent(c *gin.Context) {
 
 	var input AdminUpdateStudentInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	var student models.Student
 	if err := database.DB.First(&student, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -276,7 +276,7 @@ func AdminUpdateStudent(c *gin.Context) {
 	if input.InstructorID != 0 {
 		var instructor models.User
 		if err := database.DB.Where("id = ? AND role = ?", input.InstructorID, "instructor").First(&instructor).Error; err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan. Muat ulang halaman, lalu pilih instruktur lagi."})
 			return
 		}
 		if input.InstructorID != student.InstructorID {
@@ -311,9 +311,9 @@ func AdminUpdateStudent(c *gin.Context) {
 		// whole category. Same rule here, same exemption for archived students.
 		if student.IsActive && QuotaUnitFor(student) != before {
 			c.JSON(http.StatusConflict, gin.H{
-				"error": "Kursus baru memakai satuan kuota yang berbeda (jam / pertemuan), jadi sisa kuota " +
-					"murid ini akan terbaca salah. Nonaktifkan murid dulu, ubah kursusnya, lalu aktifkan " +
-					"kembali dengan sisa kuota dalam satuan kursus yang baru.",
+				"error": "Kursus baru memakai satuan kuota yang berbeda (jam atau pertemuan), jadi sisa kuota " +
+					"murid ini akan terbaca salah. Nonaktifkan murid dulu, lalu ubah kursusnya. Setelah itu, " +
+					"pilih Aktifkan dan isi sisa kuota dalam satuan kursus yang baru.",
 			})
 			return
 		}
@@ -350,12 +350,12 @@ func AdminUpdateStudent(c *gin.Context) {
 		}
 		return tx.Model(&models.Student{}).Where("id = ?", student.ID).Updates(updates).Error
 	}); err != nil {
-		respondBookingFailure(c, err, "Gagal memperbarui data murid")
+		respondBookingFailure(c, err, "Perubahan data murid belum tersimpan. Coba lagi sebentar lagi.")
 		return
 	}
 
 	database.DB.Preload("Instructor").First(&student, student.ID)
-	c.JSON(http.StatusOK, gin.H{"message": "Data murid berhasil diperbarui", "data": student})
+	c.JSON(http.StatusOK, gin.H{"message": "Data murid sudah diperbarui.", "data": student})
 }
 
 // studentPhoneInvalidText is the refusal for a number no one can reach.
@@ -376,11 +376,11 @@ func studentPhone(raw string) (string, bool) {
 func respondIfCourseMissing(c *gin.Context, id uint) bool {
 	var n int64
 	if err := database.DB.Model(&models.Course{}).Where("id = ?", id).Count(&n).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa kursus"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kursus tidak bisa diperiksa saat ini. Coba lagi sebentar lagi."})
 		return false
 	}
 	if n == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan. Muat ulang halaman, lalu pilih kursus lagi."})
 		return false
 	}
 	return true
@@ -438,7 +438,7 @@ func moveStudentTx(c *gin.Context, tx *gorm.DB, studentID, from, to uint) error 
 		return err
 	}
 	if open {
-		c.JSON(http.StatusConflict, gin.H{"error": "Murid masih memiliki sesi aktif, selesaikan sesi terlebih dahulu"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Murid ini masih dalam sesi yang sedang berjalan. Selesaikan sesi itu dulu, lalu coba lagi."})
 		return errBookingRefused
 	}
 	if respondIfInstructorMoveClashes(c, tx, studentID, to) {
@@ -465,13 +465,13 @@ func AdminAdjustStudentQuota(c *gin.Context) {
 
 	var input AdjustQuotaInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	var student models.Student
 	if err := database.DB.First(&student, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -494,12 +494,12 @@ func AdminAdjustStudentQuota(c *gin.Context) {
 
 	if err := database.DB.Model(&models.Student{}).Where("id = ?", student.ID).
 		Updates(updates).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui kuota murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kuota murid belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	database.DB.First(&student, student.ID)
 
-	c.JSON(http.StatusOK, gin.H{"message": "Kuota murid berhasil diperbarui", "data": student})
+	c.JSON(http.StatusOK, gin.H{"message": "Kuota murid sudah diperbarui.", "data": student})
 }
 
 func AdminArchiveStudent(c *gin.Context) {
@@ -510,7 +510,7 @@ func AdminArchiveStudent(c *gin.Context) {
 
 	var student models.Student
 	if err := database.DB.First(&student, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -521,7 +521,7 @@ func AdminArchiveStudent(c *gin.Context) {
 	// balance is entered again in the course's current unit.
 	if !student.IsActive {
 		c.JSON(http.StatusConflict, gin.H{
-			"error": "Murid sudah nonaktif. Aktifkan kembali lewat penyesuaian sisa kuota.",
+			"error": "Murid ini sudah nonaktif. Untuk mengaktifkannya lagi, pilih Aktifkan lalu isi sisa kuotanya.",
 		})
 		return
 	}
@@ -530,12 +530,12 @@ func AdminArchiveStudent(c *gin.Context) {
 	// quota deduction made by a session closing in the meantime.
 	if err := database.DB.Model(&models.Student{}).Where("id = ?", student.ID).
 		Update("is_active", false).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengarsipkan murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Murid belum dinonaktifkan. Coba lagi sebentar lagi."})
 		return
 	}
 	student.IsActive = false
 
-	c.JSON(http.StatusOK, gin.H{"message": "Murid berhasil diarsipkan", "data": student})
+	c.JSON(http.StatusOK, gin.H{"message": "Murid sudah dinonaktifkan.", "data": student})
 }
 
 func AdminReassignStudent(c *gin.Context) {
@@ -546,19 +546,19 @@ func AdminReassignStudent(c *gin.Context) {
 
 	var input AdminReassignStudentInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	var instructor models.User
 	if err := database.DB.Where("id = ? AND role = ?", input.InstructorID, "instructor").First(&instructor).Error; err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan. Muat ulang halaman, lalu pilih instruktur lagi."})
 		return
 	}
 
 	var student models.Student
 	if err := database.DB.First(&student, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -572,13 +572,13 @@ func AdminReassignStudent(c *gin.Context) {
 			// made meanwhile.
 			return moveStudentTx(c, tx, student.ID, from, input.InstructorID)
 		}); err != nil {
-			respondBookingFailure(c, err, "Gagal memindahkan murid")
+			respondBookingFailure(c, err, "Murid belum dipindahkan. Coba lagi sebentar lagi.")
 			return
 		}
 	}
 
 	database.DB.Preload("Instructor").First(&student, student.ID)
-	c.JSON(http.StatusOK, gin.H{"message": "Murid berhasil dipindahkan ke instruktur baru", "data": student})
+	c.JSON(http.StatusOK, gin.H{"message": "Murid sudah dipindahkan ke instruktur baru.", "data": student})
 }
 
 func AdminGetStudentSessions(c *gin.Context) {
@@ -589,7 +589,7 @@ func AdminGetStudentSessions(c *gin.Context) {
 
 	var student models.Student
 	if err := database.DB.First(&student, studentID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -599,7 +599,7 @@ func AdminGetStudentSessions(c *gin.Context) {
 		Where("student_id = ?", studentID).
 		Order("check_in_time DESC").
 		Find(&sessions).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data sesi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Riwayat sesi tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -625,27 +625,27 @@ func AdminGetStudentSessions(c *gin.Context) {
 func AdminCreateLearningPlan(c *gin.Context) {
 	var input AdminCreateLearningPlanInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	var student models.Student
 	if err := database.DB.First(&student, input.StudentID).Error; err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	scheduledDate, err := parseLessonDate(input.ScheduledDate)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Format scheduled_date harus YYYY-MM-DD"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal jadwal tidak terbaca. Pilih tanggalnya lagi."})
 		return
 	}
 	if _, err := time.Parse("15:04", input.StartTime); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Format start_time harus HH:MM"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Jam mulai tidak terbaca. Pilih jamnya lagi."})
 		return
 	}
 	if _, err := time.Parse("15:04", input.EndTime); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Format end_time harus HH:MM"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai tidak terbaca. Pilih jamnya lagi."})
 		return
 	}
 
@@ -654,7 +654,7 @@ func AdminCreateLearningPlan(c *gin.Context) {
 		status = "planned"
 	}
 	if status != "planned" && status != "completed" && status != "cancelled" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Status tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Status jadwal tidak dikenal. Pilih status yang tersedia."})
 		return
 	}
 
@@ -710,7 +710,7 @@ func AdminCreateLearningPlan(c *gin.Context) {
 		// excludes lessons on the calendar, not against remaining_quota_hours.
 		available, err := availableQuotaHoursIn(tx, student)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Sisa kuota murid tidak bisa dihitung saat ini. Coba lagi sebentar lagi."})
 			return errBookingRefused
 		}
 		// availableQuotaHoursIn answers in the student's quota unit, so the
@@ -720,7 +720,7 @@ func AdminCreateLearningPlan(c *gin.Context) {
 		cost := PlanCommitmentFor(QuotaUnitIn(tx, student), input.StartTime, input.EndTime)
 		if cost > available {
 			c.JSON(http.StatusConflict, gin.H{
-				"error":           "Kuota murid tidak cukup untuk jadwal ini",
+				"error":           "Kuota murid tidak cukup untuk jadwal ini. Perpendek jadwalnya atau tambah kuota murid.",
 				"available_hours": available,
 				"requested_hours": cost,
 			})
@@ -731,12 +731,12 @@ func AdminCreateLearningPlan(c *gin.Context) {
 		}
 		return tx.Create(&plan).Error
 	}); err != nil {
-		respondBookingFailure(c, err, "Gagal membuat jadwal belajar")
+		respondBookingFailure(c, err, "Jadwal belajar belum tersimpan. Coba lagi sebentar lagi.")
 		return
 	}
 
 	database.DB.Preload("Student").First(&plan, plan.ID)
-	c.JSON(http.StatusCreated, gin.H{"message": "Jadwal belajar berhasil dibuat", "data": plan})
+	c.JSON(http.StatusCreated, gin.H{"message": "Jadwal belajar sudah dibuat.", "data": plan})
 }
 
 func AdminGetLearningPlans(c *gin.Context) {
@@ -767,7 +767,7 @@ func AdminGetLearningPlans(c *gin.Context) {
 
 	var plans []models.LearningPlan
 	if err := query.Order("scheduled_date ASC").Order("start_time ASC").Find(&plans).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil jadwal belajar"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Jadwal belajar tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -782,13 +782,13 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 
 	var found models.LearningPlan
 	if err := database.DB.First(&found, planID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	var input UpdateLearningPlanInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -797,25 +797,25 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 	if input.ScheduledDate != "" {
 		d, err := parseLessonDate(input.ScheduledDate)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Format scheduled_date harus YYYY-MM-DD"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal jadwal tidak terbaca. Pilih tanggalnya lagi."})
 			return
 		}
 		newDate = &d
 	}
 	if input.StartTime != "" {
 		if _, err := time.Parse("15:04", input.StartTime); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Format start_time harus HH:MM"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam mulai tidak terbaca. Pilih jamnya lagi."})
 			return
 		}
 	}
 	if input.EndTime != "" {
 		if _, err := time.Parse("15:04", input.EndTime); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Format end_time harus HH:MM"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai tidak terbaca. Pilih jamnya lagi."})
 			return
 		}
 	}
 	if input.Status != "" && input.Status != "planned" && input.Status != "completed" && input.Status != "cancelled" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Status tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Status jadwal tidak dikenal. Pilih status yang tersedia."})
 		return
 	}
 
@@ -831,7 +831,7 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 	// current instructor's lock.
 	var owner models.Student
 	if err := database.DB.Select("id", "instructor_id").First(&owner, found.StudentID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -842,11 +842,11 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 		// reminder sent, a move to another instructor — and writing it back
 		// would undo whichever happened meanwhile.
 		if err := tx.First(&plan, found.ID).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 			return errBookingRefused
 		}
 		if plan.InstructorID != found.InstructorID {
-			c.JSON(http.StatusConflict, gin.H{"error": "Jadwal ini baru saja dipindah ke instruktur lain. Muat ulang halaman lalu coba lagi."})
+			c.JSON(http.StatusConflict, gin.H{"error": "Jadwal ini baru saja dipindah ke instruktur lain. Muat ulang halaman, lalu coba lagi."})
 			return errBookingRefused
 		}
 		// What the lesson reserved before this edit, freed again in the
@@ -878,7 +878,7 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 		if reserves(plan) {
 			var student models.Student
 			if err := tx.First(&student, plan.StudentID).Error; err != nil {
-				c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+				c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 				return errBookingRefused
 			}
 			if !student.IsActive {
@@ -897,7 +897,7 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 			unit := QuotaUnitIn(tx, student)
 			available, err := availableQuotaHoursIn(tx, student)
 			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Sisa kuota murid tidak bisa dihitung saat ini. Coba lagi sebentar lagi."})
 				return errBookingRefused
 			}
 			freed := 0.0
@@ -907,7 +907,7 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 			cost := PlanCommitmentFor(unit, plan.StartTime, plan.EndTime)
 			if cost > available+freed+1e-9 {
 				c.JSON(http.StatusConflict, gin.H{
-					"error":           "Kuota murid tidak cukup untuk jadwal ini",
+					"error":           "Kuota murid tidak cukup untuk jadwal ini. Perpendek jadwalnya atau tambah kuota murid.",
 					"available_hours": roundTo2(available + freed),
 					"requested_hours": cost,
 				})
@@ -938,12 +938,12 @@ func AdminUpdateLearningPlan(c *gin.Context) {
 		}
 		return tx.Model(&models.LearningPlan{}).Where("id = ?", plan.ID).Updates(updates).Error
 	}); err != nil {
-		respondBookingFailure(c, err, "Gagal memperbarui jadwal")
+		respondBookingFailure(c, err, "Perubahan jadwal belum tersimpan. Coba lagi sebentar lagi.")
 		return
 	}
 
 	database.DB.Preload("Student").First(&plan, plan.ID)
-	c.JSON(http.StatusOK, gin.H{"message": "Jadwal berhasil diperbarui", "data": plan})
+	c.JSON(http.StatusOK, gin.H{"message": "Jadwal sudah diperbarui.", "data": plan})
 }
 
 func AdminDeleteLearningPlan(c *gin.Context) {
@@ -954,28 +954,28 @@ func AdminDeleteLearningPlan(c *gin.Context) {
 
 	var plan models.LearningPlan
 	if err := database.DB.First(&plan, planID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	if err := database.DB.Delete(&plan).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus jadwal"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Jadwal belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Jadwal berhasil dihapus"})
+	c.JSON(http.StatusOK, gin.H{"message": "Jadwal sudah dihapus."})
 }
 
 func AdminBulkCreateLearningPlan(c *gin.Context) {
 	var input AdminBulkCreateLearningPlanInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	var student models.Student
 	if err := database.DB.First(&student, input.StudentID).Error; err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	// As in AdminCreateLearningPlan: an archived student cannot open a
@@ -988,7 +988,7 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 	daySet := make(map[int]bool)
 	for _, d := range input.DaysOfWeek {
 		if d < 1 || d > 7 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Hari harus antara 1 (Senin) dan 7 (Minggu)"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Hari tidak dikenal. Pilih hari Senin sampai Minggu."})
 			return
 		}
 		daySet[d] = true
@@ -996,12 +996,12 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 
 	startT, err := time.Parse("15:04", input.StartTime)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Format start_time harus HH:MM"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Jam mulai tidak terbaca. Pilih jamnya lagi."})
 		return
 	}
 	endT, err := time.Parse("15:04", input.EndTime)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Format end_time harus HH:MM"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Jam selesai tidak terbaca. Pilih jamnya lagi."})
 		return
 	}
 	sessionDurationHours := endT.Sub(startT).Hours()
@@ -1012,12 +1012,12 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 
 	fromDate, err := parseLessonDate(input.FromDate)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Format from_date harus YYYY-MM-DD"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal mulai tidak terbaca. Pilih tanggalnya lagi."})
 		return
 	}
 	toDate, err := parseLessonDate(input.ToDate)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Format to_date harus YYYY-MM-DD"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal akhir tidak terbaca. Pilih tanggalnya lagi."})
 		return
 	}
 	// A series that starts in the past books lessons that already went by:
@@ -1025,15 +1025,15 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 	// since no session will ever complete it.
 	now := time.Now()
 	if fromDate.Before(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "from_date tidak boleh sebelum hari ini"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal mulai tidak boleh sebelum hari ini."})
 		return
 	}
 	if toDate.Before(fromDate) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "to_date harus setelah from_date"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal akhir tidak boleh sebelum tanggal mulai."})
 		return
 	}
 	if toDate.Sub(fromDate) > 365*2*24*time.Hour {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Rentang tanggal terlalu besar (maksimal 2 tahun)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Rentang tanggal paling lama 2 tahun. Pilih tanggal akhir yang lebih dekat."})
 		return
 	}
 
@@ -1066,7 +1066,7 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		// date impossible to rebook here.
 		existing, err := slotLessons(tx, student.ID, student.InstructorID, fromDate, toDate.AddDate(0, 0, 1))
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa jadwal"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Jadwal yang sudah ada tidak bisa diperiksa saat ini. Coba lagi sebentar lagi."})
 			return errBookingRefused
 		}
 		existingByDay := make(map[string][]models.LearningPlan)
@@ -1101,7 +1101,7 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 
 		if len(conflictDates) > 0 && !input.Force {
 			c.JSON(http.StatusConflict, gin.H{
-				"error":                fmt.Sprintf("Terdapat %d jadwal yang bentrok", len(conflictDates)),
+				"error":                fmt.Sprintf("%d tanggal bentrok dengan jadwal yang sudah ada.", len(conflictDates)),
 				"conflicts":            conflictDates,
 				"instructor_conflicts": instructorConflictDates,
 				"would_create":         len(createDates),
@@ -1118,7 +1118,7 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		// subtracts existing future plans.
 		availableHours, err := availableQuotaHoursIn(tx, student)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghitung kuota murid"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Sisa kuota murid tidak bisa dihitung saat ini. Coba lagi sebentar lagi."})
 			return errBookingRefused
 		}
 		if availableHours > 0 {
@@ -1152,12 +1152,12 @@ func AdminBulkCreateLearningPlan(c *gin.Context) {
 		}
 		return nil
 	}); err != nil {
-		respondBookingFailure(c, err, "Gagal membuat jadwal berulang")
+		respondBookingFailure(c, err, "Jadwal berulang belum tersimpan. Coba lagi sebentar lagi.")
 		return
 	}
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message":            "Jadwal berulang berhasil dibuat",
+		"message":            "Jadwal berulang sudah dibuat.",
 		"created":            created,
 		"skipped":            len(conflictDates),
 		"skipped_instructor": len(instructorConflictDates),
@@ -1172,7 +1172,7 @@ func AdminListInstructors(c *gin.Context) {
 	// Preload Office so the office name surfaces (the RAG knowledge-sync renders
 	// it into each instructor's KB chunk).
 	if err := database.DB.Preload("Office").Where("role = ?", "instructor").Order("full_name ASC").Find(&instructors).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data instruktur"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data instruktur tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -1248,7 +1248,7 @@ type InstructorLoadRow struct {
 func AdminGetInstructorLoad(c *gin.Context) {
 	var instructors []models.User
 	if err := database.DB.Where("role = ?", "instructor").Order("full_name ASC").Find(&instructors).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data instruktur"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data instruktur tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -1300,7 +1300,7 @@ var indonesianDays = map[string]string{
 func AdminExportStudentRoster(c *gin.Context) {
 	var students []models.Student
 	if err := database.DB.Preload("Instructor").Order("instructor_id ASC, name ASC").Find(&students).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data murid tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -1456,11 +1456,11 @@ func AdminForceCloseSession(c *gin.Context) {
 
 	var session models.StudentSession
 	if err := database.DB.First(&session, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if session.CheckOutTime != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Sesi sudah selesai"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Sesi ini sudah selesai."})
 		return
 	}
 
@@ -1482,12 +1482,12 @@ func AdminForceCloseSession(c *gin.Context) {
 			"notes":          session.Notes,
 		})
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menutup sesi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Sesi belum ditutup. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Sesi baru saja ditutup oleh instruktur. Muat ulang halaman."})
+		c.JSON(http.StatusConflict, gin.H{"error": "Instruktur baru saja menutup sesi ini. Muat ulang halaman."})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Sesi berhasil ditutup", "data": session})
+	c.JSON(http.StatusOK, gin.H{"message": "Sesi sudah ditutup.", "data": session})
 }

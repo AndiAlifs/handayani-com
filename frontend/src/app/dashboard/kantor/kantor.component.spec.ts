@@ -91,7 +91,7 @@ describe('KantorComponent', () => {
       expect(rows[1].textContent).toContain('Alamat belum diisi');
       expect(rows[1].textContent).toContain('1.500 m');
       expect(text()).toContain('1 dari 4');
-      expect(text()).not.toContain('Penugasan Kantor ke Manajer');
+      expect(text()).not.toContain('Penugasan kantor ke manajer');
     });
 
     it('counts accounts per office, skipping those without one', () => {
@@ -138,7 +138,7 @@ describe('KantorComponent', () => {
     it('falls back to a generic message when an office failure carries none', () => {
       api.getAllOffices.and.returnValue(throwError(() => ({})));
       create();
-      expect(c.error()).toBe('Gagal memuat daftar kantor.');
+      expect(c.error()).toBe('Daftar kantor tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('reports a failure to load own offices', () => {
@@ -151,7 +151,7 @@ describe('KantorComponent', () => {
     it('falls back to a generic message when own offices fail without one', () => {
       api.getManagerOffices.and.returnValue(throwError(() => null));
       create();
-      expect(c.error()).toBe('Gagal memuat kantor yang Anda kelola.');
+      expect(c.error()).toBe('Daftar kantor yang Anda kelola tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('drops the headcount quietly when staff fail to load', () => {
@@ -174,13 +174,13 @@ describe('KantorComponent', () => {
       expect(api.getAllEmployees).toHaveBeenCalledTimes(2);
     });
 
-    it('is at the limit with four own offices and disables "Tambah Kantor"', () => {
+    it('is at the limit with four own offices and disables "Tambah kantor"', () => {
       api.getManagerOffices.and.returnValue(of({ data: [PUSAT, GOWA, office({ id: 3 }), office({ id: 4 })] }));
       create();
       expect(c.atLimit()).toBeTrue();
       expect(c.myOfficeIds()).toEqual(new Set([1, 2, 3, 4]));
       const add = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
-        .find(b => b.textContent?.includes('Tambah Kantor')) as HTMLButtonElement;
+        .find(b => b.textContent?.includes('Tambah kantor')) as HTMLButtonElement;
       expect(add.disabled).toBeTrue();
       expect(text()).toContain('Seorang manajer mengelola paling banyak 4 kantor.');
     });
@@ -192,10 +192,10 @@ describe('KantorComponent', () => {
     it('shows the assignment panel and tags own offices', () => {
       create();
       expect(c.isSuperAdmin()).toBeTrue();
-      expect(text()).toContain('Penugasan Kantor ke Manajer');
+      expect(text()).toContain('Penugasan kantor ke manajer');
       const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr');
-      expect(rows[0].textContent).toContain('Saya kelola');
-      expect(rows[1].textContent).not.toContain('Saya kelola');
+      expect(rows[0].textContent).toContain('Dikelola Anda');
+      expect(rows[1].textContent).not.toContain('Dikelola Anda');
     });
   });
 
@@ -218,7 +218,7 @@ describe('KantorComponent', () => {
       expect(c.formError()).toBe('');
       expect(c.locationNote()).toBe('');
       expect(c.locationError()).toBe('');
-      expect(text()).toContain('Tambah Kantor');
+      expect(text()).toContain('Tambah kantor');
       expect(text()).toContain('(1 dari 4 terpakai)');
       expect((fixture.nativeElement as HTMLElement).querySelector('iframe')).toBeNull();
     });
@@ -231,7 +231,7 @@ describe('KantorComponent', () => {
         name: 'Kantor Pusat', address: 'Jl. Sultan Alauddin', latitude: -5.147665, longitude: 119.432732,
         allowed_radius_meters: 100, clock_in_time: '08:15',
       });
-      expect(text()).toContain('Ubah Kantor');
+      expect(text()).toContain('Ubah kantor');
       expect((fixture.nativeElement as HTMLElement).querySelector('iframe')).not.toBeNull();
       expect(bypass).toHaveBeenCalledWith('https://maps.google.com/maps?q=-5.147665,119.432732&z=17&output=embed');
     });
@@ -269,7 +269,7 @@ describe('KantorComponent', () => {
     });
 
     it('refuses missing, zero or out-of-range coordinates', () => {
-      const message = 'Isi latitude (-90 s.d. 90) dan longitude (-180 s.d. 180) kantor, atau pakai "Gunakan lokasi saya".';
+      const message = 'Isi latitude (-90 sampai 90) dan longitude (-180 sampai 180) kantor, atau pilih "Gunakan lokasi saya".';
       const bad: Array<[number | null, number | null]> = [
         [null, 119], [-5, null], [Infinity, 119], [-5, NaN], [0, 119], [-5, 0],
         [-91, 119], [91, 119], [-5, -181], [-5, 181],
@@ -351,7 +351,7 @@ describe('KantorComponent', () => {
       api.createOffice.and.returnValue(throwError(() => undefined));
       fillValid();
       c.save();
-      expect(c.formError()).toBe('Gagal menyimpan kantor.');
+      expect(c.formError()).toBe('Data kantor belum tersimpan. Periksa isiannya, lalu coba lagi.');
     });
 
     it('ignores a second save while one is in flight', () => {
@@ -566,7 +566,7 @@ describe('KantorComponent', () => {
     it('falls back to a generic delete error', () => {
       api.deleteOffice.and.returnValue(throwError(() => ({})));
       c.remove(PUSAT);
-      expect(c.error()).toBe('Gagal menghapus kantor.');
+      expect(c.error()).toBe('Kantor belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
     });
 
     it('ignores another delete while one is in flight', () => {
@@ -654,7 +654,7 @@ describe('KantorComponent', () => {
       api.unassignOffice.and.returnValue(throwError(() => null));
       c.assign = { managerId: 2, officeId: 1 };
       c.changeAssignment('unassign');
-      expect(c.assignError()).toBe('Gagal mengubah penugasan kantor.');
+      expect(c.assignError()).toBe('Penugasan kantor belum berubah. Periksa koneksi Anda, lalu coba lagi.');
     });
   });
 });

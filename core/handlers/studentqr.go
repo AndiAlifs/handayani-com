@@ -78,16 +78,16 @@ type studentLinkResponse struct {
 func loadStudentForLink(c *gin.Context) (models.Student, bool) {
 	var student models.Student
 	if err := firstByIDParam(c, &student).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return student, false
 	}
 	if student.PublicToken == nil || student.QRCode == nil {
 		if err := AssignStudentTokens(&student); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat token murid"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Tautan murid belum bisa dibuat. Coba lagi sebentar lagi."})
 			return student, false
 		}
 		if err := saveStudentTokens(student); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan token murid"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Tautan murid belum tersimpan. Coba lagi sebentar lagi."})
 			return student, false
 		}
 	}
@@ -126,10 +126,10 @@ func AdminResendStudentLink(c *gin.Context) {
 		return
 	}
 	if err := SendStudentLink(student); err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "Gagal mengirim WhatsApp: " + err.Error()})
+		c.JSON(http.StatusBadGateway, gin.H{"error": "Pesan WhatsApp belum terkirim: " + err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Tautan berhasil dikirim ulang"})
+	c.JSON(http.StatusOK, gin.H{"message": "Tautan sudah dikirim ulang."})
 }
 
 // AdminRotateStudentToken regenerates the PAGE token only.
@@ -140,22 +140,22 @@ func AdminResendStudentLink(c *gin.Context) {
 func AdminRotateStudentToken(c *gin.Context) {
 	var student models.Student
 	if err := firstByIDParam(c, &student).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	tok, err := utils.NewPublicToken()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat token"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Tautan baru belum bisa dibuat. Coba lagi sebentar lagi."})
 		return
 	}
 	student.PublicToken = &tok
 	// Fills qr_code only if it was somehow absent; an existing one is kept.
 	if err := AssignStudentTokens(&student); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal membuat token"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Tautan baru belum bisa dibuat. Coba lagi sebentar lagi."})
 		return
 	}
 	if err := saveStudentTokens(student); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan token"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Tautan baru belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if err := SendStudentLink(student); err != nil {

@@ -27,8 +27,8 @@ import (
 // rather than being baked in: they were hardcoded in three places (here and two
 // Python literals) and offices change numbers.
 func chatbotFallbackText() string {
-	return "Maaf, saat ini kami belum dapat memproses pesan Anda secara otomatis. " +
-		"Silakan hubungi tim kami melalui WhatsApp di " + aiContactInfo() + ". 🙏"
+	return "Maaf, pesan Anda belum bisa kami jawab secara otomatis. " +
+		"Silakan hubungi tim kami lewat WhatsApp di " + aiContactInfo() + ". 🙏"
 }
 
 // aiContactInfo is the configured human fallback contact.
@@ -36,7 +36,7 @@ func aiContactInfo() string {
 	return resolveAIConfig(loadAIConfigRow(), aiEnv{}).ContactInfo
 }
 
-const chatbotTextOnlyNotice = "Maaf, saat ini saya hanya dapat memproses pesan teks. " +
+const chatbotTextOnlyNotice = "Maaf, saya baru bisa membaca pesan teks. " +
 	"Silakan ketik pertanyaan Anda. \U0001f64f"
 
 // chatbotDispatch is the seam the webhook invokes; overridable in tests.
@@ -61,18 +61,17 @@ func dispatchChatbot(ctx context.Context, p whatsapp.MessagePayload) {
 // confirming that somebody has been unsubscribed.
 const (
 	optOutAckText = "Baik, kami sudah menghentikan notifikasi otomatis ke nomor ini. " +
-		"Anda tidak akan menerima pengingat jadwal atau informasi lainnya lagi.\n\n" +
-		"Jika suatu saat ingin menerimanya kembali, balas *MULAI*. " +
-		"Terima kasih sudah belajar bersama YPA Handayani."
+		"Anda tidak akan lagi menerima pengingat jadwal atau info lain dari kami.\n\n" +
+		"Jika ingin menerimanya lagi, balas *MULAI*. Terima kasih."
 
-	optInAckText = "Terima kasih! Notifikasi otomatis untuk nomor ini sudah aktif kembali. " +
-		"Anda akan menerima pengingat jadwal, catatan instruktur, dan informasi kuota seperti biasa."
+	optInAckText = "Terima kasih! Notifikasi otomatis untuk nomor ini sudah aktif lagi. " +
+		"Anda akan kembali menerima pengingat jadwal, catatan instruktur, dan info kuota."
 
 	// keywordUnresolvedText answers a keyword that could not be applied
 	// because the sender's chat id carries no phone number.
-	keywordUnresolvedText = "Maaf, kami belum bisa mengenali nomor WhatsApp Anda secara otomatis, " +
-		"jadi permintaan ini belum kami proses. Silakan hubungi admin YPA Handayani " +
-		"dan sebutkan nomor WhatsApp Anda agar kami bantu."
+	keywordUnresolvedText = "Maaf, permintaan Anda belum bisa kami proses karena nomor WhatsApp Anda " +
+		"tidak terbaca otomatis. Silakan hubungi admin YPA Handayani dan sebutkan " +
+		"nomor WhatsApp Anda. Kami akan membantu."
 )
 
 // isDirectChat reports whether a chat id is a one-to-one chat. Groups

@@ -14,7 +14,7 @@ describe('PersetujuanComponent', () => {
 
   const clockIn = (over: any = {}) => ({
     id: 1,
-    clock_in_time: '2026-11-27T08:10:00',
+    clock_in_time: '2026-11-27T08:10:00+08:00',
     latitude: -8.65,
     longitude: 115.21,
     distance: 350.4,
@@ -30,7 +30,7 @@ describe('PersetujuanComponent', () => {
     end_date: '2026-12-01',
     reason: 'Keluarga',
     status: 'pending',
-    created_at: '2026-11-27T09:00:00',
+    created_at: '2026-11-27T09:00:00+08:00',
     user: { id: 10, username: 'budi', full_name: 'Budi Santoso' },
     ...over,
   });
@@ -92,7 +92,7 @@ describe('PersetujuanComponent', () => {
 
       api.getPendingClockIns.and.returnValue(throwError(() => null));
       component.loadClockIns();
-      expect(component.error()).toBe('Gagal memuat absensi yang menunggu persetujuan.');
+      expect(component.error()).toBe('Absensi yang menunggu persetujuan tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('shows the gateway error when the leave queue fails, or a default', () => {
@@ -102,7 +102,7 @@ describe('PersetujuanComponent', () => {
 
       api.getAllLeaveRequests.and.returnValue(httpError());
       component.loadLeaves();
-      expect(component.error()).toBe('Gagal memuat pengajuan cuti.');
+      expect(component.error()).toBe('Pengajuan cuti tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('marks each queue as loading while its read is in flight', () => {
@@ -120,7 +120,7 @@ describe('PersetujuanComponent', () => {
       leaves$.next({ data: [] });
       fixture.detectChanges();
       expect(reload.disabled).toBeFalse();
-      expect(reload.textContent).toContain('Muat Ulang');
+      expect(reload.textContent).toContain('Muat ulang');
     });
 
     it('reload clears the error and re-reads both queues', () => {
@@ -179,7 +179,7 @@ describe('PersetujuanComponent', () => {
       expect(rows[0].querySelector('a.map-link')!.getAttribute('href'))
         .toBe('https://www.google.com/maps?q=-8.65,115.21');
       expect(rows[1].textContent).toContain('2,4 km');
-      expect(rows[1].textContent).toContain('Terlambat 12 mnt');
+      expect(rows[1].textContent).toContain('Terlambat 12 menit');
       expect(rows[1].textContent).toContain('ani');
       expect(rows[1].querySelector('.sub-line')).toBeNull();
     });
@@ -250,7 +250,7 @@ describe('PersetujuanComponent', () => {
 
       api.updateClockInStatus.and.returnValue(httpError());
       component.decideClockIn(component.clockIns()[0], 'approved');
-      expect(component.error()).toBe('Gagal menyimpan keputusan absensi.');
+      expect(component.error()).toBe('Keputusan absensi belum tersimpan. Daftarnya sudah dimuat ulang. Periksa statusnya, lalu coba lagi.');
     });
   });
 
@@ -299,7 +299,7 @@ describe('PersetujuanComponent', () => {
 
       api.updateLeaveStatus.and.returnValue(httpError());
       component.decideLeave(component.leaves()[0], 'approved');
-      expect(component.error()).toBe('Gagal menyimpan keputusan cuti.');
+      expect(component.error()).toBe('Keputusan cuti belum tersimpan. Daftarnya sudah dimuat ulang. Periksa statusnya, lalu coba lagi.');
     });
   });
 
@@ -345,7 +345,7 @@ describe('PersetujuanComponent', () => {
     });
 
     it('dateTimeText formats a timestamp, passes through junk and dashes a gap', () => {
-      const out = component.dateTimeText('2026-11-27T09:05:00');
+      const out = component.dateTimeText('2026-11-27T09:05:00+08:00');
       expect(out).toContain('27');
       expect(out).toContain('Nov');
       expect(out).toContain('2026');
@@ -368,7 +368,7 @@ describe('PersetujuanComponent', () => {
       setup({ leaves: of({ data: [leave({ end_date: '2026-12-03', reason: '' })] }) });
       const row = qa('tbody tr')[0];
       expect(row.textContent).toContain('3 hari');
-      expect(row.textContent).toContain('s.d.');
+      expect(row.textContent).toContain('sampai');
       expect(row.querySelector('.reason-cell')!.textContent!.trim()).toBe('—');
     });
 

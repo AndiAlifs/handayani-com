@@ -54,7 +54,7 @@ func TestPass39PayrollDeleteFailureKeepsTheAccount(t *testing.T) {
 
 	w := callHandler(t, DeleteEmployee, http.MethodDelete, "/employees/:id",
 		fmt.Sprintf("/employees/%d", o.empA.ID), "", pplAs(o.super))
-	pplExpect(t, w, http.StatusInternalServerError, "Failed to delete employee payroll data")
+	pplExpect(t, w, http.StatusInternalServerError, "data penggajiannya tidak bisa dihapus")
 	var n int64
 	db.Model(&models.User{}).Where("id = ?", o.empA.ID).Count(&n)
 	if n != 1 {

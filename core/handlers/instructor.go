@@ -74,7 +74,7 @@ func GetStudents(c *gin.Context) {
 
 	var students []models.Student
 	if err := query.Order("created_at DESC").Find(&students).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data murid tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -90,7 +90,7 @@ func GetStudentSessions(c *gin.Context) {
 	// Verify student belongs to this instructor
 	var student models.Student
 	if err := database.DB.Where("id = ? AND instructor_id = ?", studentID, instructorID).First(&student).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -100,7 +100,7 @@ func GetStudentSessions(c *gin.Context) {
 		Where("student_id = ? AND instructor_id = ?", studentID, instructorID).
 		Order("check_in_time DESC").
 		Find(&sessions).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data sesi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Riwayat sesi tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -127,7 +127,7 @@ func StartStudentSession(c *gin.Context) {
 
 	var input StartStudentSessionInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -136,21 +136,21 @@ func StartStudentSession(c *gin.Context) {
 	var student models.Student
 	switch {
 	case input.QRCode != "" && input.StudentID != 0:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Kirim student_id atau qr_code, bukan keduanya"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih murid dengan memindai QR atau dari daftar, salah satu saja."})
 		return
 	case input.QRCode != "":
 		code := utils.NormalizeQRCode(input.QRCode)
 		if err := database.DB.Where("qr_code = ?", code).First(&student).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Kode murid tidak ditemukan"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "Kode QR murid tidak dikenali. Pindai lagi, atau pilih murid dari daftar."})
 			return
 		}
 	case input.StudentID != 0:
 		if err := database.DB.Where("id = ?", input.StudentID).First(&student).Error; err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak ditemukan"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 			return
 		}
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "student_id atau qr_code wajib diisi"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pindai QR murid atau pilih murid dari daftar."})
 		return
 	}
 
@@ -172,7 +172,7 @@ func StartStudentSession(c *gin.Context) {
 		// student_id must not become a way around the confirmation.
 		if fresh.InstructorID != instructorID && !input.ConfirmSubstitute {
 			c.JSON(http.StatusConflict, gin.H{
-				"error":                  "Murid ini terdaftar pada instruktur lain",
+				"error":                  "Murid ini terdaftar pada instruktur lain.",
 				"requires_confirmation":  true,
 				"assigned_instructor_id": fresh.InstructorID,
 			})
@@ -180,12 +180,12 @@ func StartStudentSession(c *gin.Context) {
 		}
 
 		if !fresh.IsActive {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Murid sudah tidak aktif"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Murid ini sudah nonaktif, jadi sesi baru tidak bisa dibuka. Minta manajer mengaktifkannya lagi."})
 			return errBookingRefused
 		}
 
 		if fresh.RemainingQuotaHours <= 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Kuota murid sudah habis"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Kuota murid ini sudah habis, jadi sesi baru tidak bisa dibuka. Minta manajer menambah kuotanya."})
 			return errBookingRefused
 		}
 
@@ -201,7 +201,7 @@ func StartStudentSession(c *gin.Context) {
 			return err
 		}
 		if activeCount > 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Masih ada sesi aktif, selesaikan terlebih dahulu"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Anda masih punya sesi yang sedang berjalan. Selesaikan sesi itu dulu."})
 			return errBookingRefused
 		}
 
@@ -255,10 +255,10 @@ func StartStudentSession(c *gin.Context) {
 		// The unique index rejected a concurrent second open session. Report
 		// the same message as the pre-check so the two paths agree.
 		if isDuplicateKey(err, "uniq_open_session_per_instructor") {
-			c.JSON(http.StatusConflict, gin.H{"error": "Masih ada sesi aktif, selesaikan terlebih dahulu"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Anda masih punya sesi yang sedang berjalan. Selesaikan sesi itu dulu."})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memulai sesi murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Sesi belum dimulai. Coba lagi sebentar lagi."})
 		return
 	}
 	if adopt != nil {
@@ -273,7 +273,7 @@ func StartStudentSession(c *gin.Context) {
 	database.DB.Preload("Student").First(&session, session.ID)
 	// Best-effort: the lesson is open whether or not WhatsApp is reachable.
 	NotifySessionOpened(student, session)
-	c.JSON(http.StatusCreated, gin.H{"message": "Sesi murid dimulai", "data": session})
+	c.JSON(http.StatusCreated, gin.H{"message": "Sesi murid sudah dimulai.", "data": session})
 }
 
 // adoptStudentOpenedSession answers a start for a student who already has an
@@ -281,7 +281,7 @@ func StartStudentSession(c *gin.Context) {
 // calling instructor, who then closes it as their own; one an instructor
 // opened is refused, since a colleague's own lesson is not theirs to take.
 func adoptStudentOpenedSession(c *gin.Context, instructorID uint, open models.StudentSession) {
-	busy := "Murid ini sedang dalam sesi bersama instruktur lain. Selesaikan sesi itu terlebih dahulu."
+	busy := "Murid ini sedang dalam sesi bersama instruktur lain. Tunggu sampai sesi itu selesai, lalu coba lagi."
 	if open.Source != "student" {
 		c.JSON(http.StatusConflict, gin.H{"error": busy})
 		return
@@ -291,10 +291,10 @@ func adoptStudentOpenedSession(c *gin.Context, instructorID uint, open models.St
 		Update("instructor_id", instructorID)
 	if res.Error != nil {
 		if isDuplicateKey(res.Error, "uniq_open_session_per_instructor") {
-			c.JSON(http.StatusConflict, gin.H{"error": "Masih ada sesi aktif, selesaikan terlebih dahulu"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Anda masih punya sesi yang sedang berjalan. Selesaikan sesi itu dulu."})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memulai sesi murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Sesi belum dimulai. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
@@ -304,7 +304,7 @@ func adoptStudentOpenedSession(c *gin.Context, instructorID uint, open models.St
 	}
 	var session models.StudentSession
 	database.DB.Preload("Student").First(&session, open.ID)
-	c.JSON(http.StatusOK, gin.H{"message": "Sesi yang dibuka murid dilanjutkan oleh Anda", "data": session})
+	c.JSON(http.StatusOK, gin.H{"message": "Anda melanjutkan sesi yang dibuka murid.", "data": session})
 }
 
 // completeTodaysLesson marks the student's earliest planned lesson today as
@@ -332,7 +332,7 @@ func EndStudentSession(c *gin.Context) {
 
 	var input EndStudentSessionInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -374,7 +374,7 @@ func EndStudentSession(c *gin.Context) {
 		}
 	}
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi aktif tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Tidak ada sesi yang sedang berjalan. Muat ulang halaman."})
 		return
 	}
 
@@ -394,7 +394,7 @@ func EndStudentSession(c *gin.Context) {
 	// scoped to them.
 	var student models.Student
 	if err := database.DB.Where("id = ?", session.StudentID).First(&student).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Murid tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -475,10 +475,10 @@ func EndStudentSession(c *gin.Context) {
 		// A lost double-submit is not a server fault: the session really is
 		// closed, and the first request already reported the deduction.
 		if errors.Is(err, errSessionAlreadyClosed) {
-			c.JSON(http.StatusConflict, gin.H{"error": "Sesi ini sudah diselesaikan"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Sesi ini sudah selesai."})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyelesaikan sesi murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Sesi belum bisa diselesaikan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -489,7 +489,7 @@ func EndStudentSession(c *gin.Context) {
 	if database.DB.First(&settled, session.StudentID).Error == nil {
 		NotifySessionClosed(settled, session)
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Sesi murid selesai", "data": session})
+	c.JSON(http.StatusOK, gin.H{"message": "Sesi murid sudah selesai.", "data": session})
 }
 
 func GetActiveStudentSession(c *gin.Context) {
@@ -506,7 +506,7 @@ func GetActiveStudentSession(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"data": nil})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil sesi aktif"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Sesi yang sedang berjalan tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -555,7 +555,7 @@ func GetLearningPlans(c *gin.Context) {
 		Order("scheduled_date ASC").
 		Order("start_time ASC").
 		Find(&plans).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil jadwal belajar"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Jadwal belajar tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -579,13 +579,13 @@ func UpdateLearningPlan(c *gin.Context) {
 
 	var plan models.LearningPlan
 	if err := database.DB.Where("id = ? AND instructor_id = ?", planID, instructorID).First(&plan).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Jadwal tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	var input InstructorUpdatePlanInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -599,13 +599,13 @@ func UpdateLearningPlan(c *gin.Context) {
 	updates := map[string]interface{}{}
 	if input.Status != "" {
 		if input.Status != "cancelled" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur hanya dapat mengubah status ke 'cancelled'. Status 'selesai' ditetapkan otomatis melalui sesi aktif"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur hanya bisa membatalkan jadwal. Jadwal tercatat selesai otomatis saat sesinya dibuka."})
 			return
 		}
 		// A lesson already taught stays taught: cancelling it would erase
 		// from the calendar a lesson the student was charged for.
 		if plan.Status != "planned" {
-			c.JSON(http.StatusConflict, gin.H{"error": "Hanya jadwal yang belum berlangsung yang dapat dibatalkan"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Jadwal ini sudah selesai atau sudah dibatalkan, jadi tidak bisa dibatalkan lagi."})
 			return
 		}
 		updates["status"] = input.Status
@@ -628,7 +628,7 @@ func UpdateLearningPlan(c *gin.Context) {
 				}
 			}
 			if !inCurriculum {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Materi tidak termasuk kurikulum kursus murid ini"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Materi ini bukan bagian dari kursus murid ini. Pilih materi lain."})
 				return
 			}
 			updates["material_id"] = *input.MaterialID
@@ -638,13 +638,13 @@ func UpdateLearningPlan(c *gin.Context) {
 	if input.MaterialNote != nil {
 		note := strings.TrimSpace(*input.MaterialNote)
 		if utf8.RuneCountInString(note) > 500 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Catatan materi terlalu panjang (maksimal 500 karakter)"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Catatan materi paling banyak 500 karakter."})
 			return
 		}
 		updates["material_note"] = note
 	}
 	if len(updates) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Tidak ada perubahan yang dikirim"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Belum ada perubahan untuk disimpan."})
 		return
 	}
 
@@ -656,16 +656,16 @@ func UpdateLearningPlan(c *gin.Context) {
 	}
 	res := q.Updates(updates)
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui jadwal"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan jadwal belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Jadwal ini baru saja berubah. Muat ulang halaman lalu coba lagi."})
+		c.JSON(http.StatusConflict, gin.H{"error": "Jadwal ini baru saja berubah. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	database.DB.Preload("Student").First(&plan, plan.ID)
-	c.JSON(http.StatusOK, gin.H{"message": "Status jadwal berhasil diperbarui", "data": plan})
+	c.JSON(http.StatusOK, gin.H{"message": "Jadwal sudah diperbarui.", "data": plan})
 }
 
 // ==================== QUOTA PRESETS ====================

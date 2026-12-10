@@ -34,8 +34,8 @@ func TestPplGetAllOffices(t *testing.T) {
 	if names := pplOfficeCount(t, pplData(t, get(pplAs(o.mgr)))); len(names) != 1 || !names["Kantor A"] {
 		t.Errorf("manager sees %v, want their active office", names)
 	}
-	pplExpect(t, get(pplAs(o.empA)), http.StatusForbidden, "Akses ditolak")
-	pplExpect(t, get(pplGhost), http.StatusNotFound, "User tidak ditemukan")
+	pplExpect(t, get(pplAs(o.empA)), http.StatusForbidden, "hanya bisa dibuka oleh manajer")
+	pplExpect(t, get(pplGhost), http.StatusNotFound, "Akun Anda tidak ditemukan")
 }
 
 func TestPplCreateOffice(t *testing.T) {
@@ -47,11 +47,11 @@ func TestPplCreateOffice(t *testing.T) {
 	valid := func(name string) string {
 		return fmt.Sprintf(`{"name":%q,"address":"Jl. Uji","latitude":-3.9,"longitude":122.5,"allowed_radius_meters":150,"clock_in_time":"07:30"}`, name)
 	}
-	pplExpect(t, call(valid("X"), pplGhost), http.StatusNotFound, "User tidak ditemukan")
-	pplExpect(t, call(valid("X"), pplAs(o.empA)), http.StatusForbidden, "Hanya manager")
+	pplExpect(t, call(valid("X"), pplGhost), http.StatusNotFound, "Akun Anda tidak ditemukan")
+	pplExpect(t, call(valid("X"), pplAs(o.empA)), http.StatusForbidden, "Hanya manajer")
 	pplExpect(t, call(`{"name":"X"}`, pplAs(o.mgr)), http.StatusBadRequest, "")
 	pplExpect(t, call(`{"name":"X","latitude":95,"longitude":122.5,"allowed_radius_meters":150,"clock_in_time":"07:30"}`, pplAs(o.mgr)),
-		http.StatusBadRequest, "Koordinat kantor tidak valid")
+		http.StatusBadRequest, "Koordinat kantor di luar jangkauan")
 
 	w := call(valid("Kantor Baru"), pplAs(o.mgr))
 	pplExpect(t, w, http.StatusCreated, "")
@@ -71,12 +71,12 @@ func TestPplCreateOffice(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		pplExpect(t, call(valid(fmt.Sprintf("K%d", i)), pplAs(o.mgr)), http.StatusCreated, "")
 	}
-	pplExpect(t, call(valid("Kelima"), pplAs(o.mgr)), http.StatusBadRequest, "4 kantor (maksimal)")
+	pplExpect(t, call(valid("Kelima"), pplAs(o.mgr)), http.StatusBadRequest, "4 kantor, batas maksimalnya")
 
 	pplFailTable(t, db, "create", "manager_offices")
 	before := int64(0)
 	db.Model(&models.OfficeLocation{}).Count(&before)
-	pplExpect(t, call(valid("Yatim"), pplAs(o.super)), http.StatusInternalServerError, "Gagal assign kantor")
+	pplExpect(t, call(valid("Yatim"), pplAs(o.super)), http.StatusInternalServerError, "tidak bisa ditugaskan kepada Anda")
 	var after int64
 	db.Model(&models.OfficeLocation{}).Count(&after)
 	if after != before {
@@ -84,7 +84,7 @@ func TestPplCreateOffice(t *testing.T) {
 	}
 
 	pplFailTable(t, db, "create", "office_locations")
-	pplExpect(t, call(valid("Gagal"), pplAs(o.super)), http.StatusInternalServerError, "Gagal membuat kantor")
+	pplExpect(t, call(valid("Gagal"), pplAs(o.super)), http.StatusInternalServerError, "Kantor belum tersimpan")
 }
 
 func TestPplUpdateOffice(t *testing.T) {
@@ -93,14 +93,14 @@ func TestPplUpdateOffice(t *testing.T) {
 	call := func(id interface{}, body string, as asUser) *httptest.ResponseRecorder {
 		return callHandler(t, UpdateOffice, http.MethodPut, "/offices/:id", fmt.Sprintf("/offices/%v", id), body, as)
 	}
-	pplExpect(t, call(o.officeA.ID, `{}`, pplGhost), http.StatusNotFound, "User tidak ditemukan")
-	pplExpect(t, call(o.officeB.ID, `{}`, pplAs(o.mgr)), http.StatusForbidden, "tidak memiliki akses")
+	pplExpect(t, call(o.officeA.ID, `{}`, pplGhost), http.StatusNotFound, "Akun Anda tidak ditemukan")
+	pplExpect(t, call(o.officeB.ID, `{}`, pplAs(o.mgr)), http.StatusForbidden, "tidak termasuk kantor yang Anda kelola")
 	pplExpect(t, call(99999, `{}`, pplAs(o.super)), http.StatusNotFound, "Kantor tidak ditemukan")
 	pplExpect(t, call(o.officeA.ID, `[1]`, pplAs(o.mgr)), http.StatusBadRequest, "")
 	// Judged after the merge: a radius of 0 would put nobody inside.
 	pplExpect(t, call(o.officeA.ID, `{"allowed_radius_meters":0}`, pplAs(o.mgr)), http.StatusBadRequest, "Radius kantor")
 	pplExpect(t, call(o.officeA.ID, `{"name":"   "}`, pplAs(o.mgr)), http.StatusBadRequest, "Nama kantor wajib diisi")
-	pplExpect(t, call(o.officeA.ID, `{"clock_in_time":"8 pagi"}`, pplAs(o.mgr)), http.StatusBadRequest, "JJ:MM")
+	pplExpect(t, call(o.officeA.ID, `{"clock_in_time":"8 pagi"}`, pplAs(o.mgr)), http.StatusBadRequest, "Jam masuk tidak terbaca")
 
 	body := `{"name":"Kantor A2","address":"Jl. Baru","latitude":-4.0,"longitude":122.6,"allowed_radius_meters":75,"clock_in_time":"09:15"}`
 	pplExpect(t, call(o.officeA.ID, body, pplAs(o.mgr)), http.StatusOK, "")
@@ -119,7 +119,7 @@ func TestPplUpdateOffice(t *testing.T) {
 	}
 
 	pplFailTable(t, db, "update", "office_locations")
-	pplExpect(t, call(o.officeB.ID, `{"name":"B2"}`, pplAs(o.super)), http.StatusInternalServerError, "Gagal mengupdate kantor")
+	pplExpect(t, call(o.officeB.ID, `{"name":"B2"}`, pplAs(o.super)), http.StatusInternalServerError, "Perubahan kantor belum tersimpan")
 }
 
 func TestPplAssignOfficeToManager(t *testing.T) {
@@ -130,13 +130,13 @@ func TestPplAssignOfficeToManager(t *testing.T) {
 	}
 	body := func(mgr, office uint) string { return fmt.Sprintf(`{"manager_id":%d,"office_id":%d}`, mgr, office) }
 
-	pplExpect(t, call(body(o.mgr.ID, o.officeB.ID), pplGhost), http.StatusNotFound, "User tidak ditemukan")
+	pplExpect(t, call(body(o.mgr.ID, o.officeB.ID), pplGhost), http.StatusNotFound, "Akun Anda tidak ditemukan")
 	pplExpect(t, call(body(o.mgr.ID, o.officeB.ID), pplAs(o.mgr)), http.StatusForbidden, "Hanya super admin")
 	pplExpect(t, call(`{"manager_id":1}`, pplAs(o.super)), http.StatusBadRequest, "")
-	pplExpect(t, call(body(9999, o.officeB.ID), pplAs(o.super)), http.StatusNotFound, "Manager tidak ditemukan")
-	pplExpect(t, call(body(o.empA.ID, o.officeB.ID), pplAs(o.super)), http.StatusBadRequest, "User bukan manager")
+	pplExpect(t, call(body(9999, o.officeB.ID), pplAs(o.super)), http.StatusNotFound, "Manajer tidak ditemukan")
+	pplExpect(t, call(body(o.empA.ID, o.officeB.ID), pplAs(o.super)), http.StatusBadRequest, "Akun ini bukan manajer")
 	pplExpect(t, call(body(o.mgr.ID, 9999), pplAs(o.super)), http.StatusNotFound, "Kantor tidak ditemukan")
-	pplExpect(t, call(body(o.mgr.ID, o.officeA.ID), pplAs(o.super)), http.StatusBadRequest, "sudah di-assign")
+	pplExpect(t, call(body(o.mgr.ID, o.officeA.ID), pplAs(o.super)), http.StatusBadRequest, "sudah ditugaskan")
 
 	pplExpect(t, call(body(o.mgr.ID, o.officeB.ID), pplAs(o.super)), http.StatusCreated, "")
 	var n int64
@@ -149,11 +149,11 @@ func TestPplAssignOfficeToManager(t *testing.T) {
 		pplExpect(t, call(body(o.mgr.ID, extra.ID), pplAs(o.super)), http.StatusCreated, "")
 	}
 	fifth := pplOffice(t, db, "Kelima", 1, 1, 100, "08:00")
-	pplExpect(t, call(body(o.mgr.ID, fifth.ID), pplAs(o.super)), http.StatusBadRequest, "4 kantor (maksimal)")
+	pplExpect(t, call(body(o.mgr.ID, fifth.ID), pplAs(o.super)), http.StatusBadRequest, "4 kantor, batas maksimalnya")
 
 	other := pplUser(t, db, "mgr2", "manager", nil)
 	pplFailTable(t, db, "create", "manager_offices")
-	pplExpect(t, call(body(other.ID, fifth.ID), pplAs(o.super)), http.StatusInternalServerError, "Gagal assign kantor")
+	pplExpect(t, call(body(other.ID, fifth.ID), pplAs(o.super)), http.StatusInternalServerError, "Penugasan kantor belum tersimpan")
 }
 
 func TestPplUnassignOfficeFromManager(t *testing.T) {
@@ -167,10 +167,10 @@ func TestPplUnassignOfficeFromManager(t *testing.T) {
 	pplExpect(t, call(body(o.mgr.ID, o.officeA.ID), pplGhost), http.StatusNotFound, "")
 	pplExpect(t, call(body(o.mgr.ID, o.officeA.ID), pplAs(o.mgr)), http.StatusForbidden, "Hanya super admin")
 	pplExpect(t, call(`{}`, pplAs(o.super)), http.StatusBadRequest, "")
-	pplExpect(t, call(body(o.mgr.ID, o.officeA.ID), pplAs(o.super)), http.StatusBadRequest, "minimal 1 kantor")
+	pplExpect(t, call(body(o.mgr.ID, o.officeA.ID), pplAs(o.super)), http.StatusBadRequest, "paling sedikit 1 kantor")
 
 	pplAssign(t, db, o.mgr.ID, o.officeB.ID)
-	pplExpect(t, call(body(o.mgr.ID, 9999), pplAs(o.super)), http.StatusNotFound, "Assignment tidak ditemukan")
+	pplExpect(t, call(body(o.mgr.ID, 9999), pplAs(o.super)), http.StatusNotFound, "Penugasan kantor ini tidak ditemukan")
 	pplExpect(t, call(body(o.mgr.ID, o.officeA.ID), pplAs(o.super)), http.StatusOK, "")
 	var left []models.ManagerOffice
 	db.Where("manager_id = ?", o.mgr.ID).Find(&left)
@@ -191,7 +191,7 @@ func TestPplGetManagerAndEmployeeOffices(t *testing.T) {
 	emp := func(as asUser) *httptest.ResponseRecorder {
 		return callHandler(t, GetEmployeeOffices, http.MethodGet, "/e", "/e", "", as)
 	}
-	pplExpect(t, emp(pplGhost), http.StatusNotFound, "User tidak ditemukan")
+	pplExpect(t, emp(pplGhost), http.StatusNotFound, "Akun Anda tidak ditemukan")
 	// emp_a's office is run by mgr: they see mgr's offices.
 	if names := pplOfficeCount(t, pplData(t, emp(pplAs(o.empA)))); len(names) != 1 || !names["Kantor A"] {
 		t.Errorf("emp_a sees %v", names)
@@ -204,7 +204,7 @@ func TestPplGetManagerAndEmployeeOffices(t *testing.T) {
 
 	db2 := newTestDB(t)
 	lone := pplUser(t, db2, "lone", "employee", nil)
-	pplExpect(t, emp(pplAs(lone)), http.StatusNotFound, "Manager tidak ditemukan")
+	pplExpect(t, emp(pplAs(lone)), http.StatusNotFound, "Belum ada manajer yang terdaftar")
 }
 
 func TestPplDeleteOffice(t *testing.T) {
@@ -213,8 +213,8 @@ func TestPplDeleteOffice(t *testing.T) {
 	call := func(id interface{}, as asUser) *httptest.ResponseRecorder {
 		return callHandler(t, DeleteOffice, http.MethodDelete, "/offices/:id", fmt.Sprintf("/offices/%v", id), "", as)
 	}
-	pplExpect(t, call(o.officeA.ID, pplGhost), http.StatusNotFound, "User tidak ditemukan")
-	pplExpect(t, call(o.officeB.ID, pplAs(o.mgr)), http.StatusForbidden, "tidak memiliki akses")
+	pplExpect(t, call(o.officeA.ID, pplGhost), http.StatusNotFound, "Akun Anda tidak ditemukan")
+	pplExpect(t, call(o.officeB.ID, pplAs(o.mgr)), http.StatusForbidden, "tidak termasuk kantor yang Anda kelola")
 	pplExpect(t, call(99999, pplAs(o.super)), http.StatusNotFound, "Kantor tidak ditemukan")
 
 	db.Create(&models.Attendance{UserID: o.empB.ID, ClockInTime: pplToday(7, 0), Status: "approved", ApprovedOfficeID: &o.officeB.ID})
@@ -222,7 +222,7 @@ func TestPplDeleteOffice(t *testing.T) {
 
 	// emp_a still works there: deleting would strand them outside every
 	// manager's scope, with ClockIn judging them against a stranger's offices.
-	pplExpect(t, call(o.officeA.ID, pplAs(o.mgr)), http.StatusBadRequest, "masih memiliki karyawan")
+	pplExpect(t, call(o.officeA.ID, pplAs(o.mgr)), http.StatusBadRequest, "masih punya karyawan")
 	db.Model(&models.User{}).Where("id = ?", o.empA.ID).Update("office_id", o.officeB.ID)
 
 	pplExpect(t, call(o.officeA.ID, pplAs(o.mgr)), http.StatusOK, "")
@@ -236,5 +236,5 @@ func TestPplDeleteOffice(t *testing.T) {
 
 	third := pplOffice(t, db, "Ketiga", 1, 1, 100, "08:00")
 	pplFailTable(t, db, "update", "office_locations")
-	pplExpect(t, call(third.ID, pplAs(o.super)), http.StatusInternalServerError, "Gagal menghapus kantor")
+	pplExpect(t, call(third.ID, pplAs(o.super)), http.StatusInternalServerError, "Kantor belum terhapus")
 }

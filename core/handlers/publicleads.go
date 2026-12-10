@@ -3,7 +3,7 @@ package handlers
 // The landing page's sign-up form.
 //
 // An interested visitor leaves a name, a WhatsApp number and the course they
-// want. That becomes a lead in CRM Siswa, and Yani greets them on WhatsApp
+// want. That becomes a lead in CRM, and Yani greets them on WhatsApp
 // (the lead_welcome notification, off until a manager enables it). Staff take
 // it from there in CRM.
 //
@@ -51,8 +51,8 @@ var leadSignupLimiter = newAttemptLimiter(time.Hour, maxLeadSignupsPerHour)
 // costs nothing; the greeting is sent after it is released.
 var leadSignupMu sync.Mutex
 
-const leadSaveFailedText = "Gagal menyimpan pendaftaran. Coba lagi atau hubungi kami lewat WhatsApp."
-const leadRateLimitText = "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti atau hubungi kami lewat WhatsApp."
+const leadSaveFailedText = "Pendaftaran belum tersimpan. Coba lagi, atau hubungi kami lewat WhatsApp."
+const leadRateLimitText = "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti, atau hubungi kami lewat WhatsApp."
 
 // leadNamePattern allows letters (any script, with combining marks), spaces
 // and the punctuation real names use. No digits, slashes or colons: the name
@@ -81,7 +81,7 @@ func validateLeadInput(name, whatsapp string) (cleanName, phone, msg string) {
 	cleanName = strings.Join(strings.Fields(name), " ")
 	switch n := utf8.RuneCountInString(cleanName); {
 	case n == 0:
-		return "", "", "Nama wajib diisi."
+		return "", "", "Isi nama Anda."
 	case n < 2:
 		return "", "", "Nama terlalu pendek."
 	case n > leadNameMax:
@@ -91,11 +91,11 @@ func validateLeadInput(name, whatsapp string) (cleanName, phone, msg string) {
 	}
 
 	if digitsOnly(whatsapp) == "" {
-		return "", "", "Nomor WhatsApp wajib diisi."
+		return "", "", "Isi nomor WhatsApp Anda."
 	}
 	phone = normalizeWhatsApp(whatsapp)
 	if !leadPhonePattern.MatchString(phone) {
-		return "", "", "Nomor WhatsApp tidak valid. Gunakan nomor HP Indonesia, misalnya 0812 3456 7890."
+		return "", "", "Nomor WhatsApp belum sesuai. Gunakan nomor HP Indonesia, misalnya 0812 3456 7890."
 	}
 	return cleanName, phone, ""
 }
@@ -150,7 +150,7 @@ func PublicCreateLead(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, leadBodyLimit)
 	var in publicLeadInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": requestUnreadableText})
 		return
 	}
 
@@ -172,14 +172,14 @@ func PublicCreateLead(c *gin.Context) {
 	// CRM and in the greeting.
 	courseID, courseName := 0, ""
 	if in.CourseID < 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus ini tidak ditemukan. Muat ulang halaman, lalu pilih kursus lagi."})
 		return
 	}
 	if in.CourseID > 0 {
 		var course models.Course
 		if err := database.DB.First(&course, in.CourseID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan."})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus ini tidak ditemukan. Muat ulang halaman, lalu pilih kursus lagi."})
 				return
 			}
 			// A failed read is not a withdrawn course: telling the visitor

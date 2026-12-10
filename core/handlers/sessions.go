@@ -181,11 +181,11 @@ func validateSessionInput(in sessionInput) string {
 	end, okEnd := parseSessionTime(in.EndTime)
 	switch {
 	case !okStart || !okEnd:
-		return "Waktu mulai dan selesai wajib diisi (YYYY-MM-DDTHH:MM)"
+		return "Isi tanggal dan jam untuk waktu mulai dan waktu selesai."
 	case !end.After(start):
 		return "Waktu selesai harus setelah waktu mulai"
 	case !sessionStatuses[in.Status]:
-		return "Status sesi tidak valid"
+		return "Status sesi tidak dikenal. Pilih status yang tersedia."
 	case in.SessionNumber < 1 || in.TotalSessions < 1:
 		return "Nomor sesi dan jumlah sesi minimal 1"
 	}
@@ -216,7 +216,7 @@ func ListSessions(c *gin.Context) {
 			"ai_strengths, ai_weaknesses, ai_recommended_next_focus, ai_upsell_recommendation").
 		Order("sessions.start_time").
 		Find(&rows).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list sessions"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Daftar sesi tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	out := make([]sessionResponse, 0, len(rows))
@@ -229,7 +229,7 @@ func ListSessions(c *gin.Context) {
 func CreateSession(c *gin.Context) {
 	var in sessionInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	in.applyDefaults()
@@ -253,7 +253,7 @@ func CreateSession(c *gin.Context) {
 	}
 	// Insert only the non-AI columns; ai_* default to NULL.
 	if err := database.DB.Select(sessionWriteColumns).Create(&row).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create session"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Sesi belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusCreated, inputToResponse(row.ID, in))
@@ -262,19 +262,19 @@ func CreateSession(c *gin.Context) {
 func UpdateSession(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var in sessionInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	in.applyDefaults()
 	var count int64
 	database.DB.Model(&models.Session{}).Where("id = ?", id).Count(&count)
 	if count == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Session not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if msg := validateSessionInput(in); msg != "" {
@@ -303,7 +303,7 @@ func UpdateSession(c *gin.Context) {
 		updates["raw_notes"] = in.RawNotes
 	}
 	if err := database.DB.Model(&models.Session{}).Where("id = ?", id).Updates(updates).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update session"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan sesi belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, inputToResponse(id, in))
@@ -312,16 +312,16 @@ func UpdateSession(c *gin.Context) {
 func DeleteSession(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	res := database.DB.Delete(&models.Session{}, id)
 	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete session"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Sesi belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 	if res.RowsAffected == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Session not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Sesi ini tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	c.Status(http.StatusNoContent)

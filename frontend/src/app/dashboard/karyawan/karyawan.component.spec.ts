@@ -151,7 +151,7 @@ describe('KaryawanComponent', () => {
     it('falls back to a generic message when an account failure carries none', () => {
       api.getAllEmployees.and.returnValue(throwError(() => ({})));
       create();
-      expect(c.error()).toBe('Gagal memuat daftar karyawan.');
+      expect(c.error()).toBe('Daftar karyawan tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('reports an office failure', () => {
@@ -163,7 +163,7 @@ describe('KaryawanComponent', () => {
     it('falls back to a generic message when an office failure carries none', () => {
       api.getAllOffices.and.returnValue(throwError(() => null));
       create();
-      expect(c.error()).toBe('Gagal memuat daftar kantor.');
+      expect(c.error()).toBe('Daftar kantor tidak bisa dimuat. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('reload clears the error and requests both lists again', () => {
@@ -233,7 +233,7 @@ describe('KaryawanComponent', () => {
     it('falls back to a generic load error', () => {
       api.getSessionDuration.and.returnValue(throwError(() => undefined));
       create();
-      expect(c.loginHoursError()).toBe('Gagal memuat durasi login.');
+      expect(c.loginHoursError()).toBe('Durasi login tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
     });
 
     it('only lets a super admin save', () => {
@@ -254,7 +254,7 @@ describe('KaryawanComponent', () => {
           c.loginHoursError.set('');
           c.loginHours = bad;
           c.saveLoginHours();
-          expect(c.loginHoursError()).withContext(String(bad)).toBe('Durasi login harus bilangan bulat 1–168 jam.');
+          expect(c.loginHoursError()).withContext(String(bad)).toBe('Isi durasi login dengan angka bulat dari 1 sampai 168 jam.');
         }
         expect(api.updateSessionDuration).not.toHaveBeenCalled();
       });
@@ -284,7 +284,7 @@ describe('KaryawanComponent', () => {
         api.updateSessionDuration.and.returnValue(throwError(() => ({})));
         c.loginHours = 24;
         c.saveLoginHours();
-        expect(c.loginHoursError()).toBe('Gagal menyimpan durasi login.');
+        expect(c.loginHoursError()).toBe('Durasi login belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       });
 
       it('ignores a second save while one is in flight', () => {
@@ -307,7 +307,7 @@ describe('KaryawanComponent', () => {
       expect(c.editing()).toBeNull();
       expect(c.formError()).toBe('');
       expect(c.form).toEqual({ username: '', full_name: '', password: '', role: 'employee', office_id: 1 });
-      expect(text()).toContain('Tambah Karyawan');
+      expect(text()).toContain('Tambah karyawan');
       expect(c.roleLocked()).toBeFalse();
       expect(c.roleLockReason()).toBe('');
       expect(c.showNoOfficeOption()).toBeFalse();
@@ -330,8 +330,8 @@ describe('KaryawanComponent', () => {
       fixture.detectChanges();
       expect(c.editing()).toBe(BUDI);
       expect(c.form).toEqual({ username: 'budi', full_name: 'Budi Santoso', password: '', role: 'employee', office_id: 1 });
-      expect(text()).toContain('Ubah Karyawan');
-      expect(text()).toContain('Kosongkan agar password tidak berubah.');
+      expect(text()).toContain('Ubah karyawan');
+      expect(text()).toContain('Kosongkan agar kata sandi tidak berubah.');
     });
 
     it('openEdit tolerates a missing full name and office', () => {
@@ -470,14 +470,14 @@ describe('KaryawanComponent', () => {
       fillNew();
       c.form.password = '';
       c.save();
-      expect(c.formError()).toBe('Password wajib diisi untuk akun baru.');
+      expect(c.formError()).toBe('Kata sandi wajib diisi untuk akun baru.');
     });
 
     it('refuses a password shorter than six characters', () => {
       fillNew();
       c.form.password = '12345';
       c.save();
-      expect(c.formError()).toBe('Password minimal 6 karakter.');
+      expect(c.formError()).toBe('Kata sandi minimal 6 karakter.');
     });
 
     it('refuses a role this manager may not assign', () => {
@@ -564,7 +564,7 @@ describe('KaryawanComponent', () => {
       api.createEmployee.and.returnValue(throwError(() => undefined));
       fillNew();
       c.save();
-      expect(c.formError()).toBe('Gagal menyimpan karyawan.');
+      expect(c.formError()).toBe('Data karyawan belum tersimpan. Periksa isiannya, lalu coba lagi.');
     });
 
     it('ignores a second save while one is in flight', () => {
@@ -635,7 +635,7 @@ describe('KaryawanComponent', () => {
     it('falls back to a generic delete error', () => {
       api.deleteEmployee.and.returnValue(throwError(() => ({})));
       c.remove(BUDI);
-      expect(c.error()).toBe('Gagal menghapus karyawan.');
+      expect(c.error()).toBe('Akun karyawan belum terhapus. Periksa koneksi Anda, lalu coba lagi.');
     });
 
     it('ignores another delete while one is in flight', () => {

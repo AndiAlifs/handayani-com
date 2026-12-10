@@ -55,7 +55,7 @@ func RateLimit(perMinute int) gin.HandlerFunc {
 
 		if over {
 			c.AbortWithStatusJSON(http.StatusTooManyRequests,
-				gin.H{"error": "Terlalu banyak permintaan, coba lagi nanti"})
+				gin.H{"error": "Terlalu banyak permintaan. Coba lagi beberapa saat lagi."})
 			return
 		}
 		c.Next()

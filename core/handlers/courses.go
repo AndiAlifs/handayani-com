@@ -193,7 +193,7 @@ func unitOfCategory(name string) string {
 func ListCourses(c *gin.Context) {
 	courses := make([]models.Course, 0)
 	if err := database.DB.Order("category, id").Find(&courses).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list courses"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Daftar kursus tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, courses)
@@ -202,7 +202,7 @@ func ListCourses(c *gin.Context) {
 func CreateCourse(c *gin.Context) {
 	var course models.Course
 	if err := c.ShouldBindJSON(&course); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	course.ID = 0
@@ -216,7 +216,7 @@ func CreateCourse(c *gin.Context) {
 	}
 	applyCourseDuration(&course)
 	if err := database.DB.Create(&course).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create course"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kursus belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusCreated, course)
@@ -225,18 +225,18 @@ func CreateCourse(c *gin.Context) {
 func UpdateCourse(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var course models.Course
 	if err := c.ShouldBindJSON(&course); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
 	var existing models.Course
 	if err := database.DB.Where("id = ?", id).Limit(1).Find(&existing).Error; err != nil || existing.ID == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Course not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kursus tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
@@ -257,13 +257,14 @@ func UpdateCourse(c *gin.Context) {
 		unitOfCategory(course.Category) != unitOfCategory(existing.Category) {
 		enrolled, err := activeStudentsOnCourse(id)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa murid aktif"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Data murid aktif tidak bisa diperiksa. Coba lagi sebentar lagi."})
 			return
 		}
 		if enrolled > 0 {
 			c.JSON(http.StatusConflict, gin.H{
-				"error": "Kategori baru memakai satuan kuota yang berbeda (jam / pertemuan), dan masih ada murid " +
-					"aktif di kursus ini. Sisa kuota mereka akan terbaca salah.",
+				"error": "Kategori baru memakai satuan kuota yang berbeda (jam atau pertemuan), padahal masih ada " +
+					"murid aktif di kursus ini. Sisa kuota mereka akan terbaca salah. Pindahkan atau nonaktifkan " +
+					"muridnya dulu, atau pilih kategori dengan satuan yang sama.",
 			})
 			return
 		}
@@ -273,7 +274,7 @@ func UpdateCourse(c *gin.Context) {
 	// above, a photo uploaded while this form was open was replaced by the old
 	// name, whose file the upload had already deleted.
 	if err := database.DB.Omit("image_name").Save(&course).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update course"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan kursus belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, course)
@@ -282,7 +283,7 @@ func UpdateCourse(c *gin.Context) {
 func DeleteCourse(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var course models.Course
@@ -293,7 +294,7 @@ func DeleteCourse(c *gin.Context) {
 	// being billed by the clock. Archive or move them first.
 	enrolled, err := activeStudentsOnCourse(id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa murid aktif"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data murid aktif tidak bisa diperiksa. Coba lagi sebentar lagi."})
 		return
 	}
 	if enrolled > 0 {
@@ -314,7 +315,7 @@ func DeleteCourse(c *gin.Context) {
 		return tx.Delete(&models.Course{}, id).Error
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete course"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Kursus belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 	// Best-effort: an orphaned file wastes a few hundred KB, whereas failing
@@ -333,19 +334,19 @@ func DeleteCourse(c *gin.Context) {
 func UploadCourseImage(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kursus tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var course models.Course
 	if err := database.DB.Where("id = ?", id).Limit(1).Find(&course).Error; err != nil || course.ID == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kursus tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kursus tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadBytes)
 	fh, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih gambar yang akan diunggah (maksimal 10 MB)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Pilih gambar yang akan diunggah. Ukurannya paling besar 10 MB."})
 		return
 	}
 
@@ -357,14 +358,14 @@ func UploadCourseImage(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan gambar"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gambar belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	// Checked after storing because the type is sniffed from the written
 	// content, not from the request. The stray file is removed on rejection.
 	if !courseImageTypes[mimeType] {
 		os.Remove(filepath.Join(uploadDir(), storedName))
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Gunakan gambar PNG, JPG atau WebP"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Gunakan gambar berformat PNG, JPG, atau WebP."})
 		return
 	}
 
@@ -372,7 +373,7 @@ func UploadCourseImage(c *gin.Context) {
 	if err := database.DB.Model(&models.Course{}).Where("id = ?", course.ID).
 		Update("image_name", storedName).Error; err != nil {
 		os.Remove(filepath.Join(uploadDir(), storedName))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan gambar"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gambar belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	// Only after the row points at the new file, so a failed update never

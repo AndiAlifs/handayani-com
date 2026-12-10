@@ -79,7 +79,7 @@ func TestPass45OptOutListReportsAFailedRead(t *testing.T) {
 }
 
 // phone_number is 24 wide and note 255: a longer value failed on Postgres as
-// a bare "Gagal menyimpan". A number longer than E.164's 15 digits is not a
+// a bare "Nomor belum tersimpan. Coba lagi sebentar lagi.". A number longer than E.164's 15 digits is not a
 // number WhatsApp can have anyway.
 func TestPass45OptOutInputFitsItsColumns(t *testing.T) {
 	msgDB(t)
@@ -87,7 +87,7 @@ func TestPass45OptOutInputFitsItsColumns(t *testing.T) {
 	add := func(body string) *httptest.ResponseRecorder {
 		return callHandler(t, CreateOptOut, http.MethodPost, "/x", "/x", body, mgr)
 	}
-	pplExpect(t, add(`{"phone":"0812`+strings.Repeat("9", 20)+`"}`), http.StatusBadRequest, "Nomor WhatsApp tidak valid")
+	pplExpect(t, add(`{"phone":"0812`+strings.Repeat("9", 20)+`"}`), http.StatusBadRequest, "Nomor WhatsApp belum sesuai")
 	pplExpect(t, add(`{"phone":"081234567890","note":"`+strings.Repeat("n", maxOptOutNoteRunes+1)+`"}`),
 		http.StatusBadRequest, "Catatan paling banyak")
 	pplExpect(t, add(`{"phone":"081234567890","note":"minta lewat telepon"}`), http.StatusOK, "")

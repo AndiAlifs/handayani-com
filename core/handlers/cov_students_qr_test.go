@@ -107,14 +107,14 @@ func TestStuAdminGetStudentLink(t *testing.T) {
 	t.Run("no entropy", func(t *testing.T) {
 		s := seedStudent(t, db, "Budi", ins.ID, 10)
 		stuBreakRand(t, 0)
-		if w := get(fmt.Sprint(s.ID)); w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal membuat token murid" {
+		if w := get(fmt.Sprint(s.ID)); w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Tautan murid belum bisa dibuat. Coba lagi sebentar lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
 	t.Run("save fails", func(t *testing.T) {
 		s := seedStudent(t, db, "Citra", ins.ID, 10)
 		stuFailWhen(t, db, "update", stuOnTable("students"))
-		if w := get(fmt.Sprint(s.ID)); w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal menyimpan token murid" {
+		if w := get(fmt.Sprint(s.ID)); w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Tautan murid belum tersimpan. Coba lagi sebentar lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -183,7 +183,7 @@ func TestStuAdminRotateStudentToken(t *testing.T) {
 	t.Run("save fails", func(t *testing.T) {
 		before := *stuReload(t, db, s.ID).PublicToken
 		stuFailWhen(t, db, "update", stuOnTable("students"))
-		if w := post(s.ID); w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Gagal menyimpan token" {
+		if w := post(s.ID); w.Code != http.StatusInternalServerError || stuErrorText(t, w) != "Tautan baru belum tersimpan. Coba lagi sebentar lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 		if after := stuReload(t, db, s.ID); *after.PublicToken != before {

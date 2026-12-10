@@ -51,8 +51,8 @@ describe('LoginComponent', () => {
     cmp.onLogin();
     fixture.detectChanges();
     expect(auth.login).not.toHaveBeenCalled();
-    expect(cmp.errorMessage()).toBe('Username dan password tidak boleh kosong.');
-    expect(el().textContent).toContain('tidak boleh kosong');
+    expect(cmp.errorMessage()).toBe('Isi nama pengguna dan kata sandi Anda.');
+    expect(el().textContent).toContain('Isi nama pengguna dan kata sandi');
 
     cmp.username = '';
     cmp.password = 'x';
@@ -86,7 +86,7 @@ describe('LoginComponent', () => {
     result.next(false);
     fixture.detectChanges();
     expect(cmp.isLoading()).toBeFalse();
-    expect(cmp.errorMessage()).toBe('Username atau password salah. Silakan coba lagi.');
+    expect(cmp.errorMessage()).toBe('Nama pengguna atau kata sandi tidak cocok. Periksa keduanya, lalu coba lagi.');
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
@@ -94,10 +94,10 @@ describe('LoginComponent', () => {
     create();
     cmp.username = 'manager1';
     cmp.password = 'secret';
-    auth.login.and.returnValue(throwError(() => ({ status: 429, error: { error: 'Terlalu banyak percobaan masuk, coba lagi dalam 15 menit' } })));
+    auth.login.and.returnValue(throwError(() => ({ status: 429, error: { error: 'Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.' } })));
     cmp.onLogin();
     expect(cmp.isLoading()).toBeFalse();
-    expect(cmp.errorMessage()).toBe('Terlalu banyak percobaan masuk, coba lagi dalam 15 menit');
+    expect(cmp.errorMessage()).toBe('Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.');
 
     auth.login.and.returnValue(throwError(() => ({ status: 0 })));
     cmp.onLogin();

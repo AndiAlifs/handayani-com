@@ -3,10 +3,10 @@
     <div>
       <h1 class="page-title">Notifikasi WhatsApp</h1>
       <p class="page-subtitle">
-        Semua pesan otomatis yang dikirim sistem ke murid dan instruktur.
-        Setiap jenis dimulai dalam keadaan nonaktif — aktifkan hanya yang Anda inginkan.
-        Semua pengiriman tercatat di riwayat pesan WhatsApp dan melewati antrean
-        berbatas di bawah ini.
+        Semua pesan otomatis yang dikirim sistem ke murid, calon murid, dan instruktur.
+        Setiap jenis awalnya nonaktif, jadi aktifkan hanya yang Anda perlukan.
+        Setiap pesan tercatat di riwayat pesan WhatsApp dan dikirim lewat antrean dengan
+        batas di bawah ini.
       </p>
     </div>
   </header>
@@ -53,8 +53,8 @@
                switch people leave in the wrong position. -->
           <label class="switch" [attr.aria-label]="'Aktifkan ' + item.label">
             <input type="checkbox" [checked]="item.enabled"
-                   [disabled]="saving() === item.type"
-                   (change)="toggle(item)" />
+                   [disabled]="saving() !== null"
+                   (change)="toggle(item, $any($event.target))" />
             <span class="slider"></span>
           </label>
         </div>
@@ -73,7 +73,7 @@
 
         @if (editing() !== item.type) {
           <pre class="notif-preview">{{ item.templateText }}</pre>
-          <button type="button" class="btn-secondary" (click)="openEditor(item)">Ubah Pesan</button>
+          <button type="button" class="btn-secondary" (click)="openEditor(item)">Ubah pesan</button>
         } @else {
           <div class="notif-editor">
             @if (item.usesLeadTime) {
@@ -100,13 +100,13 @@
               <textarea [id]="'tmpl-' + item.type" class="form-input" rows="9"
                         maxlength="4000" [(ngModel)]="draftTemplate" [name]="'tmpl-' + item.type"></textarea>
               <small class="form-hint">
-                Hanya placeholder di atas yang tersedia untuk jenis ini. Kosongkan untuk kembali ke teks bawaan.
+                Pesan jenis ini hanya bisa memakai kode sisipan di atas. Kosongkan untuk kembali ke teks bawaan.
               </small>
             </div>
 
             <div class="editor-actions">
               <button type="button" class="btn-secondary" (click)="closeEditor()">Batal</button>
-              <button type="button" class="btn-secondary" (click)="resetTemplate(item)">Teks Bawaan</button>
+              <button type="button" class="btn-secondary" (click)="resetTemplate(item)">Pakai teks bawaan</button>
               <button type="button" class="btn-primary" (click)="saveDraft(item)"
                       [disabled]="saving() === item.type">
                 {{ saving() === item.type ? 'Menyimpan…' : 'Simpan' }}
@@ -119,6 +119,6 @@
   </div>
 
   @if (!loading() && !items().length) {
-    <p class="text-muted">Tidak ada jenis notifikasi yang terdaftar.</p>
+    <p class="text-muted">Belum ada jenis notifikasi yang tersedia. Muat ulang halaman untuk memeriksa lagi.</p>
   }
 </div>

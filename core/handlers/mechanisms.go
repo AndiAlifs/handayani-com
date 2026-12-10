@@ -17,7 +17,7 @@ import (
 func ListMechanisms(c *gin.Context) {
 	mechs := make([]models.Mechanism, 0)
 	if err := database.DB.Order("sort_order, id").Find(&mechs).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list mechanisms"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Langkah mekanisme tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, mechs)
@@ -26,7 +26,7 @@ func ListMechanisms(c *gin.Context) {
 func CreateMechanism(c *gin.Context) {
 	var mech models.Mechanism
 	if err := c.ShouldBindJSON(&mech); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	// Auto-assign the next sort_order, mirroring the Python INSERT subquery.
@@ -39,7 +39,7 @@ func CreateMechanism(c *gin.Context) {
 	mech.ID = 0
 	mech.SortOrder = maxOrder + 1
 	if err := database.DB.Create(&mech).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create mechanism"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Langkah belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusCreated, mech)
@@ -48,19 +48,19 @@ func CreateMechanism(c *gin.Context) {
 func UpdateMechanism(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Langkah tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	var mech models.Mechanism
 	if err := c.ShouldBindJSON(&mech); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	mech.ID = id
 	var count int64
 	database.DB.Model(&models.Mechanism{}).Where("id = ?", id).Count(&count)
 	if count == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Mechanism not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Langkah tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if msg := validateMechanismInput(mech); msg != "" {
@@ -75,7 +75,7 @@ func UpdateMechanism(c *gin.Context) {
 		"cost":             mech.Cost,
 		"notes":            mech.Notes,
 	}).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update mechanism"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Perubahan langkah belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, mech)
@@ -84,11 +84,11 @@ func UpdateMechanism(c *gin.Context) {
 func DeleteMechanism(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Langkah tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if err := database.DB.Delete(&models.Mechanism{}, id).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete mechanism"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Langkah belum terhapus. Coba lagi sebentar lagi."})
 		return
 	}
 	c.Status(http.StatusNoContent)

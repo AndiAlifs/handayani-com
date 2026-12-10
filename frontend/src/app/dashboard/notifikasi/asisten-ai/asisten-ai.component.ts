@@ -82,7 +82,7 @@ export class AsistenAiComponent implements OnInit {
       },
       error: () => {
         this.loading.set(false);
-        this.error.set('Gagal memuat pengaturan asisten AI.');
+        this.error.set('Pengaturan asisten AI tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
       },
     });
   }
@@ -165,8 +165,8 @@ export class AsistenAiComponent implements OnInit {
    *  is write-only, so whoever clicks this needs it at hand to undo it. */
   resetAll() {
     if (!confirm('Kembalikan semua pengaturan asisten ke bawaan?\n\n' +
-      'API key yang tersimpan, persona, kontak, model dan alamat API akan dihapus. ' +
-      'Asisten berhenti membalas sampai API key dimasukkan lagi.')) return;
+      'Kunci API, persona, nomor kantor, model, dan alamat API yang tersimpan akan dihapus. ' +
+      'Jika environment tidak menyediakan kunci API, Yani berhenti membalas sampai kunci API diisi lagi.')) return;
     this.saving.set(true);
     this.error.set('');
     this.api.resetAIConfig().subscribe({
@@ -177,7 +177,7 @@ export class AsistenAiComponent implements OnInit {
       },
       error: (e) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal mengembalikan pengaturan.');
+        this.error.set(e?.error?.error || 'Pengaturan belum dikembalikan ke bawaan. Coba lagi.');
       },
     });
   }
@@ -198,7 +198,7 @@ export class AsistenAiComponent implements OnInit {
       },
       error: (e) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menyimpan pengaturan asisten.');
+        this.error.set(e?.error?.error || 'Pengaturan asisten belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
         if (box) box.checked = !!this.cfg()?.chatEnabled;
       },
     });
@@ -221,7 +221,7 @@ export class AsistenAiComponent implements OnInit {
       },
       error: (e) => {
         this.testing.set(false);
-        this.testError.set(e?.error?.error || 'Uji coba gagal.');
+        this.testError.set(e?.error?.error || 'Uji coba tidak berhasil. Periksa pengaturan di atas, lalu coba lagi.');
       },
     });
   }
@@ -239,7 +239,7 @@ export class AsistenAiComponent implements OnInit {
   statusPill(): { text: string; cls: string } {
     const c = this.cfg();
     if (!c) return { text: '—', cls: 'is-muted' };
-    if (!c.apiKeySet) return { text: 'API key belum diatur', cls: 'is-danger' };
+    if (!c.apiKeySet) return { text: 'Kunci API belum diatur', cls: 'is-danger' };
     if (!c.chatEnabled) return { text: 'Nonaktif', cls: 'is-muted' };
     return { text: 'Aktif — membalas otomatis', cls: 'is-ok' };
   }

@@ -1,7 +1,7 @@
 <section class="ai-card glass-card" [class.is-live]="cfg()?.ready">
   <div class="ai-head">
     <div>
-      <h2 class="ai-title">Asisten AI — Balas Otomatis</h2>
+      <h2 class="ai-title">Asisten AI untuk balas otomatis</h2>
       <p class="ai-why">
         Saat aktif, pesan masuk dari murid atau calon murid dijawab otomatis oleh Yani,
         berdasarkan data kursus, harga, instruktur, dan mekanisme SIM di aplikasi ini.
@@ -34,13 +34,13 @@
 
     @if (!c.apiKeySet) {
       <p class="ai-notice">
-        Belum ada API key untuk {{ host(c.baseUrl) }}, jadi setiap pesan masuk hanya dibalas teks bawaan
-        yang mengarahkan ke nomor kantor. Masukkan key di bawah untuk mengaktifkan Yani.
+        Belum ada kunci API untuk {{ host(c.baseUrl) }}, jadi setiap pesan masuk hanya dibalas teks bawaan
+        yang mengarahkan ke nomor kantor. Isi kunci API di bawah untuk mengaktifkan Yani.
       </p>
     }
 
     <button type="button" class="btn-secondary" (click)="toggleExpanded()">
-      {{ expanded() ? 'Sembunyikan pengaturan' : 'Ubah model, key & persona' }}
+      {{ expanded() ? 'Sembunyikan pengaturan' : 'Ubah model, kunci API, dan persona' }}
     </button>
 
     @if (expanded()) {
@@ -58,7 +58,7 @@
             </small>
             @if (needsNewKey()) {
               <p class="ai-notice">
-                Alamat API berubah — isi API key untuk alamat baru. Key lama tidak dikirim ke alamat lain.
+                Alamat API berubah. Isi kunci API untuk alamat baru — kunci lama tidak dikirim ke alamat lain.
               </p>
             }
           </div>
@@ -73,14 +73,14 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="ai-key">API key</label>
+            <label class="form-label" for="ai-key">Kunci API</label>
             <input id="ai-key" class="form-input" type="password" name="ai-key"
                    autocomplete="off"
                    [(ngModel)]="draftApiKey"
                    [placeholder]="c.apiKeySet ? 'Tersimpan — isi hanya untuk mengganti' : 'Belum diatur'" />
             <small class="form-hint">
-              Key tidak pernah ditampilkan kembali. Kotak kosong berarti key lama tetap dipakai;
-              gunakan “Kembalikan Bawaan” untuk menghapusnya.
+              Kunci tidak pernah ditampilkan lagi. Jika kotak ini kosong, kunci lama tetap dipakai.
+              Untuk menghapusnya, pilih Kembalikan ke bawaan.
             </small>
           </div>
 
@@ -89,28 +89,27 @@
             <input id="ai-contact" class="form-input" type="text" name="ai-contact"
                    [(ngModel)]="draftContact" />
             <small class="form-hint">
-              Dipakai saat jawabannya tidak ada di data, dan pada balasan bawaan ketika AI mati.
+              Dipakai saat jawabannya tidak ada di data, dan di balasan bawaan saat asisten AI nonaktif.
             </small>
           </div>
 
           <div class="form-group full-width">
-            <label class="form-label" for="ai-persona">Persona & gaya bicara</label>
+            <label class="form-label" for="ai-persona">Persona dan gaya bicara</label>
             <textarea id="ai-persona" class="form-input" rows="10" name="ai-persona"
                       [(ngModel)]="draftPersona"></textarea>
             <small class="form-hint">
               Ini bagian prompt yang boleh Anda ubah: siapa Yani dan bagaimana ia berbicara.
-              Aturan yang <strong>tidak</strong> bisa diubah dari sini — hanya menjawab dari data
-              aplikasi, tidak mengarang harga, dan tidak keluar dari topik YPA Handayani —
-              tetap berlaku apa pun isi kotak ini.
+              Apa pun isi kotak ini, tiga aturan tetap berlaku: Yani hanya menjawab dari data
+              aplikasi, tidak mengarang harga, dan tidak keluar dari topik YPA Handayani.
             </small>
           </div>
         </div>
 
         <div class="ai-actions">
           <button type="button" class="btn-secondary danger" (click)="resetAll()"
-                  [disabled]="saving()">Kembalikan Bawaan</button>
+                  [disabled]="saving()">Kembalikan ke bawaan</button>
           <button type="button" class="btn-secondary" (click)="restoreDefaultPersona()">
-            Persona Bawaan
+            Pakai persona bawaan
           </button>
           <button type="button" class="btn-primary" (click)="save()" [disabled]="saving()">
             {{ saving() ? 'Menyimpan…' : 'Simpan' }}
@@ -122,7 +121,7 @@
     <!-- Try it here. Discovering what the assistant says by letting it answer a
          real student is how you find out it invents prices. -->
     <div class="ai-test">
-      <h3 class="ai-test-title">Uji Coba</h3>
+      <h3 class="ai-test-title">Uji coba</h3>
       <p class="form-hint">
         Tanya Yani di sini. Tidak ada pesan WhatsApp yang dikirim ke siapa pun.
       </p>

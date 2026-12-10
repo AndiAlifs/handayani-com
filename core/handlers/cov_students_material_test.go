@@ -183,7 +183,7 @@ func TestStuAdminUploadMaterialFile(t *testing.T) {
 		os.WriteFile(blocker, []byte("x"), 0o644)
 		t.Setenv("UPLOAD_DIR", filepath.Join(blocker, "sub"))
 		if w := stuUpload(t, id, "file", "c.pdf", stuPDF); w.Code != http.StatusInternalServerError ||
-			stuErrorText(t, w) != "Gagal menyimpan berkas" {
+			stuErrorText(t, w) != "Berkas belum tersimpan. Coba lagi sebentar lagi." {
 			t.Fatalf("got %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -246,13 +246,13 @@ func TestStuMaterialCRUD(t *testing.T) {
 	create := func(body string) *httptest.ResponseRecorder {
 		return stuAdmin(t, AdminCreateMaterial, http.MethodPost, "/materials", "/materials", body)
 	}
-	if w := create(`{"course_id":1}`); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Judul materi wajib diisi" {
+	if w := create(`{"course_id":1}`); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Isi judul materi." {
 		t.Fatalf("no title: %d %s", w.Code, w.Body.String())
 	}
-	if w := create(`{"title":"A"}`); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Kursus wajib dipilih" {
+	if w := create(`{"title":"A"}`); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Pilih kursus untuk materi ini." {
 		t.Fatalf("no course: %d %s", w.Code, w.Body.String())
 	}
-	if w := create(`{"course_id":1,"title":"A"}`); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Kursus tidak ditemukan" {
+	if w := create(`{"course_id":1,"title":"A"}`); w.Code != http.StatusBadRequest || stuErrorText(t, w) != "Kursus tidak ditemukan. Muat ulang halaman, lalu pilih kursus lagi." {
 		t.Fatalf("unknown course: %d %s", w.Code, w.Body.String())
 	}
 	stuSeedCourse(t, db, "Komputer", models.QuotaUnitMeetings)

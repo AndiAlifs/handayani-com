@@ -36,7 +36,7 @@ def test_token_signed_elsewhere_with_the_shared_secret_verifies(monkeypatch):
     forged = base64.urlsafe_b64encode(b'{"user_id":1,"role":"manager"}').rstrip(b"=").decode()
     with pytest.raises(HTTPException) as exc:
         decode_token(f"{header}.{forged}.{signature}")
-    assert _status(exc) == (401, "Invalid or expired token")
+    assert _status(exc) == (401, "Waktu masuk Anda sudah habis. Silakan masuk lagi.")
 
 
 def test_decode_token_without_a_configured_secret_fails_closed(monkeypatch):
@@ -45,7 +45,7 @@ def test_decode_token_without_a_configured_secret_fails_closed(monkeypatch):
     monkeypatch.delenv("JWT_SECRET", raising=False)
     with pytest.raises(HTTPException) as exc:
         decode_token(make_token(secret=GO_DEV_SECRET))
-    assert _status(exc) == (503, "JWT_SECRET is not configured")
+    assert _status(exc) == (503, "Layanan AI belum siap karena pengaturan servernya belum lengkap. Hubungi pengelola teknis.")
 
 
 def test_decode_token_with_go_dev_fallback_secret():
@@ -59,7 +59,7 @@ def test_decode_token_uses_shared_jwt_secret_from_env(monkeypatch):
     # Once a real secret is configured, the dev fallback no longer verifies.
     with pytest.raises(HTTPException) as exc:
         decode_token(make_token(secret=GO_DEV_SECRET))
-    assert _status(exc) == (401, "Invalid or expired token")
+    assert _status(exc) == (401, "Waktu masuk Anda sudah habis. Silakan masuk lagi.")
 
 
 def test_decode_token_numeric_string_user_id_is_coerced():
@@ -89,13 +89,13 @@ def test_decode_token_missing_claims_default():
 def test_decode_token_rejects_with_401(token):
     with pytest.raises(HTTPException) as exc:
         decode_token(token)
-    assert _status(exc) == (401, "Invalid or expired token")
+    assert _status(exc) == (401, "Waktu masuk Anda sudah habis. Silakan masuk lagi.")
 
 
 def test_require_auth_without_credentials_is_401():
     with pytest.raises(HTTPException) as exc:
         require_auth(None)
-    assert _status(exc) == (401, "Not authenticated")
+    assert _status(exc) == (401, "Silakan masuk dulu untuk membuka fitur ini.")
 
 
 def test_require_auth_decodes_bearer_credentials():
@@ -107,7 +107,7 @@ def test_require_auth_decodes_bearer_credentials():
 def test_require_manager_rejects_other_roles_with_403(role):
     with pytest.raises(HTTPException) as exc:
         require_manager(TokenUser(userId=1, role=role))
-    assert _status(exc) == (403, "Manager role required")
+    assert _status(exc) == (403, "Fitur ini hanya untuk manajer.")
 
 
 def test_require_manager_passes_manager_through():
@@ -136,7 +136,7 @@ def test_dependencies_over_http():
         "role": "employee",
     }
     r = client.get("/manager", headers=bearer(make_token(role="instructor")))
-    assert (r.status_code, r.json()) == (403, {"detail": "Manager role required"})
+    assert (r.status_code, r.json()) == (403, {"detail": "Fitur ini hanya untuk manajer."})
     assert client.get("/manager", headers=bearer(make_token(role="manager", user_id=2))).json() == {
         "userId": 2,
         "role": "manager",

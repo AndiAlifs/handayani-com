@@ -48,12 +48,12 @@ describe('RiwayatCutiComponent', () => {
       expect(component.leaveHistory().length).toBe(2);
       const rows = el().querySelectorAll('tbody tr');
       expect(rows.length).toBe(2);
-      expect(rows[0].textContent).toContain('01 Dec 2026');
+      expect(rows[0].textContent).toContain('1 Desember 2026');
       expect(rows[0].textContent).toContain('3 hari');
-      expect(rows[0].textContent).toContain('DISETUJUI');
+      expect(rows[0].textContent).toContain('Disetujui');
       expect(rows[0].querySelector('.status-pill')!.classList).toContain('is-ok');
       expect(rows[1].textContent).toContain('1 hari');
-      expect(rows[1].textContent).toContain('MENUNGGU');
+      expect(rows[1].textContent).toContain('Menunggu');
     });
 
     it('shows the empty state when the body has no data', () => {
@@ -67,8 +67,8 @@ describe('RiwayatCutiComponent', () => {
       http.expectOne(historyUrl).flush(null, { status: 500, statusText: 'Server Error' });
       fixture.detectChanges();
       expect(component.loading()).toBeFalse();
-      expect(component.errorMessage()).toBe('Gagal memuat riwayat cuti. Silakan coba lagi.');
-      expect(el().querySelector('.form-error')!.textContent).toContain('Gagal memuat riwayat cuti.');
+      expect(component.errorMessage()).toBe('Riwayat cuti tidak bisa dimuat. Periksa koneksi Anda, lalu muat ulang halaman.');
+      expect(el().querySelector('.form-error')!.textContent).toContain('Riwayat cuti tidak bisa dimuat.');
     });
 
     it('a reload clears the previous error', () => {
@@ -80,9 +80,9 @@ describe('RiwayatCutiComponent', () => {
 
     it('statusText names each status in Indonesian and upper-cases anything else', () => {
       http.expectOne(historyUrl).flush({ data: [] });
-      expect(component.statusText('approved')).toBe('DISETUJUI');
-      expect(component.statusText('rejected')).toBe('DITOLAK');
-      expect(component.statusText('pending')).toBe('MENUNGGU');
+      expect(component.statusText('approved')).toBe('Disetujui');
+      expect(component.statusText('rejected')).toBe('Ditolak');
+      expect(component.statusText('pending')).toBe('Menunggu');
       expect(component.statusText('cancelled')).toBe('CANCELLED');
     });
 

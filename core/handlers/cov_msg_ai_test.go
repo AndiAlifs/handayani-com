@@ -223,7 +223,7 @@ func TestMsgProxyToAIReturns502WhenServiceDown(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusBadGateway || string(body) != `{"error":"AI service unavailable"}` ||
+	if resp.StatusCode != http.StatusBadGateway || string(body) != `{"error":"Layanan AI belum bisa dihubungi. Coba lagi sebentar lagi."}` ||
 		resp.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("got %d %q %q", resp.StatusCode, body, resp.Header.Get("Content-Type"))
 	}
@@ -298,8 +298,8 @@ func TestMsgUpdateAIConfigSavesFields(t *testing.T) {
 func TestMsgUpdateAIConfigRejects(t *testing.T) {
 	db := msgDB(t)
 	for body, want := range map[string]string{
-		`{"model":`: "Isian tidak valid",
-		`{"model":"` + strings.Repeat("m", aiModelNameLimit+1) + `"}`: "Nama model terlalu panjang.",
+		`{"model":`: requestUnreadableText,
+		`{"model":"` + strings.Repeat("m", aiModelNameLimit+1) + `"}`: "Nama model terlalu panjang. Periksa lagi nama modelnya.",
 	} {
 		code, got := msgPutAI(t, body)
 		if code != http.StatusBadRequest || got["error"] != want {
@@ -317,7 +317,7 @@ func TestMsgUpdateAIConfigSaveFailure(t *testing.T) {
 	db := msgDB(t)
 	msgFailWrites(t, db, "ai_configs")
 	code, got := msgPutAI(t, `{"persona":"x"}`)
-	if code != http.StatusInternalServerError || got["error"] != "Gagal menyimpan pengaturan asisten" {
+	if code != http.StatusInternalServerError || got["error"] != "Pengaturan asisten belum tersimpan. Coba lagi." {
 		t.Fatalf("got %d %v", code, got)
 	}
 }
@@ -344,7 +344,7 @@ func TestMsgResetAIConfig(t *testing.T) {
 	db.Create(&models.AIConfig{ID: models.AIConfigRowID})
 	msgFailOn(t, db, "delete", "ai_configs")
 	w = callHandler(t, ResetAIConfig, http.MethodPost, "/ai/reset", "/ai/reset", "", msgManager)
-	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Gagal mengembalikan pengaturan" {
+	if w.Code != http.StatusInternalServerError || decodeJSON(t, w)["error"] != "Pengaturan bawaan belum bisa dipulihkan. Coba lagi." {
 		t.Fatalf("failing reset: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -381,7 +381,7 @@ func TestMsgTestAIConfigServiceDown(t *testing.T) {
 	msgStartAI(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
 	w := callHandler(t, TestAIConfig, http.MethodPost, "/ai/test", "/ai/test", `{"message":"halo"}`, msgManager)
 	if w.Code != http.StatusBadGateway ||
-		decodeJSON(t, w)["error"] != "Layanan AI tidak dapat dihubungi: ai /api/wa/chat: status 503" {
+		decodeJSON(t, w)["error"] != "Layanan AI belum bisa dihubungi. Coba lagi sebentar lagi. Detail: ai /api/wa/chat: status 503" {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 }

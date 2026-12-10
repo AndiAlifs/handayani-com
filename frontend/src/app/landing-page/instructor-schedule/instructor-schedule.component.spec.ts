@@ -91,9 +91,14 @@ describe('InstructorScheduleComponent', () => {
     expect(cmp.getSlotClass('Tersedia')).toBe('slot-available');
     expect(cmp.getSlotClass('Libur')).toBe('slot-holiday');
     expect(cmp.getSlotClass('Budi Santoso')).toBe('slot-booked');
-    expect(cmp.getSlotLabel('Tersedia')).toBe('Available');
-    expect(cmp.getSlotLabel('Libur')).toBe('Day off');
-    expect(cmp.getSlotLabel('Budi Santoso')).toBe('Booked');
+    expect(cmp.getSlotLabelKey('Tersedia')).toBe('INSTRUCTORS.AVAILABLE');
+    expect(cmp.getSlotLabelKey('Libur')).toBe('INSTRUCTORS.HOLIDAY');
+    expect(cmp.getSlotLabelKey('Budi Santoso')).toBe('INSTRUCTORS.BOOKED');
+    // What the template renders through | translate, in the visitor's language.
+    const t = TestBed.inject(TranslateService);
+    expect(t.instant(cmp.getSlotLabelKey('Tersedia'))).toBe('Available');
+    expect(t.instant(cmp.getSlotLabelKey('Libur'))).toBe('Day off');
+    expect(t.instant(cmp.getSlotLabelKey('Budi Santoso'))).toBe('Booked');
   });
 
   it('translates known day names and passes unknown ones through', () => {

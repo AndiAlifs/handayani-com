@@ -63,7 +63,7 @@ describe('AsistenAiComponent', () => {
       const t = text();
       expect(t).toContain('Aktif — membalas otomatis');
       expect(t).toContain('Model: openai/gpt-4o-mini di openrouter.ai (dari environment)');
-      expect(t).not.toContain('Belum ada API key untuk openrouter.ai');
+      expect(t).not.toContain('Belum ada kunci API untuk openrouter.ai');
       expect(el().querySelector('.ai-card')?.classList).toContain('is-live');
       expect((el().querySelector('.switch input') as HTMLInputElement).checked).toBeTrue();
     });
@@ -71,8 +71,8 @@ describe('AsistenAiComponent', () => {
     it('without an API key it warns that only the canned reply goes out', () => {
       api.getAIConfig.and.returnValue(of({ data: view({ apiKeySet: false, ready: false }) }));
       create();
-      expect(text()).toContain('API key belum diatur');
-      expect(text()).toContain('Belum ada API key untuk openrouter.ai');
+      expect(text()).toContain('Kunci API belum diatur');
+      expect(text()).toContain('Belum ada kunci API untuk openrouter.ai');
       expect(el().querySelector('.status-pill.is-danger')).not.toBeNull();
       expect(el().querySelector('.ai-card')?.classList).not.toContain('is-live');
     });
@@ -92,15 +92,15 @@ describe('AsistenAiComponent', () => {
       create();
       expect(c.cfg()).toBeNull();
       expect(c.loading()).toBeFalse();
-      expect(text()).not.toContain('Uji Coba');
+      expect(text()).not.toContain('Uji coba');
     });
 
     it('a failed load shows an error', () => {
       api.getAIConfig.and.returnValue(throwError(() => ({ status: 500 })));
       create();
       expect(c.loading()).toBeFalse();
-      expect(c.error()).toBe('Gagal memuat pengaturan asisten AI.');
-      expect(el().querySelector('.form-error')?.textContent).toContain('Gagal memuat pengaturan asisten AI.');
+      expect(c.error()).toBe('Pengaturan asisten AI tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
+      expect(el().querySelector('.form-error')?.textContent).toContain('Pengaturan asisten AI tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.');
     });
   });
 
@@ -178,7 +178,7 @@ describe('AsistenAiComponent', () => {
   describe('editor', () => {
     it('opens from its button and saves model, persona and contact; the key only when typed', fakeAsync(() => {
       create();
-      button('Ubah model, key & persona').click();
+      button('Ubah model, kunci API, dan persona').click();
       fixture.detectChanges();
       tick();
       expect(c.expanded()).toBeTrue();
@@ -281,7 +281,7 @@ describe('AsistenAiComponent', () => {
       c.draftBaseUrl = 'https://api.groq.com/openai/v1';
       fixture.detectChanges();
       expect(c.needsNewKey()).toBeTrue();
-      expect(text()).toContain('Alamat API berubah — isi API key untuk alamat baru. Key lama tidak dikirim ke alamat lain.');
+      expect(text()).toContain('Alamat API berubah. Isi kunci API untuk alamat baru — kunci lama tidak dikirim ke alamat lain.');
 
       c.draftApiKey = 'new-key';
       fixture.detectChanges();
@@ -334,18 +334,18 @@ describe('AsistenAiComponent', () => {
 
       api.updateAIConfig.and.returnValue(throwError(() => ({ status: 500 })));
       c.save();
-      expect(c.error()).toBe('Gagal menyimpan pengaturan asisten.');
+      expect(c.error()).toBe('Pengaturan asisten belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
 
       api.updateAIConfig.and.returnValue(throwError(() => undefined));
       c.save();
-      expect(c.error()).toBe('Gagal menyimpan pengaturan asisten.');
+      expect(c.error()).toBe('Pengaturan asisten belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
     });
 
     it('"Persona Bawaan" restores the shipped persona into the draft only', () => {
       create();
       c.expanded.set(true);
       fixture.detectChanges();
-      button('Persona Bawaan').click();
+      button('Pakai persona bawaan').click();
       expect(c.draftPersona).toBe('Persona bawaan.');
       expect(api.updateAIConfig).not.toHaveBeenCalled();
     });
@@ -367,7 +367,7 @@ describe('AsistenAiComponent', () => {
       c.error.set('old');
       api.resetAIConfig.and.returnValue(of({ data: view({ apiKeySet: false, persona: 'Persona bawaan.' }) }));
 
-      button('Kembalikan Bawaan').click();
+      button('Kembalikan ke bawaan').click();
       expect(api.resetAIConfig).toHaveBeenCalledTimes(1);
       expect(c.saving()).toBeFalse();
       expect(c.error()).toBe('');
@@ -382,7 +382,7 @@ describe('AsistenAiComponent', () => {
       create();
       (window.confirm as jasmine.Spy).and.returnValue(false);
       c.resetAll();
-      expect(window.confirm).toHaveBeenCalledWith(jasmine.stringMatching('API key'));
+      expect(window.confirm).toHaveBeenCalledWith(jasmine.stringMatching('Kunci API'));
       expect(api.resetAIConfig).not.toHaveBeenCalled();
     });
 
@@ -403,11 +403,11 @@ describe('AsistenAiComponent', () => {
 
       api.resetAIConfig.and.returnValue(throwError(() => ({ status: 500 })));
       c.resetAll();
-      expect(c.error()).toBe('Gagal mengembalikan pengaturan.');
+      expect(c.error()).toBe('Pengaturan belum dikembalikan ke bawaan. Coba lagi.');
 
       api.resetAIConfig.and.returnValue(throwError(() => undefined));
       c.resetAll();
-      expect(c.error()).toBe('Gagal mengembalikan pengaturan.');
+      expect(c.error()).toBe('Pengaturan belum dikembalikan ke bawaan. Coba lagi.');
     });
   });
 
@@ -461,11 +461,11 @@ describe('AsistenAiComponent', () => {
 
       api.testAIConfig.and.returnValue(throwError(() => ({ status: 500 })));
       c.runTest();
-      expect(c.testError()).toBe('Uji coba gagal.');
+      expect(c.testError()).toBe('Uji coba tidak berhasil. Periksa pengaturan di atas, lalu coba lagi.');
 
       api.testAIConfig.and.returnValue(throwError(() => undefined));
       c.runTest();
-      expect(c.testError()).toBe('Uji coba gagal.');
+      expect(c.testError()).toBe('Uji coba tidak berhasil. Periksa pengaturan di atas, lalu coba lagi.');
     });
   });
 
@@ -490,7 +490,7 @@ describe('AsistenAiComponent', () => {
       create(false);
       expect(c.statusPill()).toEqual({ text: '—', cls: 'is-muted' });
       c.cfg.set(view({ apiKeySet: false, chatEnabled: true }));
-      expect(c.statusPill()).toEqual({ text: 'API key belum diatur', cls: 'is-danger' });
+      expect(c.statusPill()).toEqual({ text: 'Kunci API belum diatur', cls: 'is-danger' });
       c.cfg.set(view({ chatEnabled: false }));
       expect(c.statusPill()).toEqual({ text: 'Nonaktif', cls: 'is-muted' });
       c.cfg.set(view());

@@ -255,7 +255,7 @@ func ListPublicInstructorSchedules(c *gin.Context) { respondInstructors(c, true)
 func respondInstructors(c *gin.Context, publicOnly bool) {
 	list, err := loadInstructors(publicOnly)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengambil data instruktur"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data instruktur tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -263,37 +263,37 @@ func respondInstructors(c *gin.Context, publicOnly bool) {
 
 func validateInstructorInput(in instructorInput, requirePassword bool) string {
 	if strings.TrimSpace(in.Name) == "" {
-		return "Nama lengkap wajib diisi"
+		return "Isi nama lengkap."
 	}
 	if len([]rune(in.Name)) > instructorNameLimit {
-		return "Nama lengkap terlalu panjang"
+		return "Nama lengkap paling banyak 255 karakter."
 	}
 	if in.Age < 0 || in.Age > 120 {
-		return "Usia tidak valid"
+		return "Usia harus antara 0 dan 120 tahun."
 	}
 	// The columns' lengths (models.User, models.InstructorProfile): longer
-	// values failed on Postgres as a bare "Gagal menyimpan instruktur".
+	// values failed on Postgres as a bare "Data instruktur belum tersimpan. Coba lagi sebentar lagi.".
 	if utf8.RuneCountInString(strings.TrimSpace(in.WhatsApp)) > 24 {
-		return "Nomor WhatsApp terlalu panjang"
+		return "Nomor WhatsApp paling banyak 24 karakter."
 	}
 	if utf8.RuneCountInString(in.Gender) > 16 || utf8.RuneCountInString(in.Transmission) > 16 {
-		return "Jenis kelamin atau transmisi tidak valid"
+		return "Jenis kelamin atau transmisi tidak dikenal. Pilih dari daftar yang tersedia."
 	}
 	if utf8.RuneCountInString(in.Vehicle) > 64 {
-		return "Nama kendaraan terlalu panjang (maksimal 64 karakter)"
+		return "Nama kendaraan paling banyak 64 karakter."
 	}
 	if requirePassword {
 		if strings.TrimSpace(in.Username) == "" {
-			return "Username wajib diisi"
+			return "Username wajib diisi."
 		}
 		if strings.ContainsAny(in.Username, " \t") {
-			return "Username tidak boleh mengandung spasi"
+			return "Username tidak boleh berisi spasi."
 		}
 		if len(in.Password) < 6 {
-			return "Password minimal 6 karakter"
+			return "Kata sandi minimal 6 karakter."
 		}
 	} else if in.Password != "" && len(in.Password) < 6 {
-		return "Password minimal 6 karakter"
+		return "Kata sandi minimal 6 karakter."
 	}
 	return ""
 }
@@ -307,7 +307,7 @@ func validateInstructorInput(in instructorInput, requirePassword bool) string {
 func CreateInstructor(c *gin.Context) {
 	var in instructorInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	in.Username = strings.TrimSpace(in.Username)
@@ -319,13 +319,13 @@ func CreateInstructor(c *gin.Context) {
 	var clash int64
 	database.DB.Model(&models.User{}).Where("username = ?", in.Username).Count(&clash)
 	if clash > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Username sudah dipakai"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Username ini sudah dipakai. Pilih username lain."})
 		return
 	}
 
 	hashed, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal mengenkripsi password"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Instruktur belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -373,7 +373,7 @@ func CreateInstructor(c *gin.Context) {
 		return replaceInstructorCourses(tx, user.ID, in.CourseIDs)
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan instruktur"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data instruktur belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -390,17 +390,17 @@ func scopedInstructor(c *gin.Context, id uint) (models.User, bool) {
 	var user models.User
 	if err := database.DB.Where("id = ? AND role = ?", id, "instructor").
 		Limit(1).Find(&user).Error; err != nil || user.ID == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Instruktur tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Instruktur tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return user, false
 	}
 	managerID := c.MustGet("userID").(uint)
 	var manager models.User
 	if err := database.DB.First(&manager, managerID).Error; err != nil {
-		answerCurrentUserReadError(c, err, "Manager tidak ditemukan")
+		answerCurrentUserReadError(c, err, "Akun Anda tidak ditemukan. Silakan masuk lagi.")
 		return user, false
 	}
 	if !managerScopesUser(managerID, manager, user) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Anda tidak dapat mengelola instruktur di luar kantor Anda"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Anda hanya bisa mengelola instruktur di kantor Anda."})
 		return user, false
 	}
 	return user, true
@@ -409,7 +409,7 @@ func scopedInstructor(c *gin.Context, id uint) (models.User, bool) {
 func UpdateInstructor(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	user, ok := scopedInstructor(c, id)
@@ -419,7 +419,7 @@ func UpdateInstructor(c *gin.Context) {
 
 	var in instructorInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 	if msg := validateInstructorInput(in, false); msg != "" {
@@ -468,7 +468,7 @@ func UpdateInstructor(c *gin.Context) {
 		return replaceInstructorCourses(tx, user.ID, in.CourseIDs)
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan instruktur"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Data instruktur belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
@@ -504,7 +504,7 @@ func UpdateInstructor(c *gin.Context) {
 func DeleteInstructor(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	user, ok := scopedInstructor(c, id)
@@ -526,13 +526,13 @@ func deleteInstructorAccount(c *gin.Context, user models.User) bool {
 	if err := database.DB.Model(&models.Student{}).
 		Where("instructor_id = ? AND is_active = ? AND deleted_at IS NULL", user.ID, true).
 		Count(&active).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa murid"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Murid instruktur ini tidak bisa diperiksa saat ini. Coba lagi sebentar lagi."})
 		return false
 	}
 	if active > 0 {
 		c.JSON(http.StatusConflict, gin.H{
 			"error": "Instruktur ini masih memegang murid aktif. Pindahkan muridnya ke instruktur " +
-				"lain terlebih dahulu.",
+				"lain dulu.",
 		})
 		return false
 	}
@@ -544,17 +544,17 @@ func deleteInstructorAccount(c *gin.Context, user models.User) bool {
 		var n int64
 		if err := database.DB.Unscoped().Model(model).
 			Where("instructor_id = ?", user.ID).Count(&n).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa riwayat murid"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Riwayat mengajar instruktur ini tidak bisa diperiksa saat ini. Coba lagi sebentar lagi."})
 			return false
 		}
 		everTaught += n
 	}
 	if everTaught > 0 {
 		c.JSON(http.StatusConflict, gin.H{
-			"error": "Instruktur ini punya riwayat mengajar, jadi datanya tidak bisa dihapus — " +
-				"riwayat sesi dan perhitungan jam mengajar muridnya masih merujuk ke akun ini. " +
-				"Hilangkan tanda \"tampilkan di landing page\" pada instruktur ini agar tidak " +
-				"tampil ke publik.",
+			"error": "Instruktur ini punya riwayat mengajar, jadi datanya tidak bisa dihapus. " +
+				"Riwayat sesi dan jam mengajarnya masih tercatat atas nama akun ini. " +
+				"Agar tidak tampil ke publik, hapus centang \"Tampilkan instruktur ini " +
+				"beserta jadwalnya di landing page\".",
 		})
 		return false
 	}
@@ -587,7 +587,7 @@ func deleteInstructorAccount(c *gin.Context, user models.User) bool {
 		return tx.Delete(&models.User{}, user.ID).Error
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus instruktur"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Instruktur belum terhapus. Coba lagi sebentar lagi."})
 		return false
 	}
 	return true
@@ -605,7 +605,7 @@ func deleteInstructorAccount(c *gin.Context, user models.User) bool {
 func UpdateInstructorSchedule(c *gin.Context) {
 	id, err := parseUintParam(c, "id")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Instruktur tidak ditemukan. Muat ulang halaman, lalu coba lagi."})
 		return
 	}
 	if _, ok := scopedInstructor(c, id); !ok {
@@ -614,7 +614,7 @@ func UpdateInstructorSchedule(c *gin.Context) {
 
 	var input []scheduleSlotDTO
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -649,7 +649,7 @@ func UpdateInstructorSchedule(c *gin.Context) {
 			},
 			DoUpdates: clause.AssignmentColumns([]string{"status"}),
 		}).Create(&rows).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan jadwal"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Jadwal instruktur belum tersimpan. Coba lagi sebentar lagi."})
 			return
 		}
 	}

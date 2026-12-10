@@ -30,7 +30,12 @@ export class MekanismeComponent implements OnInit {
 
   private load() {
     this.api.getMechanismsForAdmin().subscribe({
-      next: data => (this.mechanisms = data ?? []),
+      next: data => {
+        this.mechanisms = data ?? [];
+        // A fresh list answers any earlier failure; a stale "not deleted"
+        // banner used to outlive the saves and reloads after it.
+        this.loadError = '';
+      },
       error: (e) => (this.loadError = e?.error?.error || 'Gagal memuat langkah SIM. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
@@ -81,17 +86,19 @@ export class MekanismeComponent implements OnInit {
       },
       error: (e) => {
         this.saving = false;
-        this.error = e?.error?.error || 'Gagal menyimpan langkah. Coba lagi.';
+        this.error = e?.error?.error || 'Langkah belum tersimpan. Periksa koneksi Anda, lalu coba lagi.';
       },
     });
   }
 
   deleteMechanism(id: number) {
-    if (!confirm('Apakah Anda yakin ingin menghapus langkah ini?')) return;
+    const name = this.mechanisms.find(m => m.id === id)?.requirementName;
+    const label = name ? `langkah "${name}"` : 'langkah ini';
+    if (!confirm(`Hapus ${label}? Langkah ini hilang dari panduan SIM di landing page dan tidak bisa dikembalikan.`)) return;
     this.loadError = '';
     this.api.deleteMechanism(id).subscribe({
       next: () => (this.mechanisms = this.mechanisms.filter(m => m.id !== id)),
-      error: (e) => (this.loadError = e?.error?.error || 'Gagal menghapus langkah.'),
+      error: (e) => (this.loadError = e?.error?.error || 'Langkah belum terhapus. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 }

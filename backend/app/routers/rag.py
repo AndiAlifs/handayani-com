@@ -254,19 +254,19 @@ def _build_kb(db: Connection) -> tuple[str, list[KbChunk]]:
     header = (
         "# Basis Pengetahuan YPA Handayani\n\n"
         f"Disinkronkan pada {synced}. "
-        "Dokumen ini berisi seluruh informasi resmi YPA Handayani: katalog kursus & harga, "
+        "Dokumen ini berisi seluruh informasi resmi YPA Handayani: katalog kursus dan harga, "
         "profil instruktur, dan mekanisme pembuatan SIM. Setiap fakta diberi tanda sumber "
         "(misalnya `[#kursus-3]`); lihat bagian Sumber di bawah untuk menelusurinya. "
-        "Gunakan informasi ini untuk menjawab pertanyaan calon siswa secara akurat dan "
+        "Gunakan informasi ini untuk menjawab pertanyaan calon murid secara akurat dan "
         "sebutkan sumbernya bila relevan.\n\n"
         f"Kontak pendaftaran resmi (WhatsApp): {contact}.\n\n"
     )
 
-    sections = [_render_section("Katalog Kursus & Harga", courses)]
+    sections = [_render_section("Katalog kursus dan harga", courses)]
     if instructors:
         sections.append(_render_section("Instruktur", instructors))
 
-    mech_section = _render_section("Mekanisme & Biaya Pembuatan SIM A", mechanisms)
+    mech_section = _render_section("Mekanisme dan biaya pembuatan SIM A", mechanisms)
     mech_section += f"\nPerkiraan total biaya administrasi SIM: {rupiah(mech_total)}.\n"
     sections.append(mech_section)
 

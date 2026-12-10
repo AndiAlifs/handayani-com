@@ -152,10 +152,6 @@ export class StudentPageComponent implements OnInit {
       : 'STUDENT_PAGE.HOURS';
   }
 
-  quotaUnitLabel(): string {
-    return this.translate.instant(this.quotaUnitKey());
-  }
-
   ngOnInit() {
     this.token = this.route.snapshot.paramMap.get('token') ?? '';
     this.load();

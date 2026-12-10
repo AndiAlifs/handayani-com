@@ -1,15 +1,15 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Laporan Absensi</h1>
+      <h1 class="page-title">Laporan absensi</h1>
       <p class="page-subtitle">
-        Riwayat absensi pegawai di kantor Anda untuk rentang tanggal tertentu. Jam kerja
-        dinilai terhadap minimum {{ hoursText(minimumWorkHours()) }} jam.
+        Riwayat absensi pegawai di kantor Anda dalam rentang tanggal yang Anda pilih. Jam kerja
+        dibandingkan dengan minimum {{ hoursText(minimumWorkHours()) }} jam.
       </p>
     </div>
     <div class="header-actions">
       <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loading()">
-        {{ loading() ? 'Memuat…' : 'Muat Ulang' }}
+        {{ loading() ? 'Memuat…' : 'Muat ulang' }}
       </button>
       <button type="button" class="btn-primary" (click)="exportCsv()"
               [disabled]="loading() || !filtered().length">
@@ -68,14 +68,14 @@
         </div>
       </div>
       @if (rangeInvalid()) {
-        <p class="form-error">Tanggal awal jatuh setelah tanggal akhir.</p>
+        <p class="form-error">"Dari tanggal" lebih lambat dari "Sampai tanggal". Ubah salah satunya.</p>
       }
       <div class="panel-footer">
         <span class="form-hint">
           Absensi di luar radius dikelompokkan ke kantor asal pegawainya.
         </span>
         <button type="button" class="btn-secondary btn-compact" (click)="resetFilters()">
-          Reset Filter
+          Atur ulang filter
         </button>
       </div>
     </section>
@@ -104,8 +104,8 @@
       @if (minimumError()) { <p class="form-error">{{ minimumError() }}</p> }
       @if (minimumSaved()) { <p class="text-muted">{{ minimumSaved() }}</p> }
       <span class="form-hint">
-        Pengaturan akun Anda, bukan seluruh sistem: dipakai untuk menilai jam kerja di
-        laporan ini dan di Kehadiran Tim. Manajer lain menyimpan minimumnya sendiri.
+        Ini pengaturan akun Anda, bukan pengaturan seluruh sistem. Angka ini menilai jam kerja
+        di laporan ini dan di Kehadiran tim. Manajer lain punya minimumnya sendiri.
         Data absensi tidak ikut berubah.
       </span>
     </section>
@@ -116,36 +116,36 @@
   <div class="summary-row">
     <div class="summary-tile glass-card">
       <span class="tile-value">{{ summary().total }}</span>
-      <span class="tile-label">Total Catatan</span>
+      <span class="tile-label">Total catatan</span>
       <span class="tile-sub">{{ summary().employees }} pegawai</span>
     </div>
     <div class="summary-tile glass-card is-ok">
       <span class="tile-value">{{ summary().onTime }}</span>
-      <span class="tile-label">Tepat Waktu</span>
+      <span class="tile-label">Tepat waktu</span>
       <span class="tile-sub">{{ numberText(summary().onTimePct) }}% dari yang dinilai</span>
     </div>
     <div class="summary-tile glass-card is-warn">
       <span class="tile-value">{{ summary().late }}</span>
       <span class="tile-label">Terlambat</span>
-      <span class="tile-sub">rata-rata {{ numberText(summary().avgLateMinutes) }} mnt</span>
+      <span class="tile-sub">rata-rata {{ numberText(summary().avgLateMinutes) }} menit</span>
     </div>
     <div class="summary-tile glass-card is-info">
       <span class="tile-value">{{ numberText(summary().totalHours) }}</span>
-      <span class="tile-label">Total Jam Kerja</span>
+      <span class="tile-label">Total jam kerja</span>
       <span class="tile-sub">rata-rata {{ numberText(summary().avgHours, 2) }} jam</span>
     </div>
     <div class="summary-tile glass-card is-danger">
       <span class="tile-value">{{ summary().belowMinimum }}</span>
-      <span class="tile-label">Di Bawah Minimum</span>
-      <span class="tile-sub">dari {{ summary().worked }} yang sudah clock-out</span>
+      <span class="tile-label">Di bawah minimum</span>
+      <span class="tile-sub">dari {{ summary().worked }} yang sudah absen pulang</span>
     </div>
   </div>
 
   @if (summary().unrated) {
     <p class="text-muted">
-      {{ summary().unrated }} absensi di luar radius, tanpa GPS, atau milik instruktur tidak
-      dinilai ketepatan waktunya — keterlambatan hanya dihitung untuk clock-in di dalam radius
-      kantor.
+      {{ summary().unrated }} absensi tidak dinilai ketepatan waktunya karena di luar radius,
+      tanpa GPS, atau milik instruktur. Keterlambatan hanya dihitung untuk absen masuk di dalam
+      radius kantor.
     </p>
   }
 
@@ -157,12 +157,12 @@
             <th class="name-col">Pegawai</th>
             <th>Tanggal</th>
             <th>Masuk</th>
-            <th>Keluar</th>
-            <th class="num">Jam Kerja</th>
-            <th>Min. {{ hoursText(minimumWorkHours()) }} jam</th>
+            <th>Pulang</th>
+            <th class="num">Jam kerja</th>
+            <th>Minimum {{ hoursText(minimumWorkHours()) }} jam</th>
             <th>Ketepatan</th>
             <th>Status</th>
-            <th class="num">Jarak dari Kantor</th>
+            <th class="num">Jarak dari kantor</th>
           </tr>
         </thead>
         <tbody>
@@ -194,11 +194,11 @@
                 </td>
                 <td>
                   @if (row.is_late) {
-                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} mnt</span>
+                    <span class="status-pill is-warn">Terlambat {{ row.minutes_late }} menit</span>
                   } @else if (lateRated(row)) {
                     <span class="status-pill is-ok">Tepat waktu</span>
                   } @else {
-                    <span class="text-muted" title="Keterlambatan hanya dihitung untuk clock-in di dalam radius kantor">—</span>
+                    <span class="text-muted" title="Keterlambatan hanya dihitung untuk absen masuk di dalam radius kantor">—</span>
                   }
                 </td>
                 <td>
@@ -223,7 +223,7 @@
                   @if (records().length) {
                     Tidak ada absensi yang cocok dengan filter ini.
                   } @else {
-                    Belum ada data absensi untuk kantor Anda.
+                    Belum ada data absensi untuk kantor Anda. Data muncul setelah pegawai absen masuk.
                   }
                 </td>
               </tr>

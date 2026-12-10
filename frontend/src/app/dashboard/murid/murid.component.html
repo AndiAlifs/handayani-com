@@ -1,19 +1,19 @@
 <div class="dashboard-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Manajemen Murid</h1>
+      <h1 class="page-title">Manajemen murid</h1>
       <p class="page-subtitle">Tambah dan ubah data murid. Nomor WhatsApp dipakai murid untuk masuk di halaman Area Murid (/murid).</p>
     </div>
     <div class="header-actions">
       <button type="button" class="btn-secondary" (click)="toggleLoad()">
-        {{ showLoad() ? 'Tutup Beban Instruktur' : 'Beban Instruktur' }}
+        {{ showLoad() ? 'Tutup beban instruktur' : 'Beban instruktur' }}
       </button>
       <button type="button" class="btn-secondary" (click)="downloadRoster()" [disabled]="downloadingRoster()">
         {{ downloadingRoster() ? 'Mengunduh…' : 'Unduh Excel' }}
       </button>
       <button class="btn-primary" (click)="openAddModal()" [disabled]="!instructors().length">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Tambah Murid</span>
+        <span>Tambah murid</span>
       </button>
     </div>
   </header>
@@ -37,8 +37,8 @@
           <thead>
             <tr>
               <th class="name-col">Instruktur</th>
-              <th class="num">Murid Aktif</th>
-              <th class="num">Sesi Bulan Ini</th>
+              <th class="num">Murid aktif</th>
+              <th class="num">Sesi bulan ini</th>
             </tr>
           </thead>
           <tbody>
@@ -56,7 +56,7 @@
               </tr>
             }
             @if (!loadLoading() && !loadPanelError() && !instructorLoad().length) {
-              <tr><td colspan="3" class="table-empty">Belum ada instruktur.</td></tr>
+              <tr><td colspan="3" class="table-empty">Belum ada instruktur. Tambahkan dulu di menu Instruktur.</td></tr>
             }
           </tbody>
         </table>
@@ -106,7 +106,7 @@
             </tr>
           }
           @if (!loading() && !students().length && !studentsError()) {
-            <tr><td colspan="7" class="table-empty">Belum ada murid. Klik "Tambah Murid" untuk membuat.</td></tr>
+            <tr><td colspan="7" class="table-empty">Belum ada murid. Pilih Tambah murid untuk menambahkan yang pertama.</td></tr>
           }
         </tbody>
       </table>
@@ -117,7 +117,7 @@
     <div class="modal-overlay" (click)="closeModal()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">{{ editing ? 'Ubah Data Murid' : 'Tambah Murid Baru' }}</h2>
+          <h2 class="modal-title">{{ editing ? 'Ubah data murid' : 'Tambah murid' }}</h2>
           <button class="close-btn" (click)="closeModal()">&times;</button>
         </div>
 
@@ -125,7 +125,7 @@
           <div class="modal-body">
             <div class="form-grid">
               <div class="form-group full-width">
-                <label class="form-label" for="murid-name">Nama Murid</label>
+                <label class="form-label" for="murid-name">Nama murid</label>
                 <input id="murid-name" type="text" class="form-input" name="name"
                        [(ngModel)]="formData.name" required placeholder="Nama lengkap">
               </div>
@@ -138,13 +138,13 @@
                         [(ngModel)]="formData.course_id" (ngModelChange)="onCourseChange()">
                   <!-- Optional: a personalized programme (mengemudi, kelas anak)
                        has no authored curriculum, and that is a valid state. -->
-                  <option [ngValue]="null">— Tanpa kursus / personalisasi —</option>
+                  <option [ngValue]="null">— Tanpa kursus (program personal) —</option>
                   @for (c of courses(); track c.id) {
                     <option [ngValue]="c.id">{{ courseLabel(c) }}</option>
                   }
                 </select>
                 <small class="form-hint">
-                  Menentukan materi &amp; pre-read yang dilihat murid, satuan kuota, dan pilihan instruktur.
+                  Menentukan materi dan berkas pre-read yang dilihat murid, satuan kuota, dan pilihan instruktur.
                 </small>
               </div>
 
@@ -178,13 +178,13 @@
 
               <div class="form-group">
                 <label class="form-label" for="murid-quota">
-                  {{ editing ? 'Sisa ' + quotaLabel() : quotaLabel() }}
+                  {{ editing ? 'Sisa ' + (quotaLabel() | lowercase) : quotaLabel() }}
                 </label>
                 @if (editing) {
                   <input id="murid-quota" type="number" class="form-input" name="remaining_quota_hours"
                          [(ngModel)]="formData.remaining_quota_hours" required min="0" [step]="quotaStep()">
                   <small class="form-hint">
-                    Mengubah sisa kuota di atas total akan menaikkan totalnya juga. Menaikkan dari 0
+                    Jika sisa kuota melebihi total, totalnya ikut naik. Menaikkan sisa kuota dari 0
                     otomatis mengaktifkan kembali murid ini.
                   </small>
                 } @else {
@@ -201,7 +201,7 @@
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="murid-gender">Gender</label>
+                <label class="form-label" for="murid-gender">Jenis kelamin</label>
                 <select id="murid-gender" class="form-input" name="gender"
                         [(ngModel)]="formData.gender" required>
                   <option value="male">Laki-laki</option>
@@ -210,9 +210,9 @@
               </div>
 
               <div class="form-group full-width">
-                <label class="form-label" for="murid-meeting">Meeting Point (opsional)</label>
+                <label class="form-label" for="murid-meeting">Titik temu (opsional)</label>
                 <input id="murid-meeting" type="text" class="form-input" name="meeting_point"
-                       [(ngModel)]="formData.meeting_point" placeholder="Misal: Kampus A">
+                       [(ngModel)]="formData.meeting_point" placeholder="Misalnya: Kampus A">
               </div>
             </div>
             @if (error()) {
@@ -222,7 +222,7 @@
           <div class="modal-footer">
             <button type="button" class="btn-secondary" (click)="closeModal()">Batal</button>
             <button type="submit" class="btn-primary" [disabled]="!f.form.valid || saving()">
-              {{ saving() ? 'Menyimpan…' : (editing ? 'Simpan Perubahan' : 'Simpan Murid') }}
+              {{ saving() ? 'Menyimpan…' : (editing ? 'Simpan perubahan' : 'Simpan murid') }}
             </button>
           </div>
         </form>
@@ -235,7 +235,7 @@
     <div class="modal-overlay" (click)="closeHistory()">
       <div class="modal-content history-modal" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h2 class="modal-title">Riwayat Sesi — {{ hs.name }}</h2>
+          <h2 class="modal-title">Riwayat sesi — {{ hs.name }}</h2>
           <button class="close-btn" (click)="closeHistory()">&times;</button>
         </div>
         <div class="modal-body">
@@ -243,7 +243,7 @@
           <p class="text-muted">
             {{ historyTotals().sessions }} sesi selesai, memotong
             {{ amountText(historyTotals().deducted) }} {{ historyUnit() }}.
-            Sisa kuota: {{ amountText(hs.remaining_quota_hours) }} / {{ amountText(hs.total_quota_hours) }} {{ historyUnit() }}.
+            Sisa kuota: {{ amountText(hs.remaining_quota_hours) }} dari {{ amountText(hs.total_quota_hours) }} {{ historyUnit() }}.
           </p>
           <div class="table-responsive">
             <table class="data-table">

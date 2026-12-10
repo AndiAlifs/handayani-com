@@ -105,7 +105,7 @@ def test_parse_reply_missing_reply_falls_back():
 def test_fallback_carries_the_configured_contact_and_no_citations():
     out = _fallback("0812-3456")
     assert "0812-3456" in out.reply
-    assert out.reply.startswith("Maaf, saat ini kami belum dapat menjawab")
+    assert out.reply.startswith("Maaf, pertanyaan Anda belum bisa kami jawab")
     assert out.citations == []
 
 
@@ -132,7 +132,7 @@ def test_chat_reply_calls_provider_with_grounded_prompt(monkeypatch):
     assert body["response_format"] == {"type": "json_object"}
     prompt = body["messages"][0]["content"]
     assert prompt.startswith("Anda adalah Yani (persona uji).\n\nATURAN:")
-    assert "arahkan calon\n   siswa ke kontak resmi: 0811-TEST." in prompt
+    assert "arahkan calon\n   murid ke kontak resmi: 0811-TEST." in prompt
     assert '"""- Kursus SIM A [#kursus-3]"""' in prompt
     assert prompt.endswith('PERTANYAAN PELANGGAN:\n"""Berapa biaya SIM A?"""')
     # The literal JSON contract survives str.format (doubled braces).

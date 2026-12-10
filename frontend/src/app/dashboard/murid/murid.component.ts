@@ -8,6 +8,7 @@ import { Course } from '../../core/models/course.model';
 import { CourseCategory, QuotaUnit } from '../../core/models/course-category.model';
 import { hoursPerMeetingOf, isHoursCategory, quotaForMeetings } from '../../core/utils/course-duration';
 import { formatHours } from '../../core/utils/format-hours';
+import { BUSINESS_TIME_ZONE, businessDayKey } from '../../core/utils/business-time';
 
 interface StudentRow {
   id: number;
@@ -122,11 +123,11 @@ export class MuridComponent implements OnInit {
     // quota unit shown and entered, so they come from the gateway too.
     this.content.getCoursesForAdmin().subscribe({
       next: list => this.courses.set(list ?? []),
-      error: () => this.catalogError.set('Gagal memuat daftar kursus.'),
+      error: () => this.catalogError.set('Gagal memuat daftar kursus. Muat ulang halaman untuk mencoba lagi.'),
     });
     this.content.getCourseCategoriesForAdmin().subscribe({
       next: list => this.categories.set(list ?? []),
-      error: () => this.catalogError.set('Gagal memuat kategori kursus.'),
+      error: () => this.catalogError.set('Gagal memuat kategori kursus. Muat ulang halaman untuk mencoba lagi.'),
     });
   }
 
@@ -183,7 +184,7 @@ export class MuridComponent implements OnInit {
     const courseId = this.formData.course_id;
     const rule = this.unitForCourse(courseId) === 'pertemuan'
       ? 'Setiap sesi yang ditutup instruktur memotong 1 pertemuan, berapa pun lamanya.'
-      : 'Kuota terpotong sesuai lama sesi, dihitung dari check-in sampai check-out.';
+      : 'Kuota terpotong sesuai lama sesi, dihitung dari sesi dibuka sampai ditutup.';
     const course = this.courseById(courseId);
     if (!course || !(course.durationValue > 0)) return rule;
     const cat = this.categoryForCourse(courseId);
@@ -344,7 +345,7 @@ export class MuridComponent implements OnInit {
       },
       error: (e) => {
         this.saving.set(false);
-        this.error.set(e?.error?.error || 'Gagal menyimpan murid. Coba lagi.');
+        this.error.set(e?.error?.error || 'Data murid belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
@@ -387,7 +388,7 @@ export class MuridComponent implements OnInit {
           // The profile may have saved and only the quota failed, so the list
           // is refreshed either way rather than left showing stale values.
           this.loadStudents();
-          this.error.set(e?.error?.error || 'Gagal memperbarui murid. Coba lagi.');
+          this.error.set(e?.error?.error || 'Perubahan data murid belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
         },
       });
   }
@@ -398,10 +399,10 @@ export class MuridComponent implements OnInit {
    * at all — only a flag that stops new sessions being opened.
    */
   archiveStudent(s: StudentRow) {
-    if (!confirm(`Nonaktifkan "${s.name}"? Sesi baru tidak bisa dibuka untuk murid ini.`)) return;
+    if (!confirm(`Nonaktifkan "${s.name}"? Sesi baru tidak bisa dibuka untuk murid ini. Anda bisa mengaktifkannya lagi kapan saja.`)) return;
     this.api.archiveStudent(s.id).subscribe({
       next: () => this.loadStudents(),
-      error: (e) => this.loadError.set(e?.error?.error || 'Gagal menonaktifkan murid.'),
+      error: (e) => this.loadError.set(e?.error?.error || 'Murid belum dinonaktifkan. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 
@@ -425,7 +426,7 @@ export class MuridComponent implements OnInit {
       },
       error: (e) => {
         this.historyLoading.set(false);
-        this.historyError.set(e?.error?.error || 'Gagal memuat riwayat sesi.');
+        this.historyError.set(e?.error?.error || 'Gagal memuat riwayat sesi. Tutup jendela ini, lalu buka Riwayat lagi.');
       },
     });
   }
@@ -454,10 +455,11 @@ export class MuridComponent implements OnInit {
     if (Number.isNaN(d.getTime())) return value;
     return d.toLocaleString('id-ID', {
       weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      timeZone: BUSINESS_TIME_ZONE,
     });
   }
 
-  /** Clock length of a closed session — "1 j 35 m". Open sessions say so. */
+  /** Clock length of a closed session — "1 jam 35 menit". Open sessions say so. */
   sessionLength(row: SessionRow): string {
     if (!row.check_out_time) return 'Berlangsung';
     const minutes = Math.max(0, Math.round(
@@ -465,7 +467,7 @@ export class MuridComponent implements OnInit {
     ));
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
-    return h ? `${h} j ${m} m` : `${m} m`;
+    return h ? `${h} jam ${m} menit` : `${m} menit`;
   }
 
   /** Quota amounts in Indonesian decimals: "1,5", not "1.5". */
@@ -493,7 +495,7 @@ export class MuridComponent implements OnInit {
       },
       error: (e) => {
         this.loadLoading.set(false);
-        this.loadPanelError.set(e?.error?.error || 'Gagal memuat beban instruktur.');
+        this.loadPanelError.set(e?.error?.error || 'Gagal memuat beban instruktur. Tutup panel ini, lalu buka lagi.');
       },
     });
   }
@@ -517,10 +519,9 @@ export class MuridComponent implements OnInit {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        // The local date: toISOString is UTC, which names the file after
-        // yesterday until 08:00 WITA.
-        const now = new Date();
-        const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        // The WITA date: toISOString is UTC (yesterday until 08:00 WITA), and
+        // the browser's own calendar is a day behind on WIB before 01:00 WITA.
+        const day = businessDayKey(new Date());
         a.download = `roster-murid-${day}.xlsx`;
         a.click();
         // Deferred: revoking in the same tick can cancel the download.
@@ -528,7 +529,7 @@ export class MuridComponent implements OnInit {
       },
       error: () => {
         this.downloadingRoster.set(false);
-        this.loadError.set('Gagal mengunduh roster murid.');
+        this.loadError.set('Daftar murid belum terunduh. Periksa koneksi Anda, lalu coba lagi.');
       },
     });
   }
@@ -546,7 +547,7 @@ export class MuridComponent implements OnInit {
     }
     this.api.adjustStudentQuota(s.id, value).subscribe({
       next: () => this.loadStudents(),
-      error: (e) => this.loadError.set(e?.error?.error || 'Gagal mengaktifkan murid.'),
+      error: (e) => this.loadError.set(e?.error?.error || 'Murid belum diaktifkan. Periksa koneksi Anda, lalu coba lagi.'),
     });
   }
 }

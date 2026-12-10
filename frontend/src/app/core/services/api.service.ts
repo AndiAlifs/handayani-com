@@ -23,7 +23,6 @@ import {
   MOCK_MECHANISMS,
   MOCK_STUDENTS_CRM,
   MOCK_SESSIONS,
-  MOCK_WHATSAPP_STATUS
 } from './mock-data';
 import { environment } from '../../../environments/environment';
 
@@ -302,10 +301,13 @@ export class ApiService {
   // failed one used to come back as the bundled "STOPPED" status, so a failed
   // logout looked like it had worked. The screen shows the error instead.
   // ──────────────────────────────────────────
+  // The status read has no fallback either: it is an admin read, not landing
+  // content, and the bundled "STOPPED" shown during a gateway outage read as
+  // WAHA's real state — an invitation to press Start or Restart on a session
+  // that was working all along. The screen keeps the last known status and
+  // says the read failed.
   getWhatsAppStatus(): Observable<WhatsAppStatus> {
-    return this.http.get<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/status`).pipe(
-      catchError(() => of(MOCK_WHATSAPP_STATUS))
-    );
+    return this.http.get<WhatsAppStatus>(`${this.baseUrl}/api/admin/whatsapp/status`);
   }
 
   startWhatsApp(): Observable<WhatsAppStatus> {

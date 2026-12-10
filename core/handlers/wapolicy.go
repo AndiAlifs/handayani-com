@@ -50,7 +50,7 @@ type sendPolicyStatus struct {
 // sendPolicyReadFailedText answers a failed read of the policy row. Showing
 // the defaults instead would put them in the form, and the next save would
 // write them over the limits the manager had set.
-const sendPolicyReadFailedText = "Gagal memuat batas pengiriman"
+const sendPolicyReadFailedText = "Batas pengiriman tidak bisa dimuat. Coba lagi sebentar lagi."
 
 // GetSendPolicy returns the policy and the live queue picture.
 func GetSendPolicy(c *gin.Context) {
@@ -134,7 +134,7 @@ type sendPolicyInput struct {
 func UpdateSendPolicy(c *gin.Context) {
 	var in sendPolicyInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Isian tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": requestUnreadableText})
 		return
 	}
 
@@ -183,14 +183,14 @@ func UpdateSendPolicy(c *gin.Context) {
 		return
 	}
 	if err := database.DB.Save(&p).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan batas pengiriman"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Batas pengiriman belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
 
 	// Wake the worker so un-pausing or widening a limit takes effect now
 	// rather than at the end of whatever sleep it is in.
 	signalSender()
-	c.JSON(http.StatusOK, gin.H{"message": "Batas pengiriman disimpan", "data": p})
+	c.JSON(http.StatusOK, gin.H{"message": "Batas pengiriman tersimpan.", "data": p})
 }
 
 // ==================== OPT-OUT LIST ====================
@@ -208,7 +208,7 @@ func ListOptOuts(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": rows})
 }
 
-const optOutListReadFailedText = "Gagal memuat daftar berhenti berlangganan"
+const optOutListReadFailedText = "Daftar berhenti berlangganan tidak bisa dimuat. Coba lagi sebentar lagi."
 
 // maxOptOutDigits is E.164's limit, which also keeps a number inside the
 // 24-wide phone_number column; maxOptOutNoteRunes is the note column's width.
@@ -227,14 +227,14 @@ type optOutInput struct {
 func CreateOptOut(c *gin.Context) {
 	var in optOutInput
 	if err := c.ShouldBindJSON(&in); err != nil || strings.TrimSpace(in.Phone) == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp wajib diisi"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isi nomor WhatsApp yang ingin dihentikan."})
 		return
 	}
 	// Judged on what was typed: the normalised form always carries "62", so
 	// checking it would accept input with no digits at all.
 	phone := waha.NormalizePhone(in.Phone)
 	if digitsOnly(in.Phone) == "" || len(digitsOnly(phone)) > maxOptOutDigits {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp tidak valid"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Nomor WhatsApp belum sesuai. Tulis paling banyak 15 angka, misalnya 0812 3456 7890."})
 		return
 	}
 	note := strings.TrimSpace(in.Note)
@@ -244,10 +244,10 @@ func CreateOptOut(c *gin.Context) {
 	}
 	rec, err := recordOptOut(phone, "manual", note)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Nomor belum tersimpan. Coba lagi sebentar lagi."})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Nomor ditambahkan ke daftar berhenti", "data": rec})
+	c.JSON(http.StatusOK, gin.H{"message": "Nomor sudah masuk daftar berhenti berlangganan.", "data": rec})
 }
 
 // DeleteOptOut subscribes a number back in.
@@ -258,10 +258,10 @@ func DeleteOptOut(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Data tidak ditemukan"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Nomor belum terhapus dari daftar. Coba lagi sebentar lagi."})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Nomor dapat menerima notifikasi lagi"})
+	c.JSON(http.StatusOK, gin.H{"message": "Nomor ini bisa menerima notifikasi lagi."})
 }
 
 // recordOptOut adds or refreshes an opt-out, resolving who the number belongs

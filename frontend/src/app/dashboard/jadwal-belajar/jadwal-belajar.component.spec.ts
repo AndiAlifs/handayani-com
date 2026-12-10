@@ -203,7 +203,7 @@ describe('JadwalBelajarComponent', () => {
 
       att.getStudents.and.returnValue(fail());
       c.reload();
-      expect(c.loadError()).toBe('Gagal memuat daftar murid. Muat ulang untuk mencoba lagi.');
+      expect(c.loadError()).toBe('Gagal memuat daftar murid. Muat ulang halaman untuk mencoba lagi.');
     });
 
     it('falls back to no instructors when that list fails', () => {
@@ -216,13 +216,13 @@ describe('JadwalBelajarComponent', () => {
     it('warns that units may be wrong when courses or categories fail', () => {
       content.getCoursesForAdmin.and.returnValue(fail());
       init();
-      expect(c.catalogError()).toBe('Gagal memuat daftar kursus; satuan kuota mungkin tidak tepat.');
+      expect(c.catalogError()).toBe('Gagal memuat daftar kursus, jadi satuan kuota bisa salah. Muat ulang halaman untuk mencoba lagi.');
     });
 
     it('warns when categories fail', () => {
       content.getCourseCategoriesForAdmin.and.returnValue(fail());
       init();
-      expect(c.catalogError()).toBe('Gagal memuat kategori kursus; satuan kuota mungkin tidak tepat.');
+      expect(c.catalogError()).toBe('Gagal memuat kategori kursus, jadi satuan kuota bisa salah. Muat ulang halaman untuk mencoba lagi.');
     });
 
     it('Muat Ulang fetches the catalogue again and clears its warning once it loads', () => {
@@ -346,13 +346,13 @@ describe('JadwalBelajarComponent', () => {
       expect(c.plansError()).toBe('DB down');
       expect(c.canSchedule()).toBeFalse();
       expect(c.scheduleBlockReason()).toBe(
-        'Jadwal murid gagal dimuat, jadi sisa kuotanya belum bisa dihitung. Muat ulang dulu.');
+        'Jadwal murid gagal dimuat, jadi sisa kuotanya belum bisa dihitung. Pilih Muat ulang dulu.');
       fixture.detectChanges();
       expect(text()).toContain('DB down');
 
       att.getLearningPlans.and.returnValue(fail());
       c.loadPlans();
-      expect(c.plansError()).toBe('Gagal memuat jadwal murid.');
+      expect(c.plansError()).toBe('Gagal memuat jadwal murid. Pilih Muat ulang untuk mencoba lagi.');
     });
 
     it('reloads the roster and the lessons, clearing the notice', () => {
@@ -702,7 +702,7 @@ describe('JadwalBelajarComponent', () => {
           Object.assign(c.planForm, form);
           c.planError.set('');
           c.savePlan();
-          expect(c.planError()).toBe('Tanggal, jam mulai dan jam selesai wajib diisi.');
+          expect(c.planError()).toBe('Isi tanggal, jam mulai, dan jam selesai.');
         }
         Object.assign(c.planForm, { scheduled_date: '2026-11-20', start_time: '10:00', end_time: '09:00' });
         c.savePlan();
@@ -750,7 +750,7 @@ describe('JadwalBelajarComponent', () => {
         expect(c.planError()).toBe('Instruktur sudah mengajar di jam itu');
         att.createLearningPlan.and.returnValue(fail());
         c.savePlan();
-        expect(c.planError()).toBe('Gagal menyimpan jadwal. Coba lagi.');
+        expect(c.planError()).toBe('Jadwal belum tersimpan. Periksa koneksi Anda, lalu coba lagi.');
       });
 
       it('blocks an edit that needs more than is free', () => {
@@ -857,7 +857,7 @@ describe('JadwalBelajarComponent', () => {
 
       att.deleteLearningPlan.and.returnValue(fail());
       c.deletePlan(budi());
-      expect(c.notice()).toEqual({ text: 'Gagal menghapus jadwal.', tone: 'warn' });
+      expect(c.notice()).toEqual({ text: 'Jadwal belum terhapus. Periksa koneksi Anda, lalu coba lagi.', tone: 'warn' });
     });
   });
 
@@ -1086,7 +1086,7 @@ describe('JadwalBelajarComponent', () => {
         expect(c.bulkError()).toBe('Murid nonaktif');
         att.bulkCreateLearningPlans.and.returnValue(fail());
         c.saveBulk();
-        expect(c.bulkError()).toBe('Gagal membuat jadwal berulang. Coba lagi.');
+        expect(c.bulkError()).toBe('Jadwal berulang belum dibuat. Periksa koneksi Anda, lalu coba lagi.');
       });
     });
 
@@ -1234,7 +1234,7 @@ describe('JadwalBelajarComponent', () => {
       c.openCreate();
       fixture.detectChanges();
       let modal = el().querySelector('.modal-content') as HTMLElement;
-      expect(modal.textContent).toContain('Tambah Jadwal');
+      expect(modal.textContent).toContain('Tambah jadwal');
       expect(modal.textContent).toContain('Murid: Citra');
       expect(modal.textContent).toContain('Isi jam mulai, lalu pilih durasi');
       expect(modal.querySelectorAll('.preset-btn').length).toBe(2);
@@ -1250,10 +1250,10 @@ describe('JadwalBelajarComponent', () => {
       c.planForm.end_time = '15:00';
       fixture.detectChanges();
       modal = el().querySelector('.modal-content') as HTMLElement;
-      expect(modal.textContent).toContain('Ubah Jadwal');
+      expect(modal.textContent).toContain('Ubah jadwal');
       expect(modal.querySelector('#jb-status')).not.toBeNull();
       expect(modal.textContent).toContain('Kuota tidak cukup: jadwal ini memakai 6 jam');
-      expect(modal.textContent).toContain('Simpan Perubahan');
+      expect(modal.textContent).toContain('Simpan perubahan');
 
       (modal.querySelector('.close-btn') as HTMLButtonElement).click();
       fixture.detectChanges();
@@ -1266,7 +1266,7 @@ describe('JadwalBelajarComponent', () => {
       c.openBulk();
       fixture.detectChanges();
       let modal = el().querySelector('.modal-content') as HTMLElement;
-      expect(modal.textContent).toContain('Jadwal Berulang');
+      expect(modal.textContent).toContain('Jadwal berulang');
       expect(modal.textContent).toContain('Isi jam mulai dan selesai untuk menghitung jumlah sesi.');
       expect(modal.textContent).toContain('Sisa kuota 8 jam dikurangi 4,5 jam yang sudah terjadwal.');
 
@@ -1278,7 +1278,7 @@ describe('JadwalBelajarComponent', () => {
       fixture.detectChanges();
       const banner = modal.querySelector('.quota-banner') as HTMLElement;
       expect(banner.classList).toContain('is-over');
-      expect(banner.textContent).toContain('sesi 2 jam → maks');
+      expect(banner.textContent).toContain('sesi 2 jam → maksimal');
       expect(banner.textContent).toContain('Rentang ini: 4 tanggal, 1 bentrok dengan jadwal murid ini');
       expect(banner.textContent).toContain('2 sesi melebihi kuota dan tidak akan dibuat');
 
@@ -1299,12 +1299,12 @@ describe('JadwalBelajarComponent', () => {
       c.selectStudent(2);
       c.openBulk();
       fixture.detectChanges();
-      expect(el().querySelector('.quota-banner')!.textContent).toContain('maks 5 sesi');
+      expect(el().querySelector('.quota-banner')!.textContent).toContain('maksimal 5 sesi');
 
       c.students.update(list => list.map(s => (s.id === 1 ? { ...s, remaining_quota_hours: 4.5 } : s)));
       c.selectStudent(1);
       fixture.detectChanges();
-      expect(el().querySelector('.quota-banner')!.textContent).toContain('Kuota murid sudah habis terjadwal');
+      expect(el().querySelector('.quota-banner')!.textContent).toContain('Seluruh kuota murid sudah terjadwal');
     });
   });
 });

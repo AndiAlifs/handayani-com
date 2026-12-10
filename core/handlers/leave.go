@@ -24,7 +24,7 @@ const maxLeaveReasonRunes = 1000
 func CreateLeaveRequest(c *gin.Context) {
 	var input LeaveInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": bindErrorText(err)})
 		return
 	}
 
@@ -34,17 +34,17 @@ func CreateLeaveRequest(c *gin.Context) {
 	layout := "2006-01-02"
 	start, err := time.Parse(layout, input.StartDate)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid start_date format, use YYYY-MM-DD"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal mulai cuti tidak terbaca. Pilih tanggalnya lagi."})
 		return
 	}
 	end, err1 := time.Parse(layout, input.EndDate)
 	if err1 != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid end_date format, use YYYY-MM-DD"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal selesai cuti tidak terbaca. Pilih tanggalnya lagi."})
 		return
 	}
 
 	if end.Before(start) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "end_date harus pada atau setelah start_date"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tanggal selesai cuti tidak boleh sebelum tanggal mulai."})
 		return
 	}
 
@@ -52,11 +52,11 @@ func CreateLeaveRequest(c *gin.Context) {
 	// as an empty cell, and set no upper bound at all on a text column.
 	input.Reason = strings.TrimSpace(input.Reason)
 	if input.Reason == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Alasan cuti wajib diisi"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Isi alasan cuti."})
 		return
 	}
 	if utf8.RuneCountInString(input.Reason) > maxLeaveReasonRunes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Alasan cuti maksimal 1000 karakter"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Alasan cuti paling banyak 1.000 karakter."})
 		return
 	}
 
@@ -68,7 +68,7 @@ func CreateLeaveRequest(c *gin.Context) {
 			userID, []string{"pending", "approved"}, end, start).
 		Count(&overlap)
 	if overlap > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah memiliki pengajuan cuti pada rentang tanggal tersebut"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Anda sudah punya pengajuan cuti di tanggal ini. Pilih tanggal lain."})
 		return
 	}
 
@@ -81,11 +81,11 @@ func CreateLeaveRequest(c *gin.Context) {
 	}
 
 	if result := database.DB.Create(&leave); result.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create leave request"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pengajuan cuti belum terkirim. Coba lagi sebentar lagi."})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "Leave request submitted", "data": leave})
+	c.JSON(http.StatusCreated, gin.H{"message": "Pengajuan cuti sudah dikirim.", "data": leave})
 }
 
 // GetTodayLeave returns today's leave status for the logged-in user
@@ -105,7 +105,7 @@ func GetTodayLeave(c *gin.Context) {
 		// No leave request for today
 		c.JSON(http.StatusOK, gin.H{
 			"data":    nil,
-			"message": "Tidak sedang cuti hari ini",
+			"message": "Anda tidak sedang cuti hari ini.",
 		})
 		return
 	}
@@ -123,7 +123,7 @@ func GetMyLeaveHistory(c *gin.Context) {
 	result := database.DB.Where("user_id = ?", userID).Order("created_at DESC").Find(&leaves)
 
 	if result.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch leave history"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Riwayat cuti tidak bisa dimuat. Coba lagi sebentar lagi."})
 		return
 	}
 
