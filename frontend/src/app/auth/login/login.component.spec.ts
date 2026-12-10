@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { Subject, throwError } from 'rxjs';
 import { LoginComponent } from './login.component';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 
 describe('LoginComponent', () => {
   let auth: jasmine.SpyObj<AuthService>;
@@ -111,5 +112,25 @@ describe('LoginComponent', () => {
     expect(cmp.showPassword()).toBeTrue();
     toggle.click();
     expect(cmp.showPassword()).toBeFalse();
+  });
+  it('the theme button switches light and dark through ThemeService', () => {
+    create();
+    const theme = TestBed.inject(ThemeService);
+    spyOn(theme, 'toggleTheme');
+    el().querySelector<HTMLButtonElement>('#login-theme-toggle')!.click();
+    expect(theme.toggleTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it('links back to the site and to the student area', () => {
+    create();
+    const hrefs = Array.from(el().querySelectorAll('.form-links a')).map(a => a.getAttribute('href'));
+    expect(hrefs).toEqual(['/', '/murid']);
+  });
+
+  it('shows no emoji in the feature list', () => {
+    create();
+    const text = el().querySelector('.brand-features')!.textContent!;
+    expect(/\p{Extended_Pictographic}/u.test(text)).toBeFalse();
+    expect(el().querySelectorAll('.brand-features svg').length).toBe(4);
   });
 });
