@@ -1,13 +1,16 @@
-import { Component, ElementRef, signal, inject, HostListener } from '@angular/core';
+import { Component, ElementRef, signal, computed, inject, HostListener, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { RouterModule, RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, Router, RouterModule, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter } from 'rxjs';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
 import { LanguageService, SUPPORTED_LANGS } from '../../core/services/language.service';
+import { ThemeService } from '../../core/services/theme.service';
 
 type Role = 'manager' | 'instructor' | 'employee';
 
-interface NavItem {
+export interface NavItem {
   /** Translation key. The dashboard defaults to Indonesian but carries the
    *  switcher, so its chrome is translated even though per-screen copy is
    *  not — see the design spec section 5.1. */
@@ -21,6 +24,24 @@ interface NavItem {
   /** Heading this item sits under, as a translation key. Items with no
    *  section come first. */
   section?: string;
+}
+
+/**
+ * The menu item a URL belongs to, for the top-bar breadcrumb: the longest
+ * route that is the URL itself or a parent of it. '/dashboard' matches only
+ * itself, or every screen would fall back to Overview. Query and fragment
+ * are ignored; an unknown screen gives undefined.
+ */
+export function activeNav(url: string, items: NavItem[]): NavItem | undefined {
+  let path = url.split(/[?#]/)[0];
+  if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+  let best: NavItem | undefined;
+  for (const item of items) {
+    const hit = path === item.route
+      || (item.route !== '/dashboard' && path.startsWith(item.route + '/'));
+    if (hit && (!best || item.route.length > best.route.length)) best = item;
+  }
+  return best;
 }
 
 interface NavGroup {
@@ -40,6 +61,8 @@ export class DashboardLayoutComponent {
   public translateService = inject(TranslateService);
   private language = inject(LanguageService);
   private host = inject(ElementRef<HTMLElement>);
+  private router = inject(Router);
+  public theme = inject(ThemeService);
   readonly langs = SUPPORTED_LANGS;
   isLangMenuOpen = false;
   isSidebarOpen = signal(true);
@@ -73,6 +96,16 @@ export class DashboardLayoutComponent {
     { labelKey: 'DASHBOARD.NAV_LEAVE', icon: 'leave', route: '/dashboard/cuti', section: 'DASHBOARD.SECTION_MY_ATTENDANCE' },
     { labelKey: 'DASHBOARD.NAV_LEAVE_HISTORY', icon: 'history', route: '/dashboard/riwayat-cuti', section: 'DASHBOARD.SECTION_MY_ATTENDANCE' },
   ];
+
+  /** The URL as of the last finished navigation, for the breadcrumb. */
+  private readonly url = signal(this.router.url);
+  readonly current = computed(() => activeNav(this.url(), this.navItems));
+
+  constructor() {
+    this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe(e => this.url.set(e.urlAfterRedirects));
+  }
 
   get visibleNavItems(): NavItem[] {
     const role = this.authService.currentUser()?.role;
@@ -143,6 +176,10 @@ export class DashboardLayoutComponent {
 
   toggleSidebar() {
     this.isSidebarOpen.update(v => !v);
+  }
+
+  toggleTheme() {
+    this.theme.toggleTheme();
   }
 
   toggleLangMenu() {

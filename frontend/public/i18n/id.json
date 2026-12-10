@@ -282,8 +282,10 @@
   },
   "DASHBOARD": {
     "LANGUAGE": "Bahasa",
-    "VIEW_LANDING": "Lihat Landing Page",
+    "VIEW_LANDING": "Lihat situs",
     "TOGGLE_SIDEBAR": "Buka/tutup menu",
+    "THEME_DARK": "Ganti ke mode gelap",
+    "THEME_LIGHT": "Ganti ke mode terang",
     "CLOSE_SIDEBAR": "Tutup menu",
     "LOGOUT": "Keluar",
     "ROLE_MANAGER": "Administrator",

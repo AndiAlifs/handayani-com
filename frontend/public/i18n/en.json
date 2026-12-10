@@ -282,8 +282,10 @@
   },
   "DASHBOARD": {
     "LANGUAGE": "Language",
-    "VIEW_LANDING": "View landing page",
+    "VIEW_LANDING": "View site",
     "TOGGLE_SIDEBAR": "Toggle menu",
+    "THEME_DARK": "Switch to dark mode",
+    "THEME_LIGHT": "Switch to light mode",
     "CLOSE_SIDEBAR": "Close menu",
     "LOGOUT": "Sign out",
     "ROLE_MANAGER": "Administrator",

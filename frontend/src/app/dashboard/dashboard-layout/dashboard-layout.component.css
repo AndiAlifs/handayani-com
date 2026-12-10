@@ -8,11 +8,12 @@
   background: var(--color-bg-secondary);
 }
 
-/* Sidebar */
+/* ── Sidebar: navy, like the landing navbar once it has scrolled ─────────── */
 .sidebar {
-  width: 280px;
-  background: var(--color-bg-card);
-  border-right: 1px solid var(--color-border);
+  width: 272px;
+  background: var(--color-ink);
+  color: #ffffff;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   flex-direction: column;
   transition: transform var(--transition-base), width var(--transition-base);
@@ -26,92 +27,132 @@
 }
 
 .sidebar-header {
-  height: 70px;
-  padding: 0 1.5rem;
+  height: 72px;
+  padding: 0 1rem 0 1.5rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
   text-decoration: none;
 }
 
 .sidebar-icon-img {
-  height: 32px;
+  height: 34px;
   width: auto;
   object-fit: contain;
 }
 
 .sidebar-brand-name {
   font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--color-text);
+  font-weight: 600;
+  font-size: 1.2rem;
+  color: #ffffff;
 }
 
 .sidebar-brand-name .accent {
-  color: var(--color-accent);
+  color: #e6c15a;
 }
 
 .sidebar-close {
   display: none;
-  color: var(--color-text-muted);
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
 }
 
 .sidebar-nav {
   flex: 1;
-  padding: 1.5rem 1rem;
+  padding: 1rem 0.875rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.125rem;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 0.875rem;
-  padding: 0.875rem 1rem;
+  gap: 0.75rem;
+  min-height: 42px;
+  padding: 0.55rem 0.8rem;
   border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
+  color: #c3cfdf;
   text-decoration: none;
   font-weight: 500;
-  font-size: 0.95rem;
-  transition: all var(--transition-fast);
+  font-size: 0.9rem;
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .nav-item:hover {
-  background: var(--color-overlay-hover);
-  color: var(--color-text);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
 }
 
 .nav-item.active {
-  background: rgba(30, 58, 138, 0.1);
-  color: var(--color-accent);
+  background: rgba(230, 193, 90, 0.14);
+  color: #f0d27f;
+  font-weight: 700;
+}
+
+.nav-item:focus-visible {
+  outline: 2px solid #e6c15a;
+  outline-offset: 1px;
 }
 
 .nav-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.8;
+  opacity: 0.85;
+}
+
+.nav-icon svg {
+  width: 18px;
+  height: 18px;
 }
 
 .nav-item.active .nav-icon {
   opacity: 1;
 }
 
+/* Sidebar section headings. Fifteen flat links is not navigable, so visible
+   items are grouped; a group whose items are all hidden by role never renders
+   its heading (see navGroups). */
+.nav-section {
+  margin: 1.1rem 0 0.35rem;
+  padding: 0 0.8rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #8595ac;
+}
+
+.nav-section:first-child {
+  margin-top: 0;
+}
+
 .sidebar-footer {
-  padding: 1.25rem 1rem;
-  border-top: 1px solid var(--color-border);
+  padding: 1rem 0.875rem 1rem 1.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .user-info {
@@ -122,15 +163,15 @@
 }
 
 .user-avatar {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: var(--gradient-accent);
-  color: #fff;
+  background: #e6c15a;
+  color: #0c223f;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 600;
+  font-weight: 800;
   flex-shrink: 0;
 }
 
@@ -141,210 +182,211 @@
 }
 
 .user-name {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #ffffff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .user-role {
-  font-size: 0.7rem;
-  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  color: #aab8cc;
 }
 
 .logout-btn {
-  color: var(--color-text-muted);
-  padding: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  color: #aab8cc;
   border-radius: var(--radius-sm);
-  transition: all var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .logout-btn:hover {
-  background: rgba(239, 68, 68, 0.1);
-  color: var(--color-danger);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
 }
 
-/* Main Content */
+/* ── Main area: the scroll container ─────────────────────────────────────
+   --main-pad and --topbar-space are read by .page-header in styles.css,
+   which stretches itself under the top bar to paint the photo band. */
 .main-wrapper {
+  --main-pad: 2rem;
+  --topbar-space: 5.25rem;
+  position: relative;
   flex: 1;
-  display: flex;
-  flex-direction: column;
   min-width: 0;
-  transition: all var(--transition-base);
+  overflow-y: auto;
+  overflow-x: clip;
 }
 
 .topbar {
-  height: 70px;
-  background: var(--color-bg-card);
-  border-bottom: 1px solid var(--color-border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 1.5rem;
-  flex-shrink: 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  padding: 0.875rem var(--main-pad) 0;
+  pointer-events: none;
 }
 
-.topbar-left {
+.topbar-inner {
+  pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.5rem;
+  min-height: 58px;
+  padding: 0.4375rem 0.4375rem 0.4375rem 1.25rem;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  color: #ffffff;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar-inner { background: rgba(12, 34, 63, 0.92); }
+}
+
+/* A screen without a .page-header (Sesi Murid) still gets a navy band, or
+   the white top bar would sit on the cream page. */
+.topbar-band {
+  display: none;
+}
+
+.main-wrapper:not(:has(.page-header)) .topbar-band {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--topbar-space) + 0.75rem);
+  background: var(--color-ink);
+}
+
+.main-wrapper:not(:has(.page-header)) .main-content {
+  padding-top: calc(var(--topbar-space) + 0.75rem + var(--main-pad));
 }
 
 .topbar-brand {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .topbar-icon-img {
-  height: 28px;
+  height: 30px;
   width: auto;
   object-fit: contain;
 }
 
-.topbar-toggle {
-  color: var(--color-text-secondary);
-  padding: 0.5rem;
-  margin-left: -0.5rem;
-  border-radius: var(--radius-sm);
-  transition: all var(--transition-fast);
+.topbar-crumb {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  color: #c3cfdf;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.topbar-toggle:hover {
-  background: var(--color-overlay-hover);
-  color: var(--color-text);
+.topbar-crumb strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.crumb-sep {
+  margin: 0 0.5rem;
+  color: #8595ac;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.topbar-icon-btn,
+.topbar-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 42px;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font: 600 0.8125rem var(--font-body);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.topbar-icon-btn {
+  width: 42px;
+  flex-shrink: 0;
 }
 
 .topbar-link {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--color-accent);
-  text-decoration: none;
-  padding: 0.5rem 1rem;
-  border-radius: 100px;
-  background: rgba(30, 58, 138, 0.05);
-  transition: all var(--transition-fast);
+  padding: 0 0.9rem;
 }
 
+.topbar-icon-btn:hover,
 .topbar-link:hover {
-  background: rgba(30, 58, 138, 0.1);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.topbar-icon-btn:focus-visible,
+.topbar-link:focus-visible {
+  outline: 2px solid #e6c15a;
+  outline-offset: 2px;
 }
 
 .main-content {
-  flex: 1;
-  overflow-y: auto;
-  padding: 2rem;
+  padding: var(--main-pad);
 }
 
 /* Mobile Overlay */
 .sidebar-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(6, 15, 29, 0.55);
   backdrop-filter: blur(2px);
   z-index: 40;
 }
 
-/* Responsive */
-@media (min-width: 1024px) {
-  .topbar-toggle {
-    display: none;
-  }
-  
-  .topbar-brand {
-    display: none;
-  }
-}
-
-@media (max-width: 1023px) {
-  .sidebar {
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    transform: translateX(-100%);
-  }
-
-  .sidebar.open {
-    transform: translateX(0);
-  }
-
-  .sidebar-collapsed .sidebar {
-    transform: translateX(-100%);
-    width: 280px; /* Keep width on mobile, just translate */
-  }
-
-  .sidebar-close {
-    display: block;
-  }
-}
-
-@media (max-width: 640px) {
-  .main-content {
-    padding: 1.25rem;
-  }
-}
-
-/* Sidebar section headings. Fifteen flat links is not navigable, so visible
-   items are grouped; a group whose items are all hidden by role never renders
-   its heading (see navGroups). */
-.nav-section {
-  margin: 1rem 0 0.3rem;
-  padding: 0 1rem;
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  opacity: 0.55;
-}
-
-.nav-section:first-child {
-  margin-top: 0;
-}
-
-/* Language switcher in the topbar.
-   Deliberately NOT the navbar's version: that one is styled for the
-   translucent hero chrome (white-on-image), which is unreadable against the
-   dashboard's light topbar. The shape matches .topbar-link beside it. */
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
+/* Language menu: a solid card, readable over the photo band. */
 .lang-dropdown-container {
   position: relative;
 }
 
-.lang-btn {
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-}
-
 .lang-dropdown-menu {
   position: absolute;
-  top: calc(100% + 0.4rem);
+  top: calc(100% + 0.5rem);
   right: 0;
   z-index: 40;
   min-width: 10rem;
   padding: 0.3rem;
-  background: var(--color-surface, #fff);
+  background: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-lg);
 }
 
 .lang-dropdown-item {
   display: block;
   width: 100%;
-  padding: 0.5rem 0.7rem;
+  padding: 0.55rem 0.75rem;
   text-align: left;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   font-family: inherit;
   color: var(--color-text);
   background: transparent;
@@ -359,5 +401,78 @@
 
 .lang-dropdown-item.active {
   font-weight: 700;
-  color: var(--color-accent);
+  color: var(--color-primary);
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────── */
+@media (min-width: 1024px) {
+  .topbar-toggle,
+  .topbar-brand {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 300px;
+    transform: translateX(-100%);
+    box-shadow: 18px 0 48px rgba(6, 15, 29, 0.45);
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar-collapsed .sidebar {
+    transform: translateX(-100%);
+    width: 300px; /* Keep width on mobile, just translate */
+  }
+
+  .sidebar-close {
+    display: grid;
+  }
+
+  .topbar-inner {
+    padding-left: 0.4375rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .main-wrapper {
+    --main-pad: 1rem;
+    --topbar-space: 4.75rem;
+  }
+
+  .topbar {
+    padding-top: 0.75rem;
+  }
+
+  .topbar-inner {
+    min-height: 54px;
+  }
+
+  /* The bar holds menu, logo, language, theme and the site link; the
+     breadcrumb repeats the page title right below it, so it goes. */
+  .topbar-crumb {
+    visibility: hidden;
+  }
+
+  /* Keep the link's name for screen readers; show only the icon. */
+  .topbar-link-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .view-site {
+    width: 42px;
+    padding: 0;
+  }
 }

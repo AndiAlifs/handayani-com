@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { WritableSignal, signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DashboardLayoutComponent } from './dashboard-layout.component';
+import { DashboardLayoutComponent, activeNav } from './dashboard-layout.component';
+import { ThemeService } from '../../core/services/theme.service';
 import { AuthService, AuthUser, UserRole } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
 
@@ -21,6 +22,7 @@ describe('DashboardLayoutComponent', () => {
   let user: WritableSignal<AuthUser | null>;
   let auth: { currentUser: WritableSignal<AuthUser | null>; isAdmin: () => boolean; logout: jasmine.Spy };
   let language: jasmine.SpyObj<LanguageService>;
+  let theme: { isDarkMode: WritableSignal<boolean>; toggleTheme: jasmine.Spy };
   let width: number;
 
   const el = () => fixture.nativeElement as HTMLElement;
@@ -39,6 +41,7 @@ describe('DashboardLayoutComponent', () => {
       logout: jasmine.createSpy('logout'),
     };
     language = jasmine.createSpyObj<LanguageService>('LanguageService', ['use']);
+    theme = { isDarkMode: signal(false), toggleTheme: jasmine.createSpy('toggleTheme') };
     TestBed.configureTestingModule({
       imports: [
         DashboardLayoutComponent,
@@ -50,6 +53,7 @@ describe('DashboardLayoutComponent', () => {
         provideRouter([{ path: '**', children: [] }]),
         { provide: AuthService, useValue: auth },
         { provide: LanguageService, useValue: language },
+        { provide: ThemeService, useValue: theme },
       ],
     });
     fixture = TestBed.createComponent(DashboardLayoutComponent);
@@ -268,5 +272,56 @@ describe('DashboardLayoutComponent', () => {
     setup('manager');
     (el().querySelector('#dashboard-logout') as HTMLButtonElement).click();
     expect(auth.logout).toHaveBeenCalledTimes(1);
+  });
+  describe('breadcrumb', () => {
+    it('activeNav matches a screen by route, ignoring query and fragment', () => {
+      setup('manager');
+      const list = component.navItems;
+      expect(activeNav('/dashboard/kursus?x=1#top', list)?.labelKey).toBe('DASHBOARD.NAV_COURSES');
+      expect(activeNav('/dashboard/sesi-murid', list)?.labelKey).toBe('DASHBOARD.NAV_SCAN');
+    });
+
+    it('activeNav gives overview only for /dashboard itself', () => {
+      setup('manager');
+      const list = component.navItems;
+      expect(activeNav('/dashboard', list)?.labelKey).toBe('DASHBOARD.NAV_OVERVIEW');
+      expect(activeNav('/dashboard/', list)?.labelKey).toBe('DASHBOARD.NAV_OVERVIEW');
+      expect(activeNav('/dashboard/unknown', list)).toBeUndefined();
+      expect(activeNav('/dashboard/sesix', list)).toBeUndefined();
+    });
+
+    it('shows the section and screen of the current route in the top bar', async () => {
+      setup('manager');
+      await TestBed.inject(Router).navigateByUrl('/dashboard/kursus');
+      fixture.detectChanges();
+      const crumb = el().querySelector('.topbar-crumb')!.textContent!.replace(/\s+/g, ' ').trim();
+      expect(crumb).toContain('DASHBOARD.SECTION_MANAGEMENT');
+      expect(crumb).toContain('DASHBOARD.NAV_COURSES');
+    });
+
+    it('a screen with no section shows only its own name', async () => {
+      setup('manager');
+      await TestBed.inject(Router).navigateByUrl('/dashboard');
+      fixture.detectChanges();
+      const crumb = el().querySelector('.topbar-crumb')!.textContent!.trim();
+      expect(crumb).toBe('DASHBOARD.NAV_OVERVIEW');
+    });
+  });
+
+  describe('theme switch', () => {
+    it('the top-bar button toggles the theme through ThemeService', () => {
+      setup('manager');
+      (el().querySelector('#theme-toggle') as HTMLButtonElement).click();
+      expect(theme.toggleTheme).toHaveBeenCalledTimes(1);
+    });
+
+    it('labels the button with the theme it switches to', () => {
+      setup('manager');
+      const btn = () => el().querySelector('#theme-toggle')!.getAttribute('aria-label');
+      expect(btn()).toBe('DASHBOARD.THEME_DARK');
+      theme.isDarkMode.set(true);
+      fixture.detectChanges();
+      expect(btn()).toBe('DASHBOARD.THEME_LIGHT');
+    });
   });
 });
