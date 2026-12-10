@@ -224,14 +224,28 @@
   overflow-x: clip;
 }
 
+/* Sticky with no height of its own: the pill hangs below it over the band
+   without taking space, and stays in view on a long list (the hamburger is
+   the only way into the menu on a phone). Once the page scrolls, the band is
+   gone from under it, so the pill turns solid navy (.is-stuck). */
 .topbar {
-  position: absolute;
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
+  height: 0;
   z-index: 20;
-  padding: 0.875rem var(--main-pad) 0;
+  padding: 0 var(--main-pad);
   pointer-events: none;
+}
+
+.topbar-inner {
+  position: relative;
+  top: 0.875rem;
+  transition: background var(--transition-base), box-shadow var(--transition-base);
+}
+
+.topbar.is-stuck .topbar-inner {
+  background: rgba(12, 34, 63, 0.94);
+  box-shadow: 0 10px 28px rgba(6, 15, 29, 0.28);
 }
 
 .topbar-inner {
@@ -271,6 +285,29 @@
 
 .main-wrapper:not(:has(.page-header)) .main-content {
   padding-top: calc(var(--topbar-space) + 0.75rem + var(--main-pad));
+}
+
+/* Without :has() (Safari < 15.4, Chrome < 105: older phones used to scan QR)
+   the rules above never match, and a header-less screen would put the white
+   bar on cream over its content. Make the bar solid and always leave room. */
+@supports not selector(:has(*)) {
+  .topbar .topbar-inner {
+    background: rgba(12, 34, 63, 0.94);
+  }
+
+  .topbar-band {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(var(--topbar-space) + 0.75rem);
+    background: var(--color-ink);
+  }
+
+  .main-content {
+    padding-top: calc(var(--topbar-space) + var(--main-pad));
+  }
 }
 
 .topbar-brand {

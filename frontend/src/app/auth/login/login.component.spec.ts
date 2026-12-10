@@ -133,4 +133,14 @@ describe('LoginComponent', () => {
     expect(/\p{Extended_Pictographic}/u.test(text)).toBeFalse();
     expect(el().querySelectorAll('.brand-features svg').length).toBe(4);
   });
+  it('keeps the global focus ring on the submit button (a navy ring vanished on the dark card)', () => {
+    create();
+    const overrides: string[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      for (const r of Array.from(sheet.cssRules)) {
+        if (r instanceof CSSStyleRule && /btn-login[^,\s]*:focus-visible/.test(r.selectorText)) overrides.push(r.cssText);
+      }
+    }
+    expect(overrides).toEqual([]);
+  });
 });

@@ -78,9 +78,9 @@
   <!-- Main content. The wrapper is the scroll container: the top bar floats
        over the top of it, and each screen's .page-header paints the photo band
        behind both (styles.css). A screen without a header gets .topbar-band. -->
-  <div class="main-wrapper">
+  <div class="main-wrapper" (scroll)="onMainScroll($event)">
     <div class="topbar-band" aria-hidden="true"></div>
-    <header class="topbar">
+    <header class="topbar" [class.is-stuck]="scrolled()">
       <div class="topbar-inner">
         <button class="topbar-toggle topbar-icon-btn" (click)="toggleSidebar()" [attr.aria-label]="'DASHBOARD.TOGGLE_SIDEBAR' | translate" id="sidebar-toggle">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>

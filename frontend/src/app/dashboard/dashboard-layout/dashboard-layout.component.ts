@@ -178,6 +178,13 @@ export class DashboardLayoutComponent {
     this.isSidebarOpen.update(v => !v);
   }
 
+  /** The top bar turns solid once the page has scrolled off the band. */
+  readonly scrolled = signal(false);
+
+  onMainScroll(event: Event) {
+    this.scrolled.set((event.target as HTMLElement).scrollTop > 24);
+  }
+
   toggleTheme() {
     this.theme.toggleTheme();
   }

@@ -324,4 +324,32 @@ describe('DashboardLayoutComponent', () => {
       expect(btn()).toBe('DASHBOARD.THEME_LIGHT');
     });
   });
+  describe('top bar while scrolling', () => {
+    it('stays in the shell and turns solid once the page scrolls', () => {
+      setup('manager');
+      const wrapper = fixture.nativeElement.querySelector('.main-wrapper') as HTMLElement;
+      const bar = fixture.nativeElement.querySelector('.topbar') as HTMLElement;
+      expect(getComputedStyle(bar).position).toBe('sticky');
+      expect(bar.classList).not.toContain('is-stuck');
+      Object.defineProperty(wrapper, 'scrollTop', { value: 120, configurable: true });
+      wrapper.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+      expect(bar.classList).toContain('is-stuck');
+      Object.defineProperty(wrapper, 'scrollTop', { value: 0, configurable: true });
+      wrapper.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+      expect(bar.classList).not.toContain('is-stuck');
+    });
+
+    it('has a fallback for browsers without :has() (older phones scanning QR)', () => {
+      setup('manager');
+      const supports: CSSSupportsRule[] = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        for (const r of Array.from(sheet.cssRules)) {
+          if (r instanceof CSSSupportsRule && r.conditionText.includes(':has')) supports.push(r);
+        }
+      }
+      expect(supports.some(r => r.cssText.includes('topbar') && r.cssText.includes('main-content'))).toBeTrue();
+    });
+  });
 });

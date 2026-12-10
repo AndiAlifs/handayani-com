@@ -628,7 +628,9 @@ img {
   padding-bottom: 5.5rem;
 }
 
-.page-header + .glass-card {
+/* Same :has() as the padding above, so a browser without :has() gets
+   neither: the card then simply starts below the band. */
+.page-header:has(+ .glass-card) + .glass-card {
   position: relative;
   margin-top: -4.75rem;
 }
@@ -651,21 +653,6 @@ img {
   margin: 0;
 }
 
-/* Secondary actions on the band: glass, like the landing's WhatsApp button. */
-.page-header .btn-secondary {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.28);
-  color: #ffffff;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
-.page-header .btn-secondary:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.4);
-  color: #ffffff;
-}
-
 /* Dashboard secondary buttons: compact pills. Scoped, because the landing
    sign-up form uses the big .btn-secondary above. */
 .dashboard-shell .btn-secondary {
@@ -683,6 +670,23 @@ img {
 .dashboard-shell .btn-secondary:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* Secondary actions on the band: glass, like the landing's WhatsApp button.
+   Must come after the .dashboard-shell pill rules above: same specificity,
+   and their dark text colour on the navy band was unreadable. */
+.page-header .btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.page-header .btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #ffffff;
 }
 
 /* Forms */
@@ -977,9 +981,9 @@ img {
 
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-  flex-shrink: 0;
 }
 
 /* Login screen's in-flight state. */
