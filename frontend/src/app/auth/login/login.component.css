@@ -425,14 +425,22 @@ code {
   }
 }
 
+/* On a phone the staff member came to sign in: keep the label and the title,
+   drop the pitch, so the form starts on the first screen. */
+@media (max-width: 640px) {
+  .brand-desc,
+  .brand-features {
+    display: none;
+  }
+
+  .login-main {
+    gap: 1.75rem;
+  }
+}
+
 @media (max-width: 480px) {
   .login-container {
     padding: 1.25rem 1rem 2rem;
-  }
-
-  .brand-features {
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
   }
 
   .form-card {

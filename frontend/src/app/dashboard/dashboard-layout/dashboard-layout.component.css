@@ -420,11 +420,13 @@
     left: 0;
     width: 300px;
     transform: translateX(-100%);
-    box-shadow: 18px 0 48px rgba(6, 15, 29, 0.45);
   }
 
+  /* Shadow only while open: on the closed, off-screen drawer its blur would
+     show as a grey strip down the left edge of the page. */
   .sidebar.open {
     transform: translateX(0);
+    box-shadow: 18px 0 48px rgba(6, 15, 29, 0.45);
   }
 
   .sidebar-collapsed .sidebar {
