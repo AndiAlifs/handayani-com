@@ -319,21 +319,28 @@ img {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.875rem 2rem;
-  min-height: 48px;
-  background: var(--color-primary);
-  color: #ffffff;
-  font-weight: 600;
-  font-size: 1rem;
+  min-height: 44px;
+  padding: 0.6rem 1.35rem;
+  background: #e6c15a;
+  color: #0c223f;
+  border: none;
+  font-weight: 700;
+  font-size: 0.9375rem;
   border-radius: var(--radius-full);
+  cursor: pointer;
   transition: transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
 }
 
-.btn-primary:hover {
-  background: var(--color-primary-light);
-  transform: translateY(-2px);
-  box-shadow: 0 10px 22px rgba(27, 78, 140, 0.28);
-  color: #ffffff;
+.btn-primary:hover:not(:disabled) {
+  background: #f0d27f;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-gold);
+  color: #0c223f;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Gold conversion CTA (landing) */
@@ -454,7 +461,7 @@ img {
    here is what makes every screen consistent; do not re-add a local copy.
    ───────────────────────────────────────────────────────────────────────── */
 .data-table-container {
-  border-radius: var(--radius-lg);
+  border-radius: 20px;
   overflow: hidden;
   border: 1px solid var(--color-border);
 }
@@ -493,12 +500,10 @@ img {
 }
 
 .data-table th {
-  background: var(--color-table-head, rgba(30, 58, 138, 0.04));
+  background: var(--color-table-head, var(--color-paper));
   font-weight: 600;
   color: var(--color-text-secondary);
-  text-transform: uppercase;
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
+  font-size: 0.8125rem;
   white-space: nowrap;
   /* Sticky header: these lists get long, and a scrolled table with no
      headers is unreadable. */
@@ -559,15 +564,10 @@ img {
 .text-right { text-align: right; }
 .font-medium { font-weight: 600; color: var(--color-text); }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --color-table-head: rgba(255, 255, 255, 0.06);
-    --color-table-stripe: rgba(255, 255, 255, 0.03);
-  }
-}
-
-:root[data-theme='dark'] {
-  --color-table-head: rgba(255, 255, 255, 0.06);
+/* Keyed to the .dark class ThemeService sets, not the OS preference: an OS in
+   dark mode with the app in light mode used to get the dark table colours. */
+.dark {
+  --color-table-head: #13203a;
   --color-table-stripe: rgba(255, 255, 255, 0.03);
 }
 
@@ -593,26 +593,96 @@ img {
   max-width: 1200px;
 }
 
+/* Every screen's header is the photo band, the landing hero in small: the
+   facility photo under a navy scrim, running under the shell's glass top bar.
+   It stretches to the edges of the scroll area with negative margins (padding
+   gives the content its width back), so no screen template had to move its
+   title or buttons. --main-pad and --topbar-space come from .main-wrapper in
+   the dashboard layout; the fallbacks keep a header usable anywhere else. */
 .page-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 1rem;
-  margin-bottom: 0.5rem;
+  gap: 1rem 1.5rem;
+  margin: calc(-1 * var(--main-pad, 2rem)) -100vw 0;
+  padding: calc(var(--topbar-space, 0rem) + 2rem) 100vw 2.25rem;
+  color: #ffffff;
+  background:
+    linear-gradient(rgba(12, 34, 63, 0.84), rgba(12, 34, 63, 0.84)),
+    url('/Handayani_3.png') center 40% / max(1800px, 160vw) auto no-repeat,
+    var(--color-ink);
+}
+
+.dark .page-header {
+  background:
+    linear-gradient(rgba(6, 15, 29, 0.86), rgba(6, 15, 29, 0.86)),
+    url('/Handayani_3.png') center 40% / max(1800px, 160vw) auto no-repeat,
+    var(--color-ink);
+}
+
+/* When the first thing under the header is a card, the card rides up over
+   the band's lower edge, as in the mockups. Anything else (an error line, a
+   toolbar, plain text) starts below the band and stays readable. */
+.page-header:has(+ .glass-card) {
+  padding-bottom: 5.5rem;
+}
+
+.page-header + .glass-card {
+  position: relative;
+  margin-top: -4.75rem;
 }
 
 .page-title {
   font-family: var(--font-display);
-  font-size: 1.75rem;
-  font-weight: 800;
-  color: var(--color-text);
-  margin-bottom: 0.25rem;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  margin: 0 0 0.4rem;
 }
 
 .page-subtitle {
-  color: var(--color-text-secondary);
-  font-size: 0.95rem;
+  color: #d6e0ee;
+  font-size: 1rem;
+  line-height: 1.5;
   max-width: 70ch;
+  margin: 0;
+}
+
+/* Secondary actions on the band: glass, like the landing's WhatsApp button. */
+.page-header .btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.page-header .btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #ffffff;
+}
+
+/* Dashboard secondary buttons: compact pills. Scoped, because the landing
+   sign-up form uses the big .btn-secondary above. */
+.dashboard-shell .btn-secondary {
+  min-height: 44px;
+  padding: 0.6rem 1.25rem;
+  font-size: 0.9375rem;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.dashboard-shell .btn-secondary:hover:not(:disabled) {
+  transform: none;
+}
+
+.dashboard-shell .btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Forms */
@@ -653,6 +723,7 @@ img {
 .form-input:focus {
   outline: none;
   border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(230, 193, 90, 0.25);
 }
 
 .form-hint {
@@ -679,7 +750,7 @@ img {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(6, 15, 29, 0.55);
   backdrop-filter: blur(4px);
   z-index: 100;
   display: flex;
@@ -767,7 +838,7 @@ img {
 .data-table th.pinned {
   z-index: 2;
   background:
-    linear-gradient(var(--color-table-head, rgba(30, 58, 138, 0.04)), var(--color-table-head, rgba(30, 58, 138, 0.04))),
+    linear-gradient(var(--color-table-head, var(--color-paper)), var(--color-table-head, var(--color-paper))),
     var(--color-bg-card);
 }
 
@@ -896,8 +967,12 @@ img {
    `npm run audit:css`; keep them here, not in a component.
    ───────────────────────────────────────────────────────────────────────── */
 .glass-card {
+  /* Solid despite the name: glass stays on the frame (see the backoffice
+     design spec), cards carry the data and must read cleanly. */
   background: var(--color-bg-card);
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06));
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-md);
 }
 
 .header-actions {

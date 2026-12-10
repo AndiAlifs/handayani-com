@@ -1,18 +1,4 @@
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.625rem 1.25rem;
-  font-weight: 600;
-  font-size: 0.9rem;
-  border-radius: var(--radius-md);
-  transition: all var(--transition-base);
-  cursor: pointer;
-  background: var(--gradient-accent);
-  color: #ffffff;
-  border: none;
-}/* Table styling is global — see the data-table block in styles.css.
+/* Table styling is global — see the data-table block in styles.css.
    Do not re-add a local copy: a local copy is exactly why murid,
    instruktur and riwayat-absensi rendered unstyled. */
 
@@ -44,24 +30,7 @@
   color: var(--color-success);
 }
 
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.625rem 1.25rem;
-  font-weight: 600;
-  font-size: 0.9rem;
-  border-radius: var(--radius-md);
-  transition: all var(--transition-base);
-  cursor: pointer;
-  background: transparent;
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-}
-
-.btn-secondary:hover { background: var(--color-overlay-hover); }
-.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }/* Modal */
+/* Modal */
 
 @keyframes slideInUp {
   from { opacity: 0; transform: translateY(20px); }
