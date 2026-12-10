@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiService } from '../core/services/api.service';
 import { Course } from '../core/models/course.model';
 import { CourseCategory } from '../core/models/course-category.model';
+import { Mechanism } from '../core/models/mechanism.model';
 
 /**
  * The landing page's catalogue, loaded once and shared by the two sections
@@ -45,12 +46,39 @@ export class LandingCatalogService {
    *  the same course twice still reaches the form. */
   readonly chosenCourse = signal<{ id: number } | null>(null);
 
+  /**
+   * The official SIM steps. Read here rather than by the SIM section alone
+   * because the pricing panel adds their cost to a driving course's total;
+   * one request feeds both, and both show the same figure.
+   */
+  readonly mechanisms = signal<Mechanism[]>([]);
+
+  /** What the agencies charge across every SIM step. */
+  readonly simCost = computed(() => this.mechanisms().reduce((sum, m) => sum + (m.cost || 0), 0));
+
+  /**
+   * The category that leads to a SIM: the one whose master uses the car icon,
+   * else the first on offer. Only its courses get the SIM cost added to their
+   * total, and its cheapest course is the hero's "from" price.
+   */
+  readonly drivingCategory = computed<string>(() => {
+    const visible = this.visibleCategories();
+    return visible.find(name => this.categoryOf(name)?.icon === 'car') ?? visible[0] ?? '';
+  });
+
+  /** The cheapest course in the driving category, or 0 while none is loaded. */
+  readonly drivingFromPrice = computed<number>(() => {
+    const prices = this.coursesIn(this.drivingCategory()).map(c => c.price).filter(p => p > 0);
+    return prices.length ? Math.min(...prices) : 0;
+  });
+
   constructor() {
     this.api.getCourseCategories().subscribe(cats => this.categories.set(cats ?? []));
     this.api.getCoursesForLanding().subscribe(({ courses, live }) => {
       this.courses.set(courses);
       this.coursesLive.set(live);
     });
+    this.api.getMechanisms().subscribe(steps => this.mechanisms.set(steps ?? []));
   }
 
   categoryOf(name: string): CourseCategory | undefined {

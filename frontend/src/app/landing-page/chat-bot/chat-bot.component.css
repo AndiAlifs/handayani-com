@@ -226,3 +226,9 @@
     height: 70vh;
   }
 }
+
+/* Phones: the landing page's action bar owns the bottom edge, so the chat
+   button sits above it. */
+@media (max-width: 760px) {
+  :host { bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+}

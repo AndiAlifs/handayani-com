@@ -7,7 +7,9 @@ import { ChatBotComponent } from './chat-bot/chat-bot.component';
 import { CtaFooterComponent } from './cta-footer/cta-footer.component';
 
 import { VideoTestimonialComponent } from './video-testimonial/video-testimonial.component';
-import { InstagramFeedComponent } from './instagram-feed/instagram-feed.component';
+import { HowItWorksComponent } from './how-it-works/how-it-works.component';
+import { FaqSectionComponent } from './faq-section/faq-section.component';
+import { MobileCtaBarComponent } from './mobile-cta-bar/mobile-cta-bar.component';
 import { LandingCatalogService } from './landing-catalog.service';
 
 @Component({
@@ -15,11 +17,13 @@ import { LandingCatalogService } from './landing-catalog.service';
   standalone: true,
   imports: [
     HeroSectionComponent,
+    HowItWorksComponent,
     CoursePricingComponent,
     InstructorScheduleComponent,
     SimMechanismComponent,
     VideoTestimonialComponent,
-    InstagramFeedComponent,
+    FaqSectionComponent,
+    MobileCtaBarComponent,
     ChatBotComponent,
     CtaFooterComponent
   ],

@@ -1,89 +1,75 @@
 <section class="hero">
   <div class="hero-bg" aria-hidden="true">
-    <div class="hero-wash"></div>
-    <div class="hero-ring"></div>
-    <div class="hero-dots"></div>
+    <img src="/Handayani_1.png" alt="" class="hero-photo" fetchpriority="high">
+    <div class="hero-scrim"></div>
   </div>
 
   <app-navbar></app-navbar>
 
   <div class="hero-wrapper container">
     <div class="hero-content">
-      <span class="hero-eyebrow" appReveal>
+      <span class="hero-eyebrow glass" appReveal>
         <app-icon name="shield-check" [size]="15"></app-icon>
         {{ 'HERO.EYEBROW' | translate }}
       </span>
 
       <h1 class="hero-title" appReveal [revealDelay]="80" [innerHTML]="'HERO.TITLE' | translate"></h1>
 
-      <p class="hero-subtitle" appReveal [revealDelay]="150">
-        {{ 'HERO.SUBTITLE' | translate }}
-      </p>
+      <p class="hero-subtitle" appReveal [revealDelay]="150">{{ 'HERO.SUBTITLE' | translate }}</p>
 
-      <a href="#sim-mechanism" class="hero-guarantee" appReveal [revealDelay]="210">
-        <span class="guarantee-check">
-          <app-icon name="shield-check" [size]="18"></app-icon>
-        </span>
-        <span class="guarantee-text">
-          <strong>{{ 'HERO.GUARANTEE_TITLE' | translate }}</strong>
-          {{ 'HERO.GUARANTEE_DESC' | translate }}
-        </span>
-      </a>
-
-      <div class="hero-actions" appReveal [revealDelay]="270">
-        <a href="#courses" class="btn-cta">
-          {{ 'HERO.CTA_COURSES' | translate }}
+      <div class="hero-actions" appReveal [revealDelay]="220">
+        <a href="#daftar" class="hero-cta">
+          {{ 'HERO.CTA_SIGNUP' | translate }}
           <app-icon name="arrow-right" [size]="18"></app-icon>
         </a>
-        <a href="https://wa.me/6282191927620" target="_blank" rel="noopener" class="btn-outline-light">
+        <a href="https://wa.me/6282191927620" target="_blank" rel="noopener" class="hero-ghost glass">
           <app-icon name="whatsapp" [size]="18"></app-icon>
           {{ 'HERO.CTA_WHATSAPP' | translate }}
         </a>
       </div>
 
-      <div class="hero-stats" #statsRef appReveal [revealDelay]="330">
-        @for (stat of stats; track stat.labelKey; let i = $index; let last = $last) {
-          <div class="stat-item">
-            <span class="stat-number tnum">{{ counts()[i] }}{{ stat.suffix }}</span>
-            <span class="stat-label">{{ stat.labelKey | translate }}</span>
-          </div>
-          @if (!last) {
-            <span class="stat-divider"></span>
-          }
-        }
-      </div>
+      @if (fromPrice() > 0) {
+        <p class="hero-from" appReveal [revealDelay]="280" [innerHTML]="'HERO.FROM' | translate: { price: formatPrice(fromPrice()) }"></p>
+      }
     </div>
 
-    <div class="hero-media" appReveal [revealDelay]="180">
-      <div class="hero-collage">
-        <div class="ph ph-main">
-          <img src="/Handayani_1.png" [alt]="'HERO.ALT_MAIN' | translate" />
+    <div class="hero-media">
+      <figure class="hero-figure glass" appReveal [revealDelay]="200">
+        <img src="/Handayani_2.png" [alt]="'HERO.ALT_INSTRUCTOR' | translate" loading="eager">
+        <figcaption>
+          <strong>{{ 'HERO.CARD_TITLE' | translate }}</strong>
+          <span>{{ 'HERO.CARD_DESC' | translate }}</span>
+        </figcaption>
+      </figure>
+      <div class="hero-mini">
+        <div class="mini-card glass" appReveal [revealDelay]="320">
+          <p class="mini-title gold">{{ 'HERO.LEGAL_TITLE' | translate }}</p>
+          <p class="mini-desc">{{ 'HERO.LEGAL_DESC' | translate }}</p>
         </div>
-        <div class="ph ph-sub1">
-          <img src="/Handayani_2.png" [alt]="'HERO.ALT_INSTRUCTOR' | translate" />
-        </div>
-        <div class="ph ph-sub2">
-          <img src="/Handayani_3.png" [alt]="'HERO.ALT_FACILITY' | translate" />
-        </div>
-        <div class="hero-medal">
-          <span class="medal-icon">
-            <app-icon name="award" [size]="20"></app-icon>
-          </span>
-          <span class="medal-text">
-            <strong>{{ 'HERO.MEDAL_TITLE' | translate }}</strong>
-            {{ 'HERO.MEDAL_DESC' | translate }}
-          </span>
+        <div class="mini-card glass" appReveal [revealDelay]="400">
+          <p class="mini-title">{{ 'HERO.CAR_TITLE' | translate }}</p>
+          <p class="mini-desc">{{ 'HERO.CAR_DESC' | translate }}</p>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="hero-trust">
-    <div class="container hero-trust-inner">
-      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> {{ 'HERO.TRUST_1' | translate }}</span>
-      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> {{ 'HERO.TRUST_2' | translate }}</span>
-      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> {{ 'HERO.TRUST_3' | translate }}</span>
-      <span class="trust-item"><app-icon name="check" [size]="15"></app-icon> {{ 'HERO.TRUST_4' | translate }}</span>
-    </div>
+  <div class="container hero-stats-wrap">
+    <dl class="hero-stats glass" #statsRef appReveal [revealDelay]="360">
+      @for (stat of stats; track stat.labelKey; let i = $index) {
+        <div class="stat-item">
+          <dt class="stat-label">{{ stat.labelKey | translate }}</dt>
+          <dd class="stat-number tnum">{{ counts()[i] }}{{ stat.suffix }}</dd>
+        </div>
+      }
+      <div class="stat-item">
+        <dt class="stat-label">{{ 'HERO.STAT_SINCE' | translate }}</dt>
+        <dd class="stat-number tnum">1982</dd>
+      </div>
+      <div class="stat-item">
+        <dt class="stat-label">{{ 'HERO.STAT_EXAM' | translate }}</dt>
+        <dd class="stat-number gold">{{ 'HERO.STAT_EXAM_VALUE' | translate }}</dd>
+      </div>
+    </dl>
   </div>
 </section>

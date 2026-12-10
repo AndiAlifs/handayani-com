@@ -1,28 +1,30 @@
 <main class="landing-page">
   <app-hero-section></app-hero-section>
 
-  <section id="courses" class="section">
+  <!-- The path to a SIM in three steps, before any price -->
+  <app-how-it-works></app-how-it-works>
+
+  <section id="courses" class="section courses-section">
     <app-course-pricing></app-course-pricing>
   </section>
 
-  <!-- Social proof placed directly after pricing to overcome objections at the decision point -->
-  <app-video-testimonial></app-video-testimonial>
-
-  <section id="sim-mechanism" class="section">
+  <section id="sim-mechanism" class="section section-cream">
     <app-sim-mechanism></app-sim-mechanism>
   </section>
 
-  <!-- Instructors reframed as quality proof, after the buyer is engaged -->
-  <section id="instructors" class="section section-alt">
+  <!-- Instructors as quality proof, once the buyer is engaged -->
+  <section id="instructors" class="section">
     <app-instructor-schedule></app-instructor-schedule>
   </section>
 
-  <!-- Instagram Feed Section -->
-  <app-instagram-feed></app-instagram-feed>
+  <app-video-testimonial></app-video-testimonial>
 
-  <section id="contact" class="section section-alt">
+  <app-faq-section></app-faq-section>
+
+  <section id="contact" class="contact-section">
     <app-cta-footer></app-cta-footer>
   </section>
 
+  <app-mobile-cta-bar></app-mobile-cta-bar>
   <app-chat-bot></app-chat-bot>
 </main>

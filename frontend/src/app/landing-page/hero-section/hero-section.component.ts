@@ -4,11 +4,14 @@ import {
   ElementRef,
   OnDestroy,
   ViewChild,
+  computed,
   inject,
   signal,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ThemeService } from '../../core/services/theme.service';
+import { LandingCatalogService } from '../landing-catalog.service';
+import { formatRupiah } from '../../shared/directives/count-up.directive';
 import { NavbarComponent } from '../../shared/components/navbar/navbar.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 import { RevealDirective } from '../../shared/directives/reveal.directive';
@@ -30,6 +33,13 @@ interface HeroStat {
 })
 export class HeroSectionComponent implements AfterViewInit, OnDestroy {
   public themeService = inject(ThemeService);
+  private translate = inject(TranslateService);
+  /** Optional so the hero still renders on its own (its spec, a future page
+   *  without the catalogue); the "from" price then simply stays hidden. */
+  private catalog = inject(LandingCatalogService, { optional: true });
+
+  /** The cheapest driving course, from the live catalogue. 0 hides the line. */
+  readonly fromPrice = computed(() => this.catalog?.drivingFromPrice() ?? 0);
 
   @ViewChild('statsRef') statsRef?: ElementRef<HTMLElement>;
   private observer?: IntersectionObserver;
@@ -37,7 +47,6 @@ export class HeroSectionComponent implements AfterViewInit, OnDestroy {
   readonly stats: HeroStat[] = [
     { target: 500, suffix: '+', labelKey: 'HERO.STAT_ALUMNI' },
     { target: 10, suffix: '+', labelKey: 'HERO.STAT_INSTRUCTORS' },
-    { target: 6, suffix: '', labelKey: 'HERO.STAT_PROGRAMS' },
   ];
   readonly counts = signal<number[]>(this.stats.map(() => 0));
 
@@ -66,6 +75,10 @@ export class HeroSectionComponent implements AfterViewInit, OnDestroy {
       { threshold: 0.4 },
     );
     this.observer.observe(node);
+  }
+
+  formatPrice(price: number): string {
+    return formatRupiah(price, this.translate.currentLang === 'en');
   }
 
   ngOnDestroy(): void {

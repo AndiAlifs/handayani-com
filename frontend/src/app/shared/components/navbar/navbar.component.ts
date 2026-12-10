@@ -18,6 +18,7 @@ export class NavbarComponent {
   private language = inject(LanguageService);
   public isMobileMenuOpen = false;
   public isLangMenuOpen = false;
+  public isLoginMenuOpen = false;
 
   /** true once the page has scrolled past the hero threshold. */
   public isScrolled = signal<boolean>(false);
@@ -27,12 +28,26 @@ export class NavbarComponent {
     this.isScrolled.set(window.scrollY > 24);
   }
 
+  /** Escape closes whichever menu is open. */
+  @HostListener('document:keydown.escape')
+  closeMenus(): void {
+    this.isLangMenuOpen = false;
+    this.isLoginMenuOpen = false;
+    this.isMobileMenuOpen = false;
+  }
+
   toggleMobileMenu(): void {
     this.isMobileMenuOpen = !this.isMobileMenuOpen;
   }
 
   toggleLangMenu(): void {
     this.isLangMenuOpen = !this.isLangMenuOpen;
+    this.isLoginMenuOpen = false;
+  }
+
+  toggleLoginMenu(): void {
+    this.isLoginMenuOpen = !this.isLoginMenuOpen;
+    this.isLangMenuOpen = false;
   }
 
   /** Goes through LanguageService so the choice is persisted, not just applied

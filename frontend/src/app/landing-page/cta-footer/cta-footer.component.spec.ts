@@ -13,9 +13,10 @@ describe('CtaFooterComponent', () => {
   beforeEach(() => {
     jasmine.clock().install();
     jasmine.clock().mockDate(new Date(2031, 4, 1));
-    const api = jasmine.createSpyObj<ApiService>('ApiService', ['getCourseCategories', 'getCoursesForLanding']);
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['getCourseCategories', 'getCoursesForLanding', 'getMechanisms']);
     api.getCourseCategories.and.returnValue(of([]));
     api.getCoursesForLanding.and.returnValue(of({ courses: [], live: true }));
+    api.getMechanisms.and.returnValue(of([]));
     TestBed.configureTestingModule({
       imports: [CtaFooterComponent, TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: FakeLoader } })],
       providers: [LandingCatalogService, { provide: ApiService, useValue: api }],

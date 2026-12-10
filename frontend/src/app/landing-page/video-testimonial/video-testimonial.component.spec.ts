@@ -1,56 +1,37 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
+import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { VideoTestimonialComponent } from './video-testimonial.component';
 
 class FakeLoader implements TranslateLoader {
-  getTranslation() { return of({}); }
+  getTranslation() { return of({ TESTIMONIAL: { Q1: 'Sabar sekali', N3: 'Budi Santoso' } }); }
 }
 
 describe('VideoTestimonialComponent', () => {
-  let appended: HTMLScriptElement[];
-
   beforeEach(() => {
-    appended = [];
-    // Capture the embed script instead of letting the browser fetch it.
-    const realAppend = document.body.appendChild.bind(document.body);
-    spyOn(document.body, 'appendChild').and.callFake(<T extends Node>(node: T): T => {
-      if (node instanceof HTMLScriptElement) {
-        appended.push(node);
-        return node;
-      }
-      return realAppend(node);
-    });
     TestBed.configureTestingModule({
       imports: [VideoTestimonialComponent, TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: FakeLoader } })],
     });
   });
 
-  afterEach(() => delete (window as any).instgrm);
-
-  function render() {
+  it('renders three alumni quotes and links out to Instagram', () => {
+    TestBed.inject(TranslateService).use('id');
     const fixture = TestBed.createComponent(VideoTestimonialComponent);
     fixture.detectChanges();
-    return fixture;
-  }
-
-  it('injects the Instagram embed script asynchronously after render', () => {
-    render();
-    expect(appended.length).toBe(1);
-    expect(appended[0].src).toBe('https://www.instagram.com/embed.js');
-    expect(appended[0].async).toBeTrue();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#testimonials')).not.toBeNull();
+    expect(el.querySelectorAll('.quote-card').length).toBe(3);
+    expect(el.textContent).toContain('Sabar sekali');
+    expect(el.textContent).toContain('Budi Santoso');
+    const link = el.querySelector<HTMLAnchorElement>('.ig-link')!;
+    expect(link.href).toBe('https://www.instagram.com/ypahandayanikendari/');
+    expect(link.rel).toBe('noopener');
   });
 
-  it('processes the embeds once the script has loaded', () => {
-    const process = jasmine.createSpy('process');
-    render();
-    (window as any).instgrm = { Embeds: { process } };
-    appended[0].onload!(new Event('load'));
-    expect(process).toHaveBeenCalled();
-  });
-
-  it('does nothing on load if the script did not define instgrm', () => {
-    render();
-    expect(() => appended[0].onload!(new Event('load'))).not.toThrow();
+  // The embeds were dropped for speed; nothing should load Instagram's script.
+  it('does not inject any third-party script', () => {
+    const append = spyOn(document.body, 'appendChild').and.callThrough();
+    TestBed.createComponent(VideoTestimonialComponent).detectChanges();
+    expect(append.calls.allArgs().some(([n]) => n instanceof HTMLScriptElement)).toBeFalse();
   });
 });

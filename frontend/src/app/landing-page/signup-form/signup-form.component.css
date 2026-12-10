@@ -4,16 +4,23 @@
 .signup {
   display: grid;
   grid-template-columns: 5fr 6fr;
+  gap: clamp(1rem, 3vw, 2rem);
+  padding: clamp(0.75rem, 2.5vw, 1.75rem);
   border-radius: var(--radius-xl);
   overflow: hidden;
   box-shadow: var(--shadow-lg);
-  border: 1px solid var(--color-border);
   margin-bottom: 6rem;
+  /* The facility photograph under a navy scrim; the form floats on it as
+     frosted glass. */
+  background:
+    linear-gradient(rgba(12, 34, 63, 0.78), rgba(12, 34, 63, 0.78)),
+    url('/Handayani_3.png') center / cover no-repeat,
+    #0c223f;
 }
 
 /* ── Pitch ─────────────────────────────────── */
 .signup-pitch {
-  background: var(--gradient-hero);
+  background: transparent;
   color: #ffffff;
   padding: clamp(2rem, 4vw, 3.25rem);
   display: flex;
@@ -103,7 +110,11 @@
 
 /* ── Form ──────────────────────────────────── */
 .signup-panel {
-  background: var(--color-bg-card);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: var(--radius-lg);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
   padding: clamp(2rem, 4vw, 3.25rem);
   display: flex;
   flex-direction: column;
@@ -121,6 +132,11 @@
 }
 
 :host-context(.dark) .panel-title { color: var(--color-text); }
+
+:host-context(.dark) .signup-panel {
+  background: rgba(10, 26, 48, 0.86);
+  border-color: rgba(255, 255, 255, 0.12);
+}
 
 .field {
   display: flex;
@@ -203,4 +219,5 @@
 
 @media (max-width: 900px) {
   .signup { grid-template-columns: 1fr; margin-bottom: 4rem; }
+  .signup-pitch { padding: 1.25rem 0.75rem 0.25rem; }
 }

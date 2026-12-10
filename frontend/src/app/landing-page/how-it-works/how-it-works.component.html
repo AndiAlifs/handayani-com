@@ -1,0 +1,23 @@
+<section id="how" class="section how" aria-labelledby="how-title">
+  <div class="container">
+    <div class="lp-head" appReveal>
+      <p class="lp-eyebrow">{{ 'HOW.EYEBROW' | translate }}</p>
+      <h2 id="how-title" class="lp-title">{{ 'HOW.TITLE' | translate }}</h2>
+    </div>
+
+    <div class="road-wrap">
+      <div class="road" aria-hidden="true"><span class="road-fill"></span></div>
+      <span class="road-car" aria-hidden="true"><app-icon name="car" [size]="20"></app-icon></span>
+
+      <ol class="steps">
+        @for (n of steps; track n; let i = $index) {
+          <li class="step" appReveal [revealDelay]="i * 110">
+            <p class="step-label" [class.final]="n === 3">{{ 'HOW.STEP_LABEL' | translate: { n: n } }}</p>
+            <h3 class="step-title">{{ 'HOW.S' + n + '_TITLE' | translate }}</h3>
+            <p class="step-desc">{{ 'HOW.S' + n + '_DESC' | translate }}</p>
+          </li>
+        }
+      </ol>
+    </div>
+  </div>
+</section>

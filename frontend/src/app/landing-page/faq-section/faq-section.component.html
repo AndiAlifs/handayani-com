@@ -1,0 +1,18 @@
+<section id="faq" class="section" aria-labelledby="faq-title">
+  <div class="container faq-layout">
+    <div class="lp-head" appReveal>
+      <p class="lp-eyebrow">{{ 'FAQ.EYEBROW' | translate }}</p>
+      <h2 id="faq-title" class="lp-title">{{ 'FAQ.TITLE' | translate }}</h2>
+      <p class="lp-lead">{{ 'FAQ.LEAD' | translate }}</p>
+    </div>
+
+    <div class="faq-list">
+      @for (n of items; track n; let first = $first) {
+        <details class="faq-item" [open]="first" appReveal [revealDelay]="n * 60">
+          <summary class="faq-q">{{ 'FAQ.Q' + n | translate }}</summary>
+          <p class="faq-a">{{ 'FAQ.A' + n | translate }}</p>
+        </details>
+      }
+    </div>
+  </div>
+</section>

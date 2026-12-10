@@ -2,40 +2,50 @@
   <!-- Sign-up: the form, plus the office WhatsApp numbers for anyone who
        would rather chat straight away. -->
   <app-signup-form></app-signup-form>
+</div>
 
-  <!-- Footer -->
-  <footer class="footer">
+<footer class="footer">
+  <div class="container">
     <div class="footer-grid">
       <div class="footer-brand">
         <div class="footer-logo">
-          <img src="/LogoHandayani.png" alt="YPA Handayani" class="footer-icon-img">
-          <span class="footer-logo-text">YPA <span class="accent-text">Handayani</span></span>
+          <img src="/LogoHandayani.png" alt="" class="footer-icon-img" width="40" height="40">
+          <span class="footer-logo-text">YPA <span class="brand-accent">Handayani</span></span>
         </div>
         <p class="footer-desc">{{ 'FOOTER.DESC' | translate }}</p>
-        <div class="footer-address">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-          <a href="https://maps.app.goo.gl/tc9z5S9Ba74KMrx76" target="_blank" rel="noopener">
-            Jl. Jenderal M.t. Haryono, Bende, Kec. Kadia,<br>
-            Kota Kendari, Sulawesi Tenggara 93117
-          </a>
-        </div>
       </div>
-      <div class="footer-links">
-        <h4 class="footer-heading">{{ 'FOOTER.PROGRAM' | translate }}</h4>
-        <a href="#courses">{{ 'FOOTER.LINK_DRIVING' | translate }}</a>
-        <a href="#courses">{{ 'FOOTER.LINK_SEWING' | translate }}</a>
-        <a href="#courses">{{ 'FOOTER.LINK_COMPUTER' | translate }}</a>
-        <a href="#courses">{{ 'FOOTER.LINK_LANGUAGE' | translate }}</a>
+
+      <div class="footer-col">
+        <h3 class="footer-heading">{{ 'FOOTER.VISIT' | translate }}</h3>
+        <a class="footer-address" href="https://maps.app.goo.gl/tc9z5S9Ba74KMrx76" target="_blank" rel="noopener">
+          <app-icon name="map-pin" [size]="18"></app-icon>
+          <span>
+            Jl. Jenderal M.T. Haryono No.14, Bende, Kec. Kadia<br>
+            Kota Kendari, Sulawesi Tenggara 93117<br>
+            <em>{{ 'FOOTER.LANDMARK' | translate }}</em>
+          </span>
+        </a>
       </div>
-      <div class="footer-links">
-        <h4 class="footer-heading">{{ 'FOOTER.INFO' | translate }}</h4>
-        <a href="#instructors">{{ 'FOOTER.LINK_INSTRUCTORS' | translate }}</a>
+
+      <div class="footer-col">
+        <h3 class="footer-heading">{{ 'FOOTER.CONTACT' | translate }}</h3>
+        <a href="https://wa.me/6282191927620" target="_blank" rel="noopener"><app-icon name="whatsapp" [size]="16"></app-icon>0821 9192 7620</a>
+        <a href="https://wa.me/6282193234971" target="_blank" rel="noopener"><app-icon name="whatsapp" [size]="16"></app-icon>0821 9323 4971</a>
+        <a href="https://www.instagram.com/ypahandayanikendari/" target="_blank" rel="noopener"><app-icon name="sparkles" [size]="16"></app-icon>&#64;ypahandayanikendari</a>
+      </div>
+
+      <div class="footer-col">
+        <h3 class="footer-heading">{{ 'FOOTER.INFO' | translate }}</h3>
+        <a href="#courses">{{ 'FOOTER.LINK_PRICES' | translate }}</a>
         <a href="#sim-mechanism">{{ 'FOOTER.LINK_SIM' | translate }}</a>
-        <a href="#contact">{{ 'FOOTER.LINK_CONTACT' | translate }}</a>
+        <a href="#instructors">{{ 'FOOTER.LINK_INSTRUCTORS' | translate }}</a>
+        <a href="#faq">{{ 'FOOTER.LINK_FAQ' | translate }}</a>
       </div>
     </div>
+
     <div class="footer-bottom">
       <span>&copy; {{ currentYear }} {{ 'FOOTER.COPYRIGHT' | translate }}</span>
+      <span>{{ 'FOOTER.SINCE' | translate }}</span>
     </div>
-  </footer>
-</div>
+  </div>
+</footer>

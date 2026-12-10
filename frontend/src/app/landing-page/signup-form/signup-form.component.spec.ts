@@ -44,9 +44,10 @@ describe('SignupFormComponent', () => {
   const CATS = [cat({}), cat({ id: 2, name: 'Menjahit', nameEn: 'Sewing', icon: 'scissors', sortOrder: 2 })];
 
   function setup(catalogue: { live: boolean; courses: Course[] } = LIVE) {
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['getCourseCategories', 'getCoursesForLanding', 'submitLeadSignup']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['getCourseCategories', 'getCoursesForLanding', 'getMechanisms', 'submitLeadSignup']);
     api.getCourseCategories.and.returnValue(of(CATS));
     api.getCoursesForLanding.and.returnValue(of(catalogue));
+    api.getMechanisms.and.returnValue(of([]));
     TestBed.configureTestingModule({
       imports: [SignupFormComponent, TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: FakeLoader } })],
       providers: [LandingCatalogService, { provide: ApiService, useValue: api }],

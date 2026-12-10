@@ -79,6 +79,30 @@ describe('NavbarComponent', () => {
     expect(theme.isDarkMode()).toBeTrue();
   });
 
+  it('opens the login menu with both sign-in targets and closes the language menu', () => {
+    cmp.toggleLangMenu();
+    el().querySelector<HTMLButtonElement>('.login-btn')!.click();
+    fixture.detectChanges();
+    expect(cmp.isLoginMenuOpen).toBeTrue();
+    expect(cmp.isLangMenuOpen).toBeFalse();
+    const hrefs = Array.from(el().querySelectorAll<HTMLAnchorElement>('.menu-pop a')).map(a => a.getAttribute('href'));
+    expect(hrefs).toEqual(['/murid', '/login']);
+    cmp.toggleLangMenu();
+    expect(cmp.isLoginMenuOpen).toBeFalse();
+  });
+
+  it('closes every menu on Escape', () => {
+    cmp.isMobileMenuOpen = true;
+    cmp.isLangMenuOpen = true;
+    cmp.isLoginMenuOpen = true;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(cmp.isMobileMenuOpen || cmp.isLangMenuOpen || cmp.isLoginMenuOpen).toBeFalse();
+  });
+
+  it('links the sign-up button to the form', () => {
+    expect(el().querySelector('.nav-cta')!.getAttribute('href')).toBe('/#daftar');
+  });
+
   it('toggleLangMenu flips the dropdown', () => {
     cmp.toggleLangMenu();
     expect(cmp.isLangMenuOpen).toBeTrue();

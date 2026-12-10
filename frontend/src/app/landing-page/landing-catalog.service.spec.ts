@@ -4,6 +4,7 @@ import { LandingCatalogService } from './landing-catalog.service';
 import { ApiService } from '../core/services/api.service';
 import { Course } from '../core/models/course.model';
 import { CourseCategory } from '../core/models/course-category.model';
+import { Mechanism } from '../core/models/mechanism.model';
 
 function cat(over: Partial<CourseCategory>): CourseCategory {
   return {
@@ -22,12 +23,15 @@ function course(over: Partial<Course>): Course {
 describe('LandingCatalogService', () => {
   let cats$: Subject<CourseCategory[]>;
   let courses$: Subject<{ courses: Course[]; live: boolean }>;
+  let mechs$: Subject<Mechanism[]>;
   let svc: LandingCatalogService;
 
   beforeEach(() => {
     cats$ = new Subject();
     courses$ = new Subject();
-    const api = jasmine.createSpyObj<ApiService>('ApiService', ['getCourseCategories', 'getCoursesForLanding']);
+    mechs$ = new Subject();
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['getCourseCategories', 'getCoursesForLanding', 'getMechanisms']);
+    api.getMechanisms.and.returnValue(mechs$);
     api.getCourseCategories.and.returnValue(cats$);
     api.getCoursesForLanding.and.returnValue(courses$);
     TestBed.configureTestingModule({ providers: [LandingCatalogService, { provide: ApiService, useValue: api }] });
@@ -96,5 +100,41 @@ describe('LandingCatalogService', () => {
     svc.chooseCourse(7);
     expect(svc.chosenCourse()).toEqual({ id: 7 });
     expect(svc.chosenCourse()).not.toBe(first);
+  });
+
+  it('totals the SIM steps once they arrive, treating a null list as empty', () => {
+    expect(svc.simCost()).toBe(0);
+    mechs$.next([
+      { id: 1, requirementName: 'Sertifikat', issuingBody: 'LPK', cost: 0, notes: '' },
+      { id: 2, requirementName: 'Tes', issuingBody: 'Psikolog', cost: 150000, notes: '' },
+      { id: 3, requirementName: 'PNBP', issuingBody: 'Polres', cost: 120000, notes: '' },
+    ]);
+    expect(svc.simCost()).toBe(270000);
+    mechs$.next(null as unknown as Mechanism[]);
+    expect(svc.simCost()).toBe(0);
+  });
+
+  it('takes the car-icon category as the driving one, else the first, and finds its cheapest course', () => {
+    expect(svc.drivingCategory()).toBe('');
+    expect(svc.drivingFromPrice()).toBe(0);
+
+    cats$.next([
+      cat({ id: 1, name: 'Komputer', icon: 'laptop', sortOrder: 1 }),
+      cat({ id: 2, name: 'Mengemudi', icon: 'car', sortOrder: 2 }),
+    ]);
+    courses$.next({
+      live: true,
+      courses: [
+        course({ id: 1, category: 'Komputer', price: 500000 }),
+        course({ id: 2, category: 'Mengemudi', price: 1500000 }),
+        course({ id: 3, category: 'Mengemudi', price: 1200000 }),
+        course({ id: 4, category: 'Mengemudi', price: 0 }), // unpriced rows never set the floor
+      ],
+    });
+    expect(svc.drivingCategory()).toBe('Mengemudi');
+    expect(svc.drivingFromPrice()).toBe(1200000);
+
+    cats$.next([cat({ id: 1, name: 'Komputer', icon: 'laptop' })]);
+    expect(svc.drivingCategory()).toBe('Komputer');
   });
 });

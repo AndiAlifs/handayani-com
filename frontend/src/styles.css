@@ -250,6 +250,52 @@ img {
 
 .tnum { font-variant-numeric: tabular-nums; }
 
+/* ── Landing: glass surfaces ──────────────────────────────────────────────
+   Only on dark photo grounds (hero, sign-up), where the blur has something
+   to show. Content sections stay solid so prices and forms read clearly.
+   Browsers without backdrop-filter get a near-solid navy instead. */
+.glass {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: rgba(12, 34, 63, 0.88); }
+}
+
+/* ── Landing: left-aligned section heads ─────────────────────────────── */
+.lp-head { max-width: 680px; margin-bottom: 2.25rem; }
+
+.lp-eyebrow {
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.dark .lp-eyebrow { color: var(--color-primary-light); }
+
+.lp-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+  margin: 0.6rem 0 0.75rem;
+}
+
+.dark .lp-title { color: var(--color-text); }
+
+.lp-lead {
+  font-size: clamp(1rem, 1.6vw, 1.075rem);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
 /* Clean minimal card — soft layered depth */
 .clean-card {
   background: var(--color-bg-card);

@@ -1,76 +1,103 @@
 <div class="container">
-  <div class="courses-head" appReveal>
-    <span class="eyebrow">{{ 'COURSES.EYEBROW' | translate }}</span>
-    <h2 class="section-title" [innerHTML]="'COURSES.TITLE' | translate"></h2>
-    <p class="section-subtitle">{{ 'COURSES.SUBTITLE' | translate }}</p>
+  <div class="lp-head" appReveal>
+    <p class="lp-eyebrow">{{ 'COURSES.EYEBROW' | translate }}</p>
+    <h2 class="lp-title">{{ 'COURSES.TITLE' | translate }}</h2>
+    <p class="lp-lead">{{ 'COURSES.SUBTITLE' | translate }}</p>
   </div>
 
-  <div class="category-tabs" role="tablist" appReveal>
+  <div class="category-tabs" role="tablist" [attr.aria-label]="'COURSES.CATEGORY_LABEL' | translate">
     @for (cat of visibleCategories(); track cat) {
       <button
+        type="button"
         class="category-tab"
         [class.active]="cat === activeCategory()"
         (click)="setCategory(cat)"
         [attr.id]="'tab-' + cat"
         [attr.aria-selected]="cat === activeCategory()"
-        role="tab">
-        <span class="tab-icon"><app-icon [name]="categoryIcon(cat)" [size]="18"></app-icon></span>
-        <span class="tab-label">{{ categoryName(cat) }}</span>
-      </button>
+        role="tab"><app-icon [name]="categoryIcon(cat)" [size]="16"></app-icon>{{ categoryName(cat) }}</button>
     }
   </div>
 
-  <div class="course-grid">
-    @for (course of filteredCourses(); track course.id; let i = $index) {
-      <div class="course-card" appReveal [revealDelay]="i * 90">
-        <div class="card-media">
-          <img [src]="courseImage(course)" [alt]="course.specifics" class="card-image" loading="lazy">
-          <span class="card-icon-chip">
-            <app-icon [name]="categoryIcon(course.category)" [size]="20"></app-icon>
-          </span>
-          @if (i === 0) {
-            <span class="card-ribbon">{{ 'COURSES.POPULAR' | translate }}</span>
-          }
-        </div>
+  @if (categoryTagline(activeCategory()); as tagline) {
+    <p class="category-tagline">
+      <app-icon name="shield-check" [size]="16"></app-icon>
+      {{ tagline }}
+    </p>
+  }
 
-        <div class="card-body">
-          <span class="card-badge">{{ course.programType }}</span>
-          <h3 class="card-title">{{ course.specifics }}</h3>
+  @if (programTypes().length > 1) {
+    <div class="program-filter" role="group" [attr.aria-label]="'COURSES.PROGRAM_LABEL' | translate">
+      <button type="button" class="program-chip" [class.active]="activeProgram() === ''"
+              [attr.aria-pressed]="activeProgram() === ''" (click)="setProgram('')">{{ 'COURSES.ALL' | translate }}</button>
+      @for (p of programTypes(); track p) {
+        <button type="button" class="program-chip" [class.active]="activeProgram() === p"
+                [attr.aria-pressed]="activeProgram() === p" (click)="setProgram(p)">{{ p }}</button>
+      }
+    </div>
+  }
 
-          <div class="card-detail">
-            <app-icon name="clock" [size]="15"></app-icon>
-            <span>{{ course.duration }}</span>
-          </div>
-
-          @if (categoryTagline(course.category); as tagline) {
-            <div class="card-highlight">
-              <app-icon name="shield-check" [size]="15"></app-icon>
-              <span>{{ tagline }}</span>
-            </div>
-          }
-
-          @if (course.remarks) {
-            <p class="card-remarks">{{ course.remarks }}</p>
-          }
-
-          <div class="card-pricing">
-            <div class="price-main">
-              <span class="price-label">{{ 'COURSES.FEE' | translate }}</span>
-              <span class="price-value tnum">{{ formatPrice(course.price) }}</span>
-            </div>
-            <div class="price-reg">
-              <span class="price-label">{{ 'COURSES.REGISTRATION' | translate }}</span>
-              <span class="price-value-small tnum">{{ formatPrice(course.registrationFee) }}</span>
-            </div>
-          </div>
-
-          <button type="button" (click)="signUp(course)"
-                  class="btn-cta card-cta" [attr.id]="'cta-course-' + course.id">
-            {{ 'COURSES.CTA' | translate }}
-            <app-icon name="arrow-right" [size]="18"></app-icon>
+  <div class="pricing-layout">
+    <ul class="course-list">
+      @for (course of filteredCourses(); track course.id) {
+        <li class="course-card" [class.selected]="course.id === selectedCourse()?.id">
+          <button type="button" class="course-pick" (click)="selectCourse(course)"
+                  [attr.aria-pressed]="course.id === selectedCourse()?.id">
+            <img [src]="courseImage(course)" alt="" class="card-thumb" loading="lazy" width="64" height="64">
+            <span class="card-main">
+              <span class="card-title">{{ course.specifics }}</span>
+              <span class="card-meta">
+                <span class="card-badge">{{ course.programType }}</span>
+                <span class="card-duration"><app-icon name="clock" [size]="14"></app-icon>{{ course.duration }}</span>
+              </span>
+              @if (course.remarks) {
+                <span class="card-remarks">{{ course.remarks }}</span>
+              }
+            </span>
+            <span class="card-price tnum">{{ formatPrice(course.price) }}</span>
           </button>
-        </div>
-      </div>
+        </li>
+      }
+    </ul>
+
+    @if (selectedCourse(); as c) {
+      <aside class="total-panel">
+        <p class="total-title">{{ (withSim() ? 'COURSES.ESTIMATE_SIM' : 'COURSES.ESTIMATE') | translate }}</p>
+        <p class="total-course" aria-live="polite">{{ c.specifics }}, {{ c.programType }}</p>
+
+        <dl class="total-lines">
+          <div class="total-line">
+            <dt>{{ 'COURSES.FEE' | translate }}</dt>
+            <dd class="tnum">{{ formatPrice(c.price) }}</dd>
+          </div>
+          <div class="total-line">
+            <dt>{{ 'COURSES.REGISTRATION' | translate }}</dt>
+            <dd class="tnum">{{ formatPrice(c.registrationFee) }}</dd>
+          </div>
+          @if (isDriving(c)) {
+            <div class="total-line sim-line">
+              <dt>
+                <label class="sim-toggle">
+                  <input type="checkbox" [checked]="withSim()" (change)="setWithSim($any($event.target).checked)">
+                  {{ 'COURSES.SIM_FEES' | translate }}
+                </label>
+              </dt>
+              <dd class="tnum">{{ withSim() ? formatPrice(simCost()) : ('COURSES.NOT_COUNTED' | translate) }}</dd>
+            </div>
+          }
+        </dl>
+
+        <p class="total-label">{{ 'COURSES.TOTAL' | translate }}</p>
+        <p class="total-value tnum" [appCountUp]="total()" countFormat="idr" [countEnglish]="isEnglish()"
+           [attr.aria-label]="formatPrice(total())"></p>
+
+        <button type="button" (click)="signUp(c)" class="total-cta" [attr.id]="'cta-course-' + c.id">
+          {{ 'COURSES.CTA' | translate }}
+          <app-icon name="arrow-right" [size]="18"></app-icon>
+        </button>
+        @if (isDriving(c)) {
+          <p class="total-note">{{ 'COURSES.SIM_NOTE' | translate }}</p>
+        }
+      </aside>
     }
   </div>
 </div>

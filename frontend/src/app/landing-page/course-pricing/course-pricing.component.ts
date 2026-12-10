@@ -6,6 +6,7 @@ import { Course } from '../../core/models/course.model';
 import { LandingCatalogService } from '../landing-catalog.service';
 import { IconComponent, IconName } from '../../shared/components/icon/icon.component';
 import { RevealDirective } from '../../shared/directives/reveal.directive';
+import { CountUpDirective, formatRupiah } from '../../shared/directives/count-up.directive';
 
 /** Bundled artwork, used when neither the course nor its category names an
  *  image. Keyed by category so the fallback is still recognisable. */
@@ -28,10 +29,27 @@ function bundledDrivingVariant(categoryImage: string, specifics: string | undefi
   return categoryImage;
 }
 
+/**
+ * Whether a course's own remarks say the SIM is already part of the price
+ * ("Termasuk pengurusan SIM A"), as opposed to the usual "Belum termasuk SIM".
+ * Only sets the estimate's default; the visitor can switch the SIM line on or
+ * off either way.
+ */
+export function remarksIncludeSim(remarks: string | undefined): boolean {
+  const text = (remarks ?? '').toLowerCase();
+  return /\btermasuk\b[^.]*\bsim\b/.test(text) && !/\bbelum termasuk\b/.test(text);
+}
+
+/**
+ * The price list: category chips, then (when a category sells more than one)
+ * a program filter, a compact list of courses and an estimate for the course
+ * picked. For the driving category the estimate can add what the SIM steps
+ * cost at the agencies, so a visitor sees one figure "until the SIM is done".
+ */
 @Component({
   selector: 'app-course-pricing',
   standalone: true,
-  imports: [CommonModule, TranslateModule, IconComponent, RevealDirective],
+  imports: [CommonModule, TranslateModule, IconComponent, RevealDirective, CountUpDirective],
   templateUrl: './course-pricing.component.html',
   styleUrl: './course-pricing.component.css',
 })
@@ -43,8 +61,17 @@ export class CoursePricingComponent {
   /** The tabs, in the master's order. Shared with the sign-up form. */
   visibleCategories = this.catalog.visibleCategories;
 
+  /** What the SIM steps cost, from the same read the SIM section shows. */
+  simCost = this.catalog.simCost;
+
   /** The tab the visitor clicked; '' until they click one. */
   private selectedCategory = signal('');
+  /** The program chip picked; '' means all. */
+  private selectedProgram = signal('');
+  /** The course row picked; 0 until one is. */
+  private selectedCourseId = signal(0);
+  /** The visitor's own SIM-line choice, kept only for the course it was made on. */
+  private simChoice = signal<{ id: number; on: boolean } | null>(null);
 
   /** The tab shown: the visitor's pick while it is still on offer, else the
    *  first. Derived rather than synced, so it is right whichever of the two
@@ -55,15 +82,68 @@ export class CoursePricingComponent {
     return available.includes(picked) ? picked : (available[0] ?? '');
   });
 
+  /** The program types sold in the active category, in catalogue order. */
+  programTypes = computed(() => [...new Set(this.catalog.coursesIn(this.activeCategory()).map(c => c.programType).filter(Boolean))]);
+
+  /** The chip shown as picked: '' (all) unless the pick is still on offer. */
+  activeProgram = computed(() => {
+    const picked = this.selectedProgram();
+    return this.programTypes().includes(picked) ? picked : '';
+  });
+
+  private visibleCourses = computed(() => {
+    const program = this.activeProgram();
+    const inCategory = this.catalog.coursesIn(this.activeCategory());
+    return program ? inCategory.filter(c => c.programType === program) : inCategory;
+  });
+
+  /** The course the estimate is for: the row picked while it is listed, else the first. */
+  selectedCourse = computed<Course | null>(() => {
+    const list = this.visibleCourses();
+    return list.find(c => c.id === this.selectedCourseId()) ?? list[0] ?? null;
+  });
+
+  /** Whether the estimate adds the SIM steps: only in the driving category. */
+  withSim = computed(() => {
+    const course = this.selectedCourse();
+    if (!course || !this.isDriving(course)) return false;
+    const choice = this.simChoice();
+    return choice?.id === course.id ? choice.on : !remarksIncludeSim(course.remarks);
+  });
+
+  total = computed(() => {
+    const course = this.selectedCourse();
+    if (!course) return 0;
+    return course.price + course.registrationFee + (this.withSim() ? this.simCost() : 0);
+  });
+
   filteredCourses(): Course[] {
-    return this.catalog.coursesIn(this.activeCategory());
+    return this.visibleCourses();
   }
 
   setCategory(cat: string): void {
     this.selectedCategory.set(cat);
+    this.selectedProgram.set('');
   }
 
-  private isEnglish(): boolean {
+  setProgram(program: string): void {
+    this.selectedProgram.set(program);
+  }
+
+  selectCourse(course: Course): void {
+    this.selectedCourseId.set(course.id);
+  }
+
+  setWithSim(on: boolean): void {
+    const course = this.selectedCourse();
+    if (course) this.simChoice.set({ id: course.id, on });
+  }
+
+  isDriving(course: Course): boolean {
+    return course.category === this.catalog.drivingCategory() && this.simCost() > 0;
+  }
+
+  isEnglish(): boolean {
     return this.translate.currentLang === 'en';
   }
 
@@ -97,15 +177,11 @@ export class CoursePricingComponent {
   }
 
   formatPrice(price: number): string {
-    return new Intl.NumberFormat(this.isEnglish() ? 'en-US' : 'id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0,
-    }).format(price);
+    return formatRupiah(price, this.isEnglish());
   }
 
   /**
-   * "Daftar Sekarang": opens the sign-up form with this course chosen, so the
+   * "Daftar paket ini": opens the sign-up form with this course chosen, so the
    * enquiry lands in CRM instead of a phone nobody logs.
    *
    * With the gateway down the page is showing the sample catalogue and the

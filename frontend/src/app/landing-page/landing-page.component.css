@@ -1,5 +1,6 @@
 .landing-page {
   min-height: 100vh;
+  background: var(--color-bg);
 }
 
 .section {
@@ -8,4 +9,19 @@
 
 .section-alt {
   background: var(--color-bg-secondary);
+}
+
+/* Warm band behind the SIM steps, as in the design. */
+.section-cream {
+  background: var(--color-cream);
+}
+
+/* "Tiga langkah" sits right above the prices, so the gap between them is halved. */
+.courses-section {
+  padding-top: calc(var(--section-pad) / 2);
+}
+
+/* The FAQ above already ends with a section's bottom padding. */
+.contact-section {
+  padding-top: 0;
 }

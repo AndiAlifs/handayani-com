@@ -1,74 +1,90 @@
-<nav class="hero-nav" [class.scrolled]="isScrolled()">
-  <div class="container nav-inner">
-    <div class="nav-brand">
-      <img src="/LogoHandayani.png" alt="YPA Handayani" class="brand-icon-img">
-      <span class="brand-text">YPA <span class="accent-text">Handayani</span></span>
-    </div>
-    <div class="nav-links">
-      <a href="/#courses" class="nav-link">{{ 'NAVBAR.COURSES' | translate }}</a>
-      <a href="/#instructors" class="nav-link">{{ 'NAVBAR.INSTRUCTORS' | translate }}</a>
-      <a href="/#sim-mechanism" class="nav-link">{{ 'NAVBAR.SIM_A' | translate }}</a>
-      
-      <div class="lang-dropdown-container">
-        <button class="nav-link lang-btn" (click)="toggleLangMenu()" aria-haspopup="true" [attr.aria-expanded]="isLangMenuOpen">
-          {{ (translateService.currentLang || 'id') | uppercase }}
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chevron-icon"><polyline points="6 9 12 15 18 9"></polyline></svg>
-        </button>
-        @if (isLangMenuOpen) {
-          <div class="lang-dropdown-menu">
-            <button class="lang-dropdown-item" (click)="changeLanguage('id')" [class.active]="translateService.currentLang === 'id'">{{ 'LANGUAGE.ID' | translate }}</button>
-            <button class="lang-dropdown-item" (click)="changeLanguage('en')" [class.active]="translateService.currentLang === 'en'">{{ 'LANGUAGE.EN' | translate }}</button>
-          </div>
-        }
+<nav class="hero-nav" [class.scrolled]="isScrolled()" aria-label="Navigasi utama">
+  <div class="container">
+    <div class="nav-inner glass">
+      <a href="/" class="nav-brand">
+        <img src="/LogoHandayani.png" alt="" class="brand-icon-img" width="36" height="36">
+        <span class="brand-text">YPA <span class="brand-accent">Handayani</span></span>
+      </a>
+
+      <div class="nav-links">
+        <a href="/#courses" class="nav-link">{{ 'NAVBAR.PRICES' | translate }}</a>
+        <a href="/#sim-mechanism" class="nav-link">{{ 'NAVBAR.SIM_PROCESS' | translate }}</a>
+        <a href="/#instructors" class="nav-link">{{ 'NAVBAR.INSTRUCTORS' | translate }}</a>
+        <a href="/#testimonials" class="nav-link">{{ 'NAVBAR.TESTIMONIALS' | translate }}</a>
+        <a href="/#faq" class="nav-link">{{ 'NAVBAR.FAQ' | translate }}</a>
       </div>
 
-      <button (click)="themeService.toggleTheme()" class="nav-link theme-toggle-btn" [attr.aria-label]="themeService.isDarkMode() ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
-        @if (themeService.isDarkMode()) {
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-        } @else {
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        }
-      </button>
-
-      <a routerLink="/murid" class="nav-link nav-link-murid">{{ 'NAVBAR.STUDENT_AREA' | translate }}</a>
-      <a routerLink="/login" class="nav-link nav-link-login">{{ 'NAVBAR.LOGIN_ADMIN' | translate }}</a>
-      <a href="/#contact" class="nav-link nav-link-cta">{{ 'NAVBAR.CONTACT' | translate }}</a>
-    </div>
-    <button class="nav-mobile-toggle" [class.active]="isMobileMenuOpen" (click)="toggleMobileMenu()" aria-label="Toggle menu">
-      <span></span><span></span><span></span>
-    </button>
-  </div>
-
-  <!-- Mobile Menu Dropdown -->
-  @if (isMobileMenuOpen) {
-    <div class="mobile-menu-container">
-      <div class="mobile-menu-links">
-        <a href="/#courses" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.COURSES' | translate }}</a>
-        <a href="/#instructors" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.INSTRUCTORS' | translate }}</a>
-        <a href="/#sim-mechanism" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.SIM_A' | translate }}</a>
-        <a routerLink="/murid" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.STUDENT_AREA' | translate }}</a>
-        <a routerLink="/login" class="mobile-nav-link mobile-nav-link-login" (click)="toggleMobileMenu()">{{ 'NAVBAR.LOGIN_ADMIN' | translate }}</a>
-        <a href="/#contact" class="mobile-nav-link mobile-nav-link-cta" (click)="toggleMobileMenu()">{{ 'NAVBAR.CONTACT' | translate }}</a>
-        
-        <div class="mobile-theme-toggle">
-          <span class="mobile-nav-link">{{ 'NAVBAR.LANGUAGE' | translate }}</span>
-          <div class="mobile-lang-buttons">
-            <button class="theme-toggle-btn lang-btn-mobile" [class.active]="translateService.currentLang === 'id'" (click)="changeLanguage('id')">ID</button>
-            <button class="theme-toggle-btn lang-btn-mobile" [class.active]="translateService.currentLang === 'en'" (click)="changeLanguage('en')">EN</button>
-          </div>
+      <div class="nav-actions">
+        <div class="menu-wrap nav-desktop-only">
+          <button type="button" class="pill-btn lang-btn" (click)="toggleLangMenu()" aria-haspopup="true" [attr.aria-expanded]="isLangMenuOpen"
+                  [attr.aria-label]="'NAVBAR.LANGUAGE' | translate">
+            {{ (translateService.currentLang || 'id') | uppercase }}
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          @if (isLangMenuOpen) {
+            <div class="menu-pop">
+              <button type="button" class="menu-item lang-dropdown-item" (click)="changeLanguage('id')" [class.active]="translateService.currentLang === 'id'">{{ 'LANGUAGE.ID' | translate }}</button>
+              <button type="button" class="menu-item lang-dropdown-item" (click)="changeLanguage('en')" [class.active]="translateService.currentLang === 'en'">{{ 'LANGUAGE.EN' | translate }}</button>
+            </div>
+          }
         </div>
 
-        <div class="mobile-theme-toggle">
-          <span class="mobile-nav-link">{{ 'NAVBAR.THEME_MODE' | translate }}</span>
-          <button (click)="themeService.toggleTheme()" class="theme-toggle-btn" [attr.aria-label]="themeService.isDarkMode() ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
-            @if (themeService.isDarkMode()) {
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-            } @else {
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            }
+        <button type="button" (click)="themeService.toggleTheme()" class="pill-btn icon-only theme-toggle-btn nav-desktop-only"
+                [attr.aria-label]="themeService.isDarkMode() ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
+          @if (themeService.isDarkMode()) {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          } @else {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          }
+        </button>
+
+        <div class="menu-wrap nav-desktop-only">
+          <button type="button" class="text-btn login-btn" (click)="toggleLoginMenu()" aria-haspopup="true" [attr.aria-expanded]="isLoginMenuOpen">
+            {{ 'NAVBAR.LOGIN' | translate }}
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          @if (isLoginMenuOpen) {
+            <div class="menu-pop">
+              <a routerLink="/murid" class="menu-item" (click)="isLoginMenuOpen = false">{{ 'NAVBAR.STUDENT_AREA' | translate }}</a>
+              <a routerLink="/login" class="menu-item" (click)="isLoginMenuOpen = false">{{ 'NAVBAR.LOGIN_ADMIN' | translate }}</a>
+            </div>
+          }
+        </div>
+
+        <a href="/#daftar" class="nav-cta">{{ 'NAVBAR.SIGNUP' | translate }}</a>
+
+        <button type="button" class="nav-mobile-toggle" [class.active]="isMobileMenuOpen" (click)="toggleMobileMenu()"
+                [attr.aria-expanded]="isMobileMenuOpen" [attr.aria-label]="'NAVBAR.MENU' | translate">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+
+    @if (isMobileMenuOpen) {
+      <div class="mobile-menu glass">
+        <a href="/#courses" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.PRICES' | translate }}</a>
+        <a href="/#sim-mechanism" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.SIM_PROCESS' | translate }}</a>
+        <a href="/#instructors" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.INSTRUCTORS' | translate }}</a>
+        <a href="/#testimonials" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.TESTIMONIALS' | translate }}</a>
+        <a href="/#faq" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.FAQ' | translate }}</a>
+        <div class="mobile-divider"></div>
+        <a routerLink="/murid" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.STUDENT_AREA' | translate }}</a>
+        <a routerLink="/login" class="mobile-nav-link" (click)="toggleMobileMenu()">{{ 'NAVBAR.LOGIN_ADMIN' | translate }}</a>
+        <div class="mobile-row">
+          <span>{{ 'NAVBAR.LANGUAGE' | translate }}</span>
+          <div class="mobile-seg">
+            <button type="button" class="seg-btn" [class.active]="translateService.currentLang === 'id'" (click)="changeLanguage('id')">ID</button>
+            <button type="button" class="seg-btn" [class.active]="translateService.currentLang === 'en'" (click)="changeLanguage('en')">EN</button>
+          </div>
+        </div>
+        <div class="mobile-row">
+          <span>{{ 'NAVBAR.THEME_MODE' | translate }}</span>
+          <button type="button" class="seg-btn mobile-theme" (click)="themeService.toggleTheme()"
+                  [attr.aria-label]="themeService.isDarkMode() ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
+            {{ (themeService.isDarkMode() ? 'NAVBAR.THEME_LIGHT' : 'NAVBAR.THEME_DARK') | translate }}
           </button>
         </div>
       </div>
-    </div>
-  }
+    }
+  </div>
 </nav>

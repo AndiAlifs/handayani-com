@@ -19,10 +19,6 @@ describe('LandingPageComponent', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    // The embed scripts would otherwise be fetched from instagram.com.
-    const realAppend = document.body.appendChild.bind(document.body);
-    spyOn(document.body, 'appendChild').and.callFake(<T extends Node>(n: T): T =>
-      n instanceof HTMLScriptElement ? n : realAppend(n));
     TestBed.configureTestingModule({
       imports: [LandingPageComponent, TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: FakeLoader } })],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
@@ -46,8 +42,9 @@ describe('LandingPageComponent', () => {
     fixture.detectChanges();
 
     const el: HTMLElement = fixture.nativeElement;
-    for (const sel of ['app-hero-section', 'app-course-pricing', 'app-sim-mechanism', 'app-instructor-schedule',
-      'app-video-testimonial', 'app-instagram-feed', 'app-cta-footer', 'app-chat-bot']) {
+    for (const sel of ['app-hero-section', 'app-how-it-works', 'app-course-pricing', 'app-sim-mechanism',
+      'app-instructor-schedule', 'app-video-testimonial', 'app-faq-section', 'app-cta-footer',
+      'app-mobile-cta-bar', 'app-chat-bot']) {
       expect(el.querySelector(sel)).withContext(sel).not.toBeNull();
     }
     expect(el.textContent).toContain(MOCK_COURSES[0].specifics);
