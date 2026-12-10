@@ -12,7 +12,7 @@
 .category-badge {
   display: inline-block;
   padding: 0.25rem 0.75rem;
-  background: rgba(30, 58, 138, 0.1);
+  background: rgba(27, 78, 140, 0.1);
   color: var(--color-accent);
   border-radius: 100px;
   font-size: 0.75rem;

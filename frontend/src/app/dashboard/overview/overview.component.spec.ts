@@ -119,4 +119,14 @@ describe('OverviewComponent', () => {
     // Rendered order: active, leads, upcoming sessions, completed.
     expect(values).toEqual(['—', '—', '0', '—']);
   });
+  it('shows the figures on the header band and the banner without emoji', () => {
+    api.getStudentsCrmForAdmin.and.returnValue(of([]));
+    api.getSessionsForAdmin.and.returnValue(of([]));
+    fixture = TestBed.createComponent(OverviewComponent);
+    fixture.detectChanges();
+    expect(el().querySelectorAll('.page-header .stats-grid .stat-card').length).toBe(4);
+    const banner = el().querySelector('.welcome-banner')!;
+    expect(banner.textContent).not.toContain('\u{1F680}');
+    expect(banner.querySelector('.banner-illustration svg')).not.toBeNull();
+  });
 });

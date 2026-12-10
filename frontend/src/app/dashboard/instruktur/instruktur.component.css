@@ -67,7 +67,7 @@
 .transmission-badge {
   display: inline-block;
   padding: 0.15rem 0.5rem;
-  background: rgba(30, 58, 138, 0.1);
+  background: rgba(27, 78, 140, 0.1);
   color: var(--color-accent);
   border-radius: 4px;
   font-size: 0.75rem;
