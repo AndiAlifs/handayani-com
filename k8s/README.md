@@ -206,7 +206,37 @@ sudo kubectl -n handayani-prod exec statefulset/postgres -- \
 
 ---
 
-## 6. VPS & K3s Notes
+## 6. Automated CI/CD (GitHub Actions)
+
+Workflows in [`.github/workflows/`](../.github/workflows/) mirror `absence_alip` with zero extra RAM overhead on the VPS:
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| [`ci.yml`](../.github/workflows/ci.yml) | PRs & `main` pushes | Parallel gates: Go `vet`/`test`/`build` (`core`), Python `pytest` (`backend`), Angular prod build (`frontend`), `kubeconform -strict` (`k8s/`). |
+| [`deploy-staging.yml`](../.github/workflows/deploy-staging.yml) | `main` push touching `core/`, `backend/`, `frontend/`, `k8s/staging/` (or manual) | Runs CI → builds & pushes `:sha-<7>` & `:latest` to Docker Hub → updates `handayani-staging` (`core` `migrate`+`core`, `ai`, `web`). Respects paused `replicas=0` unless `wake_if_paused=true` (and leaves `waha` untouched). |
+| [`deploy-prod.yml`](../.github/workflows/deploy-prod.yml) | SemVer tags (`v*`, e.g. `v1.0.1`) or manual | Runs CI → builds & pushes pinned `vX.Y.Z` + `:latest` → updates `handayani-prod` → HTTPS smoke test on `https://handayani.aleep.my.id/api/health` → **auto-rolls back** on failure. |
+| [`rollback.yml`](../.github/workflows/rollback.yml) | Manual (`workflow_dispatch`) | 1-click rollback for `prod` or `staging` to previous revision (`rollout undo`) or a specific tag. |
+
+### Required GitHub **Repository Secrets**
+Add these under **Settings → Secrets and variables → Actions → Repository secrets** *(not Environment secrets, so `build-and-push` and `rollback.yml` can read them)*. You can reuse the exact same values as `absence_alip`:
+
+| Secret | Value |
+|---|---|
+| `DOCKERHUB_USERNAME` | `andyalyf` |
+| `DOCKERHUB_TOKEN` | Docker Hub Personal Access Token (Read & Write) |
+| `VPS_HOST` | `43.156.154.65` |
+| `VPS_USER` | `root` (or `ubuntu` with passwordless `sudo kubectl`) |
+| `VPS_SSH_KEY` | Private SSH deploy key (reuses `~/.ssh/nyampe_deploy`) |
+
+### Release to Production via Git Tag
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+---
+
+## 7. VPS & K3s Notes
 
 - **Non-root PostgreSQL (`70:70`):** `03-postgres.yaml` runs `postgres:16.6-alpine` directly as UID/GID `70` (`fsGroup: 70`) with `PGDATA=/var/lib/postgresql/data/pgdata`, skipping `su-exec`/`gosu` UID-switching stalls and `lost+found` init errors.
 - **Stuck StatefulSet pod / partial PVC:** If `postgres-0` is ever interrupted mid-initialization, delete both the StatefulSet and its PVC before re-applying:

@@ -1,0 +1,144 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "backend/**"
+      - "frontend/**"
+      - "k8s/staging/**"
+      - ".github/workflows/deploy-staging.yml"
+  workflow_dispatch:
+    inputs:
+      wake_if_paused:
+        description: "Scale staging (postgres/core/ai/web) back to 1 replica if currently paused at 0 (keeps waha untouched)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  build-and-push:
+    name: Build & Push Staging Images
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      sha_tag: ${{ steps.meta.outputs.sha_tag }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Compute image tag
+        id: meta
+        run: echo "sha_tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push core
+        uses: docker/build-push-action@v6
+        with:
+          context: ./core
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/handayani-core:${{ steps.meta.outputs.sha_tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/handayani-core:latest
+          cache-from: type=gha,scope=k3s-core
+          cache-to: type=gha,mode=max,scope=k3s-core
+
+      - name: Build and push ai
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/handayani-ai:${{ steps.meta.outputs.sha_tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/handayani-ai:latest
+          cache-from: type=gha,scope=k3s-ai
+          cache-to: type=gha,mode=max,scope=k3s-ai
+
+      - name: Build and push web
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/handayani-web:${{ steps.meta.outputs.sha_tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/handayani-web:latest
+          cache-from: type=gha,scope=k3s-web
+          cache-to: type=gha,mode=max,scope=k3s-web
+
+  deploy:
+    name: Deploy to K3s (handayani-staging)
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: http://staging-handayani.43.156.154.65.nip.io
+    steps:
+      - name: Deploy over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ needs.build-and-push.outputs.sha_tag }}
+          WAKE_IF_PAUSED: ${{ inputs.wake_if_paused || false }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${VPS_USER}@${VPS_HOST}" \
+            "IMAGE_TAG='${IMAGE_TAG}' DOCKERHUB_USERNAME='${DOCKERHUB_USERNAME}' WAKE_IF_PAUSED='${WAKE_IF_PAUSED}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          KUBECTL="kubectl"
+          if [ "$(id -u)" -ne 0 ]; then
+            KUBECTL="sudo kubectl"
+          fi
+
+          NS="handayani-staging"
+          # Update both the migrate initContainer and core container together.
+          $KUBECTL -n "$NS" set image deployment/core \
+            "migrate=${DOCKERHUB_USERNAME}/handayani-core:${IMAGE_TAG}" \
+            "core=${DOCKERHUB_USERNAME}/handayani-core:${IMAGE_TAG}"
+          $KUBECTL -n "$NS" set image deployment/ai "ai=${DOCKERHUB_USERNAME}/handayani-ai:${IMAGE_TAG}"
+          $KUBECTL -n "$NS" set image deployment/web "web=${DOCKERHUB_USERNAME}/handayani-web:${IMAGE_TAG}"
+
+          REPLICAS=$($KUBECTL -n "$NS" get deployment/core -o jsonpath='{.spec.replicas}')
+          if [ "${REPLICAS:-0}" -eq 0 ]; then
+            if [ "$WAKE_IF_PAUSED" = "true" ]; then
+              echo "Waking paused staging namespace (leaving waha untouched)..."
+              $KUBECTL -n "$NS" scale statefulset/postgres deployment/core deployment/ai deployment/web --replicas=1
+            else
+              echo "Staging is paused (replicas=0). Images updated to ${IMAGE_TAG}; skipping rollout wait."
+              exit 0
+            fi
+          fi
+
+          $KUBECTL -n "$NS" rollout status statefulset/postgres --timeout=180s
+          $KUBECTL -n "$NS" rollout status deployment/core --timeout=180s
+          $KUBECTL -n "$NS" rollout status deployment/ai --timeout=180s
+          $KUBECTL -n "$NS" rollout status deployment/web --timeout=180s
+
+          curl -fsS -H "Host: staging-handayani.43.156.154.65.nip.io" http://127.0.0.1/api/health
+          echo ""
+          echo "Staging deployed cleanly with ${IMAGE_TAG}"
+          REMOTE
