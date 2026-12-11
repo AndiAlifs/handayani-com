@@ -1,0 +1,135 @@
+# Internal FastAPI AI service (reached via core reverse proxy on :8081).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai
+  namespace: handayani-staging
+  labels:
+    app.kubernetes.io/name: ai
+    app.kubernetes.io/part-of: handayani-com
+    environment: staging
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ai
+        app.kubernetes.io/part-of: handayani-com
+        environment: staging
+    spec:
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-postgres
+          image: busybox:1.36
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for Postgres at postgres:5432..."
+              until nc -z -w 2 postgres 5432; do
+                sleep 2
+              done
+              echo "Postgres TCP port is reachable."
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      containers:
+        - name: ai
+          image: andyalyf/handayani-ai:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8081
+            - name: metrics
+              containerPort: 9091
+          envFrom:
+            - configMapRef:
+                name: handayani-config
+            - secretRef:
+                name: handayani-secret
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: ai
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 3
+            failureThreshold: 20
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai
+  namespace: handayani-staging
+  labels:
+    app.kubernetes.io/name: ai
+    app.kubernetes.io/part-of: handayani-com
+    environment: staging
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ai
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+    - name: metrics
+      port: 9091
+      targetPort: metrics

@@ -1,0 +1,123 @@
+# WAHA WhatsApp HTTP API (Chromium / WEBJS).
+# Strictly 1 replica: one paired phone = one WhatsApp Web session stored on the sessions PVC.
+# Not exposed by Ingress; reach WAHA's dashboard via:
+#   sudo kubectl -n handayani-prod port-forward svc/waha 3000:3000
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: waha
+  namespace: handayani-prod
+  labels:
+    app.kubernetes.io/name: waha
+    app.kubernetes.io/part-of: handayani-com
+    environment: prod
+spec:
+  serviceName: waha
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: waha
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: waha
+        app.kubernetes.io/part-of: handayani-com
+        environment: prod
+    spec:
+      containers:
+        - name: waha
+          image: devlikeapro/waha:latest-2026.10.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: WHATSAPP_DEFAULT_ENGINE
+              value: WEBJS
+            - name: WAHA_DASHBOARD_ENABLED
+              value: "true"
+            - name: WAHA_DASHBOARD_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: handayani-secret
+                  key: WAHA_DASHBOARD_USERNAME
+            - name: WAHA_DASHBOARD_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: handayani-secret
+                  key: WAHA_DASHBOARD_PASSWORD
+            - name: WAHA_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: handayani-secret
+                  key: WAHA_API_KEY
+            - name: WHATSAPP_HOOK_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: handayani-secret
+                  key: WAHA_HMAC_KEY
+            - name: WHATSAPP_HOOK_URL
+              value: http://core:8080/api/webhooks/whatsapp
+            - name: WHATSAPP_HOOK_EVENTS
+              value: message,message.ack,session.status
+            - name: WHATSAPP_RESTART_ALL_SESSIONS
+              value: "True"
+            - name: TZ
+              valueFrom:
+                configMapKeyRef:
+                  name: handayani-config
+                  key: TZ
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1536Mi
+          volumeMounts:
+            - name: sessions
+              mountPath: /app/.sessions
+            # Chromium crashes on the container default 64 MB /dev/shm.
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: sessions
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: waha
+  namespace: handayani-prod
+  labels:
+    app.kubernetes.io/name: waha
+    app.kubernetes.io/part-of: handayani-com
+    environment: prod
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: waha
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

@@ -1,0 +1,19 @@
+# Apply once per cluster (cluster-scoped) if cert-manager is installed.
+# Note: On VM-0-6-ubuntu (43.156.154.65), cert-manager and ClusterIssuer/letsencrypt-prod
+# are already installed cluster-wide (shared with attendance-prod).
+# Replace email@example.com with your real email address if setting up a new cluster.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    email: email@example.com
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            # K3s default is traefik; change to "nginx" if using ingress-nginx on kubeadm
+            ingressClassName: traefik

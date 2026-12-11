@@ -67,6 +67,13 @@ id_ed25519
 credentials.json
 client_secret*.json
 
+# Kubernetes secrets (never commit live credentials)
+k8s/02-secret.yaml
+k8s/**/02-secret.yaml
+k8s/*.secret.yaml
+k8s/**/*.secret.yaml
+k8s/cluster-issuer.yaml
+
 # Windows-specific system files (enhanced)
 [Dd]esktop.ini
 $RECYCLE.BIN/

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: handayani-staging
+  labels:
+    app.kubernetes.io/part-of: handayani-com
+    environment: staging

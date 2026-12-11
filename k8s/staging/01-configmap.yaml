@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: handayani-config
+  namespace: handayani-staging
+  labels:
+    app.kubernetes.io/part-of: handayani-com
+    environment: staging
+data:
+  GIN_MODE: "release"
+  PORT: "8080"
+  # Every wall-clock rule (quiet hours, daily schedules, attendance days) runs in WITA.
+  TZ: "Asia/Makassar"
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  DB_NAME: "handayani"
+  DB_SSLMODE: "disable"
+  # Staging uses plain HTTP on nip.io by default; an http:// value also tells core to drop
+  # the Secure flag on the student gate cookie. Switch to https:// if you enable TLS in 08-ingress.yaml.
+  PUBLIC_BASE_URL: "http://staging-handayani.43.156.154.65.nip.io"
+  # Covers K3s pod CIDR (10.42.0.0/16) where Traefik runs so rate limiting sees real client IPs.
+  TRUSTED_PROXIES: "10.0.0.0/8"
+  AI_SERVICE_URL: "http://ai:8081"
+  GO_BACKEND_URL: "http://core:8080"
+  WAHA_URL: "http://waha:3000"
+  WAHA_SESSION_NAME: "default"
+  UPLOAD_DIR: "/data/uploads"
+  AI_BASE_URL: "https://openrouter.ai/api/v1"
+  AI_MODEL: "openai/gpt-4o-mini"
+  AI_PRICES_USD_PER_MTOK: '{"openai/gpt-4o-mini":[0.15,0.60],"openai/gpt-4o":[2.50,10.00],"google/gemini-2.5-flash":[0.15,0.60],"google/gemini-2.0-flash-001":[0.10,0.40],"anthropic/claude-3.5-haiku":[0.80,4.00],"deepseek/deepseek-chat":[0.27,1.10]}'
+  DEPLOY_ENV: "staging"
+  METRICS_PORT: "9091"
+  # Leave empty unless the observability stack (Alloy) is installed; set to http://alloy.observability:4318 to enable OTLP tracing.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  # Enabled on staging so demo accounts & sample data are ready for testing.
+  SEED_DEMO: "true"

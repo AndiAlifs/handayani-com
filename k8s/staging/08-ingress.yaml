@@ -1,0 +1,42 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: handayani-ingress
+  namespace: handayani-staging
+  labels:
+    app.kubernetes.io/part-of: handayani-com
+    environment: staging
+  annotations:
+    # Uncomment once you want HTTPS on staging (also update PUBLIC_BASE_URL in 01-configmap.yaml to https://):
+    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    # Kept for portability if ever switched to ingress-nginx (Traefik ignores these and streams SSE natively).
+    nginx.ingress.kubernetes.io/proxy-body-size: "12m"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+spec:
+  # K3s ships with Traefik by default; change to "nginx" if using ingress-nginx on kubeadm
+  ingressClassName: traefik
+  # Uncomment for HTTPS on staging-handayani.43.156.154.65.nip.io:
+  # tls:
+  #   - hosts:
+  #       - staging-handayani.43.156.154.65.nip.io
+  #     secretName: handayani-staging-tls
+  rules:
+    # nip.io resolves staging-handayani.43.156.154.65.nip.io -> 43.156.154.65 with zero DNS setup.
+    - host: staging-handayani.43.156.154.65.nip.io
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: core
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80
