@@ -1,12 +1,8 @@
-# Tests, then builds and pushes the three images the Kubernetes manifests run
-# (deploy/k8s): ghcr.io/<owner>/handayani-com/{core,ai,web}, tagged
-# sha-<short commit> (pin releases to this) and main (the latest build).
+# Manual-only workflow for the GHCR + deploy/k8s (CNPG) + deploy/observability
+# stack. Automatic main-branch CI/CD is handled by deploy-staging.yml (Docker Hub + K3s).
 name: images
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:

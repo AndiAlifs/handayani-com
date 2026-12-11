@@ -212,7 +212,7 @@ Workflows in [`.github/workflows/`](../.github/workflows/) mirror `absence_alip`
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | PRs & `main` pushes | Parallel gates: Go `vet`/`test`/`build` (`core`), Python `pytest` (`backend`), Angular prod build (`frontend`), `kubeconform -strict` (`k8s/`). |
+| [`ci.yml`](../.github/workflows/ci.yml) | PRs & called by deploy workflows | Parallel gates: Go `vet`/`test`/`build` (`core`), Python `pytest` (`backend`), Angular prod build (`frontend`), `kubeconform -strict` (`k8s/`). |
 | [`deploy-staging.yml`](../.github/workflows/deploy-staging.yml) | `main` push touching `core/`, `backend/`, `frontend/`, `k8s/staging/` (or manual) | Runs CI → builds & pushes `:sha-<7>` & `:latest` to Docker Hub → updates `handayani-staging` (`core` `migrate`+`core`, `ai`, `web`). Respects paused `replicas=0` unless `wake_if_paused=true` (and leaves `waha` untouched). |
 | [`deploy-prod.yml`](../.github/workflows/deploy-prod.yml) | SemVer tags (`v*`, e.g. `v1.0.1`) or manual | Runs CI → builds & pushes pinned `vX.Y.Z` + `:latest` → updates `handayani-prod` → HTTPS smoke test on `https://handayani.aleep.my.id/api/health` → **auto-rolls back** on failure. |
 | [`rollback.yml`](../.github/workflows/rollback.yml) | Manual (`workflow_dispatch`) | 1-click rollback for `prod` or `staging` to previous revision (`rollout undo`) or a specific tag. |
